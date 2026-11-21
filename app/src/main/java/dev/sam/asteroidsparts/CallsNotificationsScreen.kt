@@ -45,6 +45,7 @@ fun CallsNotificationsScreen(
     var notificationPattern by rememberSaveable { mutableStateOf("Sharp") }
     var notificationReversed by rememberSaveable { mutableStateOf(false) }
     val notificationEditorStateHolder = rememberSaveableStateHolder()
+    val essentialStateHolder = rememberSaveableStateHolder()
     var routeName by rememberSaveable { mutableStateOf(AlertRoute.Overview.name) }
     val callEditorStateHolder = rememberSaveableStateHolder()
     val route = AlertRoute.valueOf(routeName)
@@ -92,19 +93,9 @@ fun CallsNotificationsScreen(
         return
     }
 
-    if (route != AlertRoute.Overview) {
-        // Explicit temporary destinations. Dedicated editors are the next milestones.
-        SettingsPage(title = route.title, onBack = navigateBack) { padding ->
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding).padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Configuration page not implemented yet.",
-                    style = MaterialTheme.typography.bodyLarge)
-                Text("The overview is ready; this editor will be built separately.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    if (route == AlertRoute.Essential) {
+        essentialStateHolder.SaveableStateProvider("essential-rules") {
+            EssentialNotificationsScreen(onBack = navigateBack)
         }
         return
     }

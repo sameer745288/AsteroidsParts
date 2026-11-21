@@ -1,0 +1,410 @@
+package dev.sam.asteroidsparts
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import org.json.JSONArray
+import org.json.JSONObject
+
+// UI prototype only. No notification access or device settings are modified.
+private data class EssentialDemoRule(
+    val name: String,
+    val apps: List<String>,
+    val keywords: List<String>
+) {
+    fun encode(): String = JSONObject().apply {
+        put("name", name)
+        put("apps", JSONArray(apps))
+        put("keywords", JSONArray(keywords))
+    }.toString()
+
+    companion object {
+        fun decode(raw: String): EssentialDemoRule {
+            val json = JSONObject(raw)
+            fun strings(key: String): List<String> {
+                val array = json.getJSONArray(key)
+                return List(array.length()) { array.getString(it) }
+            }
+            return EssentialDemoRule(json.getString("name"), strings("apps"), strings("keywords"))
+        }
+    }
+}
+
+private val essentialDemoApps = listOf(
+    "Calendar", "Clock", "Gmail", "Messages", "Signal", "Telegram", "WhatsApp"
+)
+
+private fun parseEssentialKeywords(raw: String): List<String> =
+    raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+private fun essentialRuleSummary(rule: EssentialDemoRule): String {
+    val apps = when (rule.apps.size) {
+        0 -> "Any application"
+        1 -> "1 application"
+        else -> "${rule.apps.size} applications"
+    }
+    val keywords = when (rule.keywords.size) {
+        0 -> "Any keyword"
+        1 -> "1 keyword"
+        else -> "${rule.keywords.size} keywords"
+    }
+    return "$apps · $keywords"
+}
+
+@Composable
+fun EssentialNotificationsScreen(onBack: () -> Unit) {
+    // Strings and ArrayLists are Bundle-saveable; this is not permanent ROM storage.
+    var savedRules by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var editingIndex by rememberSaveable { mutableIntStateOf(-2) } // -2 list, -1 new
+    var draftName by rememberSaveable { mutableStateOf("") }
+    var draftKeywords by rememberSaveable { mutableStateOf("") }
+    var draftApps by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var pickingApps by rememberSaveable { mutableStateOf(false) }
+    var pickerApps by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var pickerQuery by rememberSaveable { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val rules = remember(savedRules) { savedRules.map(EssentialDemoRule::decode) }
+    val colors = MaterialTheme.colorScheme
+
+    fun openEditor(index: Int) {
+        val existing = rules.getOrNull(index)
+        draftName = existing?.name.orEmpty()
+        draftKeywords = existing?.keywords?.joinToString(", ").orEmpty()
+        draftApps = ArrayList(existing?.apps.orEmpty())
+        pickingApps = false
+        confirmDelete = false
+        editingIndex = index
+    }
+    fun closeEditor() {
+        pickingApps = false
+        confirmDelete = false
+        editingIndex = -2
+    }
+
+    if (pickingApps) {
+        EssentialAppPickerScreen(
+            query = pickerQuery,
+            onQueryChange = { pickerQuery = it },
+            selected = pickerApps,
+            onToggle = { app, checked ->
+                pickerApps = ArrayList(pickerApps).apply {
+                    if (checked && app !in this) add(app) else if (!checked) remove(app)
+                }
+            },
+            onClear = { pickerApps = arrayListOf() },
+            onDone = { draftApps = ArrayList(pickerApps.sorted()); pickingApps = false },
+            onBack = { pickingApps = false }
+        )
+        return
+    }
+
+    if (editingIndex != -2) {
+        val keywords = parseEssentialKeywords(draftKeywords)
+        val canSave = draftName.isNotBlank() && (draftApps.isNotEmpty() || keywords.isNotEmpty())
+        val existing = editingIndex in rules.indices
+        BackHandler { closeEditor() }
+        SettingsPage(title = if (existing) "Edit rule" else "New rule", onBack = { closeEditor() }) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text("Choose which notifications should keep the Essential Glyph illuminated.",
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp))
+                    SettingsGroup(title = "Rule details") {
+                        EssentialPreferenceRow("Rule name", draftName.ifBlank { "Enter a name" }, 0, 3,
+                            icon = EssentialIcon.Label, onClick = null,
+                            editor = {
+                                EssentialEditDialogTrigger("Rule name", draftName, "Enter a descriptive name", true) {
+                                    draftName = it
+                                }
+                            })
+                        EssentialPreferenceRow("Apps", if (draftApps.isEmpty()) "Any" else draftApps.joinToString(", "),
+                            1, 3, EssentialIcon.Apps, onClick = {
+                                pickerApps = ArrayList(draftApps)
+                                pickerQuery = ""
+                                pickingApps = true
+                            })
+                        EssentialPreferenceRow("Keywords", if (keywords.isEmpty()) "Any" else keywords.joinToString(", "),
+                            2, 3, EssentialIcon.Keywords, onClick = null,
+                            editor = {
+                                EssentialEditDialogTrigger("Keywords", draftKeywords,
+                                    "Separate each keyword with a comma", false) { draftKeywords = it }
+                            })
+                    }
+                    Text("Leave Apps or Keywords empty to match Any for that field. A rule needs a name and at least one application or keyword.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp))
+                    if (existing) {
+                        Surface(Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),
+                            color = colors.surfaceContainerHigh, contentColor = colors.error) {
+                            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { confirmDelete = true }
+                                .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                EssentialSymbol(EssentialIcon.Delete, colors.error)
+                                Text("Delete rule", style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                }
+                EssentialFooter("Save rule", canSave, onCancel = { closeEditor() }, onConfirm = {
+                    if (canSave) {
+                        val encoded = EssentialDemoRule(draftName.trim(), draftApps.distinct().sorted(), keywords).encode()
+                        savedRules = ArrayList(savedRules).apply {
+                            if (existing) set(editingIndex, encoded) else add(encoded)
+                        }
+                        closeEditor()
+                    }
+                })
+            }
+        }
+        if (confirmDelete && existing) {
+            AlertDialog(onDismissRequest = { confirmDelete = false },
+                title = { Text("Delete rule?") },
+                text = { Text("Delete ${rules[editingIndex].name}? This removes its configuration from the prototype.") },
+                confirmButton = { TextButton(onClick = {
+                    savedRules = ArrayList(savedRules).apply { removeAt(editingIndex) }
+                    closeEditor()
+                }) { Text("Delete", color = colors.error) } },
+                dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+        }
+        return
+    }
+
+    BackHandler(onBack = onBack)
+    SettingsPage(title = "Essential Notifications", onBack = onBack) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Surface(Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),
+                    color = colors.secondaryContainer, contentColor = colors.onSecondaryContainer) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        EssentialSymbol(EssentialIcon.Bell, colors.onSecondaryContainer, Modifier.size(32.dp))
+                        Text("Never miss what matters", style = MaterialTheme.typography.titleLarge)
+                        Text("The Essential Glyph stays lit until matching notifications are read or dismissed.",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                if (rules.isEmpty()) {
+                    Surface(Modifier.fillMaxWidth(), color = colors.surfaceContainerHigh,
+                        shape = preferenceShape(0, 1)) {
+                        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            EssentialSymbol(EssentialIcon.Label, colors.onSurfaceVariant, Modifier.size(36.dp))
+                            Text("No rules", style = MaterialTheme.typography.titleMedium)
+                            Text("Add a rule to choose your important notifications.",
+                                style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                } else {
+                    SettingsGroup(title = "Rules") {
+                        rules.forEachIndexed { index, rule ->
+                            EssentialPreferenceRow(rule.name, essentialRuleSummary(rule), index, rules.size,
+                                EssentialIcon.Label, onClick = { openEditor(index) })
+                        }
+                    }
+                }
+                Text("UI prototype · notification matching and hardware control are not connected.",
+                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp))
+            }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                contentAlignment = Alignment.CenterEnd) {
+                ExtendedFloatingActionButton(onClick = { openEditor(-1) },
+                    icon = { EssentialSymbol(EssentialIcon.Add, MaterialTheme.colorScheme.onPrimaryContainer) },
+                    text = { Text("Add rule") })
+            }
+        }
+    }
+}
+
+@Composable
+private fun EssentialAppPickerScreen(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    selected: List<String>,
+    onToggle: (String, Boolean) -> Unit,
+    onClear: () -> Unit,
+    onDone: () -> Unit,
+    onBack: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val matching = essentialDemoApps.filter { it.contains(query.trim(), ignoreCase = true) }
+    BackHandler(onBack = onBack)
+    SettingsPage(title = "Select applications", onBack = onBack) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                EssentialSearchBar(query, onQueryChange)
+                Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (selected.isEmpty()) "Any application" else "${selected.size} selected",
+                        style = MaterialTheme.typography.labelLarge, color = colors.primary,
+                        modifier = Modifier.weight(1f))
+                    TextButton(onClick = onClear, enabled = selected.isNotEmpty()) { Text("Clear all") }
+                }
+                Text("Sample applications · UI preview", style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                itemsIndexed(matching, key = { _, app -> app }) { index, app ->
+                    val checked = app in selected
+                    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, matching.size),
+                        color = if (checked) colors.secondaryContainer else colors.surfaceContainerHigh) {
+                        Row(Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox,
+                            onValueChange = { onToggle(app, it) }).heightIn(min = 70.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Surface(Modifier.size(40.dp), shape = CircleShape,
+                                color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(app.take(1), style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                            Text(app, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                                color = if (checked) colors.onSecondaryContainer else colors.onSurface)
+                            Checkbox(checked = checked, onCheckedChange = null)
+                        }
+                    }
+                }
+                if (matching.isEmpty()) item {
+                    Text("No matching applications", modifier = Modifier.padding(12.dp), color = colors.onSurfaceVariant)
+                }
+            }
+            EssentialFooter("Done", true, onBack, onDone)
+        }
+    }
+}
+
+@Composable
+private fun EssentialFooter(label: String, enabled: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            Button(onClick = onConfirm, enabled = enabled, modifier = Modifier.weight(1f)) { Text(label) }
+        }
+    }
+}
+
+@Composable
+private fun EssentialPreferenceRow(title: String, summary: String, index: Int, count: Int,
+    icon: EssentialIcon, onClick: (() -> Unit)?, editor: (@Composable () -> Unit)? = null) {
+    // For text-edit rows, the trigger owns the clickable surface and dialog.
+    if (editor != null) {
+        editor()
+        return
+    }
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count), color = colors.surfaceContainerHigh) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onClick?.invoke() }
+            .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            EssentialSymbol(icon, colors.onSurfaceVariant)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(summary, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
+            SettingsArrow()
+        }
+    }
+}
+
+@Composable
+private fun EssentialEditDialogTrigger(title: String, value: String, hint: String,
+    singleLine: Boolean, onApply: (String) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    val name = title == "Rule name"
+    EssentialPreferenceRow(title, value.ifBlank { if (name) "Enter a name" else "Any" },
+        if (name) 0 else 2, 3, if (name) EssentialIcon.Label else EssentialIcon.Keywords,
+        onClick = { draft = value; open = true })
+    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(title) },
+        text = {
+            OutlinedTextField(value = draft, onValueChange = { draft = it },
+                modifier = Modifier.fillMaxWidth(), label = { Text(title) },
+                supportingText = { Text(hint) }, singleLine = singleLine)
+        },
+        confirmButton = { TextButton(onClick = { onApply(draft); open = false }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } })
+}
+
+@Composable
+private fun EssentialSearchBar(query: String, onQueryChange: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    TextField(value = query, onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+            .semantics { contentDescription = "Search apps" },
+        placeholder = { Text("Search apps") }, singleLine = true, shape = CircleShape,
+        leadingIcon = {
+            Canvas(Modifier.size(24.dp)) {
+                val stroke = 2.dp.toPx()
+                drawCircle(colors.onSurfaceVariant, radius = size.width * .26f,
+                    center = Offset(size.width * .41f, size.height * .41f), style = Stroke(stroke))
+                drawLine(colors.onSurfaceVariant, Offset(size.width * .61f, size.height * .61f),
+                    Offset(size.width * .83f, size.height * .83f), stroke, StrokeCap.Round)
+            }
+        },
+        trailingIcon = if (query.isNotEmpty()) {
+            { IconButton(onClick = { onQueryChange("") }, modifier = Modifier.semantics {
+                contentDescription = "Clear search"
+            }) { Text("×") } }
+        } else null,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        colors = TextFieldDefaults.colors(focusedContainerColor = colors.surfaceContainerHigh,
+            unfocusedContainerColor = colors.surfaceContainerHigh, focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+            errorIndicatorColor = Color.Transparent))
+}
+
+private enum class EssentialIcon { Bell, Label, Apps, Keywords, Add, Delete }
+
+@Composable
+private fun EssentialSymbol(icon: EssentialIcon, color: Color, modifier: Modifier = Modifier.size(24.dp)) {
+    val path = when (icon) {
+        EssentialIcon.Bell -> "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zM18 16v-5c0-3.1-1.6-5.6-4.5-6.3V4a1.5 1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1z"
+        EssentialIcon.Label -> "M3 5h12l6 7-6 7H3z"
+        EssentialIcon.Apps -> "M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z"
+        EssentialIcon.Keywords -> "M6 3h2v4h8V3h2v4h3v2h-3v6h3v2h-3v4h-2v-4H8v4H6v-4H3v-2h3V9H3V7h3zM8 9v6h8V9z"
+        EssentialIcon.Add -> "M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"
+        EssentialIcon.Delete -> "M6 7h12l-1 14H7zM9 3h6v2h5v2H4V5h5z"
+    }
+    val vector = remember(icon) {
+        androidx.compose.ui.graphics.vector.ImageVector.Builder(icon.name, 24.dp, 24.dp, 24f, 24f)
+            .addPath(pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString(path).toNodes(),
+                fill = androidx.compose.ui.graphics.SolidColor(Color.Black)).build()
+    }
+    Icon(imageVector = vector, contentDescription = null, tint = color, modifier = modifier)
+}
