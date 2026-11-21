@@ -147,7 +147,21 @@ fun GlyphScreen(onBack: () -> Unit) {
             )
         }
 
+
+    } else if (section == "Music & audio") {
+
+        alertsStateHolder.SaveableStateProvider(
+            key = "music-audio"
+        ) {
+            MusicAudioScreen(
+                glyphEnabled = glyphEnabled,
+                brightness = brightness,
+                onBack = { section = null }
+            )
+        }
+
     } else if (section == "Flip to Glyph") {
+
 
 
         FlipToGlyphScreen(
