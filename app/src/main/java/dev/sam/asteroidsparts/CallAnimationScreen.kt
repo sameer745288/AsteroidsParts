@@ -37,11 +37,49 @@ fun CallAnimationScreen(
     var showPatterns by rememberSaveable { mutableStateOf(false) }
     var showContacts by rememberSaveable { mutableStateOf(false) }
     val contactsStateHolder = rememberSaveableStateHolder()
+    var activeApp by rememberSaveable { mutableIntStateOf(-1) }
+    var appEnabled by rememberSaveable { mutableStateOf(ArrayList(List(demoCallingApps.size) { true })) }
+    var appPatterns by rememberSaveable { mutableStateOf(ArrayList(List(demoCallingApps.size) { "Dolphin" })) }
+    var appReversed by rememberSaveable { mutableStateOf(ArrayList(List(demoCallingApps.size) { false })) }
+    var appConfigured by rememberSaveable { mutableStateOf(ArrayList(List(demoCallingApps.size) { false })) }
     var playing by remember { mutableStateOf(false) }
     var pulseOn by remember { mutableStateOf(false) }
     val assets = LocalContext.current.assets
     val patterns = remember(assets) { discoverCallPatterns(assets) }
     val colors = MaterialTheme.colorScheme
+
+    if (activeApp in demoCallingApps.indices) {
+        val index = activeApp
+        key(index) {
+            ThirdPartyCallAppScreen(
+                app = demoCallingApps[index], glyphEnabled = glyphEnabled,
+                brightness = brightness, enabled = appEnabled[index],
+                pattern = appPatterns[index], reversed = appReversed[index],
+                configured = appConfigured[index], bundledPatterns = patterns,
+                onEnabledChange = { value ->
+                    appEnabled = ArrayList(appEnabled).apply { set(index, value) }
+                    appConfigured = ArrayList(appConfigured).apply { set(index, true) }
+                },
+                onPatternChange = { value ->
+                    appPatterns = ArrayList(appPatterns).apply { set(index, value) }
+                    appConfigured = ArrayList(appConfigured).apply { set(index, true) }
+                },
+                onReverseChange = { value ->
+                    appReversed = ArrayList(appReversed).apply { set(index, value) }
+                    appConfigured = ArrayList(appConfigured).apply { set(index, true) }
+                },
+                onDelete = {
+                    appEnabled = ArrayList(appEnabled).apply { set(index, true) }
+                    appPatterns = ArrayList(appPatterns).apply { set(index, "Dolphin") }
+                    appReversed = ArrayList(appReversed).apply { set(index, false) }
+                    appConfigured = ArrayList(appConfigured).apply { set(index, false) }
+                    activeApp = -1
+                },
+                onBack = { activeApp = -1 }
+            )
+        }
+        return
+    }
 
     if (showContacts) {
         contactsStateHolder.SaveableStateProvider("call-contacts") {
@@ -167,11 +205,26 @@ fun CallAnimationScreen(
                     })
             }
             SettingsGroup(title = "Third-party apps") {
-                Text("App-specific call settings will be connected after the animation player.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                demoCallingApps.forEachIndexed { index, app ->
+                    ThirdPartyCallAppRow(
+                        app = app, checked = appEnabled[index],
+                        pattern = appPatterns[index], reversed = appReversed[index],
+                        glyphEnabled = glyphEnabled, index = index, count = demoCallingApps.size,
+                        onCheckedChange = { value ->
+                            appEnabled = ArrayList(appEnabled).apply { set(index, value) }
+                            appConfigured = ArrayList(appConfigured).apply { set(index, true) }
+                        },
+                        onClick = {
+                            playing = false
+                            pulseOn = false
+                            activeApp = index
+                        }
+                    )
+                }
             }
+            Text("Sample calling apps for UI testing; installed app discovery will be added later.",
+                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp))
             Text(if (glyphEnabled) "The play button currently demonstrates the preview interface. Selected CSV playback, ringtone synchronization and hardware control are not connected yet."
                 else "Turn on Glyph lights to use these settings.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
