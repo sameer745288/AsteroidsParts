@@ -5,12 +5,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -33,12 +33,28 @@ fun CallAnimationScreen(
     onReverseChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
-    var showPatterns by remember { mutableStateOf(false) }
+    var showPatterns by rememberSaveable { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var pulseOn by remember { mutableStateOf(false) }
     val assets = LocalContext.current.assets
     val patterns = remember(assets) { discoverCallPatterns(assets) }
     val colors = MaterialTheme.colorScheme
+
+    if (showPatterns) {
+        GlyphAnimationPickerScreen(
+            title = if (syncWithRingtone) "Pattern (Fallback)" else "Pattern",
+            glyphEnabled = glyphEnabled,
+            brightness = brightness,
+            selectedPattern = selectedPattern,
+            bundledPatterns = patterns,
+            onApply = { name ->
+                onPatternChange(name)
+                showPatterns = false
+            },
+            onBack = { showPatterns = false }
+        )
+        return
+    }
 
     // Temporary demonstration only, not CSV playback or ringtone synchronization.
     LaunchedEffect(playing, glyphEnabled, selectedPattern, reversed) {
@@ -106,7 +122,11 @@ fun CallAnimationScreen(
                     title = if (syncWithRingtone) "Pattern (Fallback)" else "Pattern",
                     summary = selectedPattern,
                     enabled = glyphEnabled, index = 1, count = 4,
-                    onClick = { showPatterns = true }
+                    onClick = {
+                        playing = false
+                        pulseOn = false
+                        showPatterns = true
+                    }
                 )
                 CallSettingRow(
                     title = "Live Preview",
@@ -141,34 +161,6 @@ fun CallAnimationScreen(
         }
     }
 
-    if (showPatterns) {
-        AlertDialog(
-            onDismissRequest = { showPatterns = false },
-            title = { Text(if (syncWithRingtone) "Pattern (Fallback)" else "Pattern") },
-            text = {
-                Column(Modifier.heightIn(max = 352.dp).verticalScroll(rememberScrollState())) {
-                    if (patterns.isEmpty()) {
-                        Text("No call CSV files found in assets/glyph. Check the copied Clover call assets.")
-                    } else {
-                        patterns.forEach { name ->
-                            Row(
-                                Modifier.fillMaxWidth().selectable(
-                                    selected = name == selectedPattern, role = Role.RadioButton,
-                                    onClick = { onPatternChange(name); showPatterns = false }
-                                ).heightIn(min = 48.dp).padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                RadioButton(selected = name == selectedPattern, onClick = null)
-                                Text(name, style = MaterialTheme.typography.bodyLarge)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showPatterns = false }) { Text("Close") } }
-        )
-    }
 }
 
 @Composable
