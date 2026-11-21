@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,6 +75,8 @@ private val glyphCategories = listOf(
 @Composable
 fun GlyphScreen(onBack: () -> Unit) {
 
+    val alertsStateHolder = rememberSaveableStateHolder()
+
     var flipToGlyphEnabled by rememberSaveable {
         mutableStateOf(false)
     }
@@ -120,7 +123,17 @@ fun GlyphScreen(onBack: () -> Unit) {
             onCategoryClick = { section = it },
             onBack = onBack
         )
+    } else if (section == "Calls & notifications") {
 
+        alertsStateHolder.SaveableStateProvider(
+            key = "calls-notifications"
+        ) {
+            CallsNotificationsScreen(
+                glyphEnabled = glyphEnabled,
+                brightness = brightness,
+                onBack = { section = null }
+            )
+        }
     } else if (section == "Flip to Glyph") {
 
         FlipToGlyphScreen(
