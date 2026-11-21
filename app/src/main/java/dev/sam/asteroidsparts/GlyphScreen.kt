@@ -74,6 +74,10 @@ private val glyphCategories = listOf(
 @Composable
 fun GlyphScreen(onBack: () -> Unit) {
 
+    var flipToGlyphEnabled by rememberSaveable {
+        mutableStateOf(false)
+    }
+
     var glyphEnabled by rememberSaveable {
         mutableStateOf(true)
     }
@@ -115,6 +119,20 @@ fun GlyphScreen(onBack: () -> Unit) {
             onBatterySaverChange = { batterySaver = it },
             onCategoryClick = { section = it },
             onBack = onBack
+        )
+
+    } else if (section == "Flip to Glyph") {
+
+        FlipToGlyphScreen(
+            glyphEnabled = glyphEnabled,
+            brightness = brightness,
+            enabled = flipToGlyphEnabled,
+            onEnabledChange = {
+                flipToGlyphEnabled = it
+            },
+            onBack = {
+                section = null
+            }
         )
 
     } else {
