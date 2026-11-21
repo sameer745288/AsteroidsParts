@@ -134,7 +134,21 @@ fun GlyphScreen(onBack: () -> Unit) {
                 onBack = { section = null }
             )
         }
+
+    } else if (section == "Charging & progress") {
+
+        alertsStateHolder.SaveableStateProvider(
+            key = "charging-progress"
+        ) {
+            ChargingProgressScreen(
+                glyphEnabled = glyphEnabled,
+                brightness = brightness,
+                onBack = { section = null }
+            )
+        }
+
     } else if (section == "Flip to Glyph") {
+
 
         FlipToGlyphScreen(
             glyphEnabled = glyphEnabled,
