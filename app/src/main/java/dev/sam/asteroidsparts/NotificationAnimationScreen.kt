@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -41,37 +42,35 @@ fun NotificationAnimationScreen(
     var appEnabled by rememberSaveable {
         mutableStateOf(ArrayList(List(demoNotificationApps.size) { true }))
     }
+    val appStateHolder = rememberSaveableStateHolder()
+    var appSummaries by rememberSaveable {
+        mutableStateOf(ArrayList(List(demoNotificationApps.size) { "Sharp" }))
+    }
     var playing by remember { mutableStateOf(false) }
     var pulseOn by remember { mutableStateOf(false) }
     val assets = LocalContext.current.assets
     val patterns = remember(assets) { discoverNotificationPatterns(assets) }
     val colors = MaterialTheme.colorScheme
 
-    // Explicit temporary destination until the app/channel editor milestone.
     if (activeApp in demoNotificationApps.indices) {
         val index = activeApp
-        val backToNotifications: () -> Unit = { activeApp = -1 }
-        BackHandler(onBack = backToNotifications)
-        SettingsPage(title = demoNotificationApps[index], onBack = backToNotifications) { padding ->
-            Column(
-                modifier = Modifier.fillMaxSize().padding(padding)
-                    .verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                SettingsGroup {
-                    SwitchPreference(
-                        title = "Enable notification animation",
-                        summary = "Allow Glyph notifications for this app",
-                        checked = appEnabled[index], enabled = glyphEnabled,
-                        onCheckedChange = { value ->
-                            appEnabled = ArrayList(appEnabled).apply { set(index, value) }
-                        }
-                    )
-                }
-                Text("App-wide patterns and notification channel configuration will be added next.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant)
-            }
+        appStateHolder.SaveableStateProvider("notification-app-$index") {
+            NotificationAppSettingsScreen(
+                app = demoNotificationApps[index],
+                glyphEnabled = glyphEnabled,
+                brightness = brightness,
+                enabled = appEnabled[index],
+                onEnabledChange = { value ->
+                    appEnabled = ArrayList(appEnabled).apply { set(index, value) }
+                },
+                bundledPatterns = patterns,
+                onSummaryChange = { summary ->
+                    if (appSummaries[index] != summary) {
+                        appSummaries = ArrayList(appSummaries).apply { set(index, summary) }
+                    }
+                },
+                onBack = { activeApp = -1 }
+            )
         }
         return
     }
@@ -182,7 +181,7 @@ fun NotificationAnimationScreen(
             SettingsGroup(title = "Apps to allow") {
                 demoNotificationApps.forEachIndexed { index, app ->
                     NotificationAppRow(
-                        app = app, checked = appEnabled[index],
+                        app = app, checked = appEnabled[index], summary = appSummaries[index],
                         glyphEnabled = glyphEnabled, index = index,
                         count = demoNotificationApps.size,
                         onCheckedChange = { value ->
@@ -209,7 +208,7 @@ fun NotificationAnimationScreen(
 }
 
 @Composable
-private fun NotificationSettingRow(
+internal fun NotificationSettingRow(
     title: String,
     summary: String,
     enabled: Boolean,
@@ -260,7 +259,7 @@ private val demoNotificationApps = listOf("Gmail", "Messages", "Signal", "Telegr
 
 @Composable
 private fun NotificationAppRow(
-    app: String, checked: Boolean, glyphEnabled: Boolean,
+    app: String, checked: Boolean, summary: String, glyphEnabled: Boolean,
     index: Int, count: Int, onCheckedChange: (Boolean) -> Unit, onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -284,7 +283,7 @@ private fun NotificationAppRow(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(app, style = MaterialTheme.typography.titleMedium,
                         color = colors.onSurface.copy(alpha = alpha))
-                    Text(if (checked) "Allowed" else "Off",
+                    Text(if (checked) summary else "Off",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant.copy(alpha = alpha))
                 }
