@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,11 +35,24 @@ fun CallAnimationScreen(
     onBack: () -> Unit
 ) {
     var showPatterns by rememberSaveable { mutableStateOf(false) }
+    var showContacts by rememberSaveable { mutableStateOf(false) }
+    val contactsStateHolder = rememberSaveableStateHolder()
     var playing by remember { mutableStateOf(false) }
     var pulseOn by remember { mutableStateOf(false) }
     val assets = LocalContext.current.assets
     val patterns = remember(assets) { discoverCallPatterns(assets) }
     val colors = MaterialTheme.colorScheme
+
+    if (showContacts) {
+        contactsStateHolder.SaveableStateProvider("call-contacts") {
+            ContactCallSettingsScreen(
+                glyphEnabled = glyphEnabled, brightness = brightness,
+                bundledPatterns = patterns, defaultPattern = selectedPattern,
+                onBack = { showContacts = false }
+            )
+        }
+        return
+    }
 
     if (showPatterns) {
         GlyphAnimationPickerScreen(
@@ -145,8 +159,12 @@ fun CallAnimationScreen(
                 color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
             SettingsGroup(title = "Contacts") {
                 CallSettingRow(title = "Contact-specific settings",
-                    summary = "Choose a contact to set options for · Coming next",
-                    enabled = false, onClick = {})
+                    summary = "Choose a contact to set options for",
+                    enabled = glyphEnabled, onClick = {
+                        playing = false
+                        pulseOn = false
+                        showContacts = true
+                    })
             }
             SettingsGroup(title = "Third-party apps") {
                 Text("App-specific call settings will be connected after the animation player.",

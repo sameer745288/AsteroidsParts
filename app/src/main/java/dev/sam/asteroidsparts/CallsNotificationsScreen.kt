@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,6 +41,7 @@ fun CallsNotificationsScreen(
     var callPattern by rememberSaveable { mutableStateOf("Dolphin") }
     var callReversed by rememberSaveable { mutableStateOf(false) }
     var routeName by rememberSaveable { mutableStateOf(AlertRoute.Overview.name) }
+    val callEditorStateHolder = rememberSaveableStateHolder()
     val route = AlertRoute.valueOf(routeName)
     val navigateBack: () -> Unit = {
         if (route == AlertRoute.Overview) onBack()
@@ -48,19 +50,21 @@ fun CallsNotificationsScreen(
     BackHandler(onBack = navigateBack)
 
     if (route == AlertRoute.Calls) {
-        CallAnimationScreen(
-            glyphEnabled = glyphEnabled,
-            brightness = brightness,
-            enabled = callEnabled,
-            onEnabledChange = { callEnabled = it },
-            syncWithRingtone = callSync,
-            onSyncChange = { callSync = it },
-            selectedPattern = callPattern,
-            onPatternChange = { callPattern = it },
-            reversed = callReversed,
-            onReverseChange = { callReversed = it },
-            onBack = navigateBack
-        )
+        callEditorStateHolder.SaveableStateProvider("call-editor") {
+            CallAnimationScreen(
+                glyphEnabled = glyphEnabled,
+                brightness = brightness,
+                enabled = callEnabled,
+                onEnabledChange = { callEnabled = it },
+                syncWithRingtone = callSync,
+                onSyncChange = { callSync = it },
+                selectedPattern = callPattern,
+                onPatternChange = { callPattern = it },
+                reversed = callReversed,
+                onReverseChange = { callReversed = it },
+                onBack = navigateBack
+            )
+        }
         return
     }
 

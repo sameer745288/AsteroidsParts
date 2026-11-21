@@ -3,13 +3,17 @@ package dev.sam.asteroidsparts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,6 +24,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -28,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /** UI-only reusable picker. No CSV parsing, audio, hardware or ROM writes. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GlyphAnimationPickerScreen(
     title: String,
@@ -79,30 +87,67 @@ fun GlyphAnimationPickerScreen(
         previewPattern = null
     }
 
+    val listState = rememberLazyListState()
+    // Let a vertical drag on the pinned header drive the same list, too.
+    // Nested scroll gives the collapsing app bar first access to the gesture.
+    val headerScrollState = rememberScrollableState { delta ->
+        -listState.dispatchRawDelta(-delta)
+    }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        state = rememberTopAppBarState()
+    )
+
     BackHandler(onBack = onBack)
-    SettingsPage(title = title, onBack = onBack) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+    Scaffold(
+        modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = colors.surface,
+        topBar = {
+            LargeTopAppBar(
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    FilledTonalIconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) {
+                        SettingsArrow(back = true)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = colors.surface,
+                    scrolledContainerColor = colors.surface
+                ),
+                scrollBehavior = scrollBehavior
+            )
+        }
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+        ) {
+            // The preview and search are fixed siblings of the scrolling list.
+            // The app bar still collapses through the LazyColumn's nested scroll.
             Column(
-                modifier = Modifier.weight(1f).fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp).padding(bottom = 20.dp),
+                modifier = Modifier.fillMaxWidth().background(colors.surface)
+                    .scrollable(headerScrollState, Orientation.Vertical)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                GlyphOptionPreviewCard(
-                    illuminated = glyphEnabled && (if (previewPattern != null) pulseOn else draft in allPatterns),
-                    brightness = brightness,
-                    playing = previewPattern != null,
-                    previewEnabled = glyphEnabled && (draft in allPatterns || previewPattern != null),
-                    onPreview = {
-                        val playing = previewPattern
-                        if (playing != null) playOrStop(playing) else playOrStop(draft)
+                // Temporarily reserve the space for search results when typing.
+                if (!imeVisible) {
+                    GlyphOptionPreviewCard(
+                        illuminated = glyphEnabled && (if (previewPattern != null) pulseOn else draft in allPatterns),
+                        brightness = brightness,
+                        playing = previewPattern != null,
+                        previewEnabled = glyphEnabled && (draft in allPatterns || previewPattern != null),
+                        onPreview = {
+                            val playing = previewPattern
+                            if (playing != null) playOrStop(playing) else playOrStop(draft)
+                        }
+                    )
+                    Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(previewPattern?.let { "Previewing $it" } ?: draft,
+                            style = MaterialTheme.typography.titleLarge)
+                        Text("Visual demo · actual pattern playback will be added later",
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
-                )
-                Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(previewPattern?.let { "Previewing $it" } ?: draft,
-                        style = MaterialTheme.typography.titleLarge)
-                    Text("Visual demo · actual pattern playback will be added later",
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
                 // Inline Material search field: no expanded overlay or floating label.
                 TextField(
@@ -151,54 +196,76 @@ fun GlyphAnimationPickerScreen(
                         errorIndicatorColor = Color.Transparent
                     )
                 )
-                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    if (filteredBundled.isNotEmpty()) {
-                        SettingsGroup(title = "Built-in patterns") {
-                            filteredBundled.forEachIndexed { index, name ->
-                                GlyphPatternRow(
-                                    name = name, selected = draft == name,
-                                    index = index, count = filteredBundled.size,
-                                    onSelect = {
-                                        draft = name
-                                        previewPattern = null
-                                        pulseOn = false
-                                    }
-                                )
-                            }
+            }
+
+            // This is the only scrolling content below the fixed header.
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth().selectableGroup(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp)
+            ) {
+                if (filteredBundled.isNotEmpty()) {
+                    item(key = "bundled-heading") {
+                        Text("Built-in patterns", style = MaterialTheme.typography.labelLarge,
+                            color = colors.primary,
+                            modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp))
+                    }
+                    items(count = filteredBundled.size, key = { "bundled:" + filteredBundled[it] }) { index ->
+                        val name = filteredBundled[index]
+                        Box(Modifier.padding(bottom = 2.dp)) {
+                            GlyphPatternRow(name = name, selected = draft == name,
+                                index = index, count = filteredBundled.size,
+                                onSelect = {
+                                    draft = name
+                                    previewPattern = null
+                                    pulseOn = false
+                                })
                         }
                     }
-                    if (filteredCustom.isNotEmpty()) {
-                        SettingsGroup(title = "Custom patterns") {
-                            filteredCustom.forEachIndexed { index, name ->
-                                GlyphPatternRow(
-                                    name = name, selected = draft == name,
-                                    index = index, count = filteredCustom.size,
-                                    onSelect = {
-                                        draft = name
-                                        previewPattern = null
-                                        pulseOn = false
-                                    }
-                                )
-                            }
+                }
+                if (filteredCustom.isNotEmpty()) {
+                    item(key = "custom-heading") {
+                        Text("Custom patterns", style = MaterialTheme.typography.labelLarge,
+                            color = colors.primary,
+                            modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp))
+                    }
+                    items(count = filteredCustom.size, key = { "custom:" + filteredCustom[it] }) { index ->
+                        val name = filteredCustom[index]
+                        Box(Modifier.padding(bottom = 2.dp)) {
+                            GlyphPatternRow(name = name, selected = draft == name,
+                                index = index, count = filteredCustom.size,
+                                onSelect = {
+                                    draft = name
+                                    previewPattern = null
+                                    pulseOn = false
+                                })
                         }
                     }
                 }
                 if (allPatterns.isEmpty()) {
-                    Text("No patterns found. Check the bundled CSV assets in assets/glyph.",
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp))
+                    item(key = "no-patterns") {
+                        Text("No patterns found. Check the bundled CSV assets in assets/glyph.",
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    }
                 } else if (filteredBundled.isEmpty() && filteredCustom.isEmpty()) {
-                    Text("No matching patterns", color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp))
+                    item(key = "no-matches") {
+                        Text("No matching patterns", color = colors.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    }
                 }
                 if (custom.isEmpty() && query.isBlank()) {
-                    SettingsGroup(title = "Custom patterns") {
-                        Surface(Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),
-                            color = colors.surfaceContainerHigh) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("No custom patterns", style = MaterialTheme.typography.titleMedium)
-                                Text("CSV importing will be added after the UI is complete.",
-                                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    item(key = "custom-empty") {
+                        Column(Modifier.padding(top = 16.dp)) {
+                            SettingsGroup(title = "Custom patterns") {
+                                Surface(Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),
+                                    color = colors.surfaceContainerHigh) {
+                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text("No custom patterns", style = MaterialTheme.typography.titleMedium)
+                                        Text("CSV importing will be added after the UI is complete.",
+                                            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                    }
+                                }
                             }
                         }
                     }
