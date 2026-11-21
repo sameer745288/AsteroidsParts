@@ -40,6 +40,11 @@ fun CallsNotificationsScreen(
     var callSync by rememberSaveable { mutableStateOf(true) }
     var callPattern by rememberSaveable { mutableStateOf("Dolphin") }
     var callReversed by rememberSaveable { mutableStateOf(false) }
+    // Global notification configuration, shared by overview and editor.
+    var notificationSync by rememberSaveable { mutableStateOf(true) }
+    var notificationPattern by rememberSaveable { mutableStateOf("Sharp") }
+    var notificationReversed by rememberSaveable { mutableStateOf(false) }
+    val notificationEditorStateHolder = rememberSaveableStateHolder()
     var routeName by rememberSaveable { mutableStateOf(AlertRoute.Overview.name) }
     val callEditorStateHolder = rememberSaveableStateHolder()
     val route = AlertRoute.valueOf(routeName)
@@ -62,6 +67,25 @@ fun CallsNotificationsScreen(
                 onPatternChange = { callPattern = it },
                 reversed = callReversed,
                 onReverseChange = { callReversed = it },
+                onBack = navigateBack
+            )
+        }
+        return
+    }
+
+    if (route == AlertRoute.Notifications) {
+        notificationEditorStateHolder.SaveableStateProvider("notification-editor") {
+            NotificationAnimationScreen(
+                glyphEnabled = glyphEnabled,
+                brightness = brightness,
+                enabled = notificationEnabled,
+                onEnabledChange = { notificationEnabled = it },
+                syncWithNotificationSound = notificationSync,
+                onSyncChange = { notificationSync = it },
+                selectedPattern = notificationPattern,
+                onPatternChange = { notificationPattern = it },
+                reversed = notificationReversed,
+                onReverseChange = { notificationReversed = it },
                 onBack = navigateBack
             )
         }
