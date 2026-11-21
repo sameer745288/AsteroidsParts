@@ -1,0 +1,365 @@
+
+package dev.sam.asteroidsparts
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsPage(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    content: @Composable (PaddingValues) -> Unit
+) {
+    val scrollBehavior =
+        TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    if (onBack != null) {
+        BackHandler { onBack() }
+    }
+
+    Scaffold(
+        modifier = Modifier.nestedScroll(
+            scrollBehavior.nestedScrollConnection
+        ),
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            LargeTopAppBar(
+                title = { Text(title) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        FilledTonalIconButton(
+                            onClick = onBack,
+                            modifier = Modifier.padding(start = 8.dp)
+                        ) {
+                            SettingsArrow(back = true)
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    scrolledContainerColor =
+                        MaterialTheme.colorScheme.surfaceContainer
+                ),
+                scrollBehavior = scrollBehavior
+            )
+        },
+        content = content
+    )
+}
+
+@Composable
+fun SettingsArrow(back: Boolean = false) {
+    val color = LocalContentColor.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+    Canvas(
+        modifier = Modifier
+            .size(24.dp)
+            .then(
+                if (back) Modifier.semantics {
+                    contentDescription = "Navigate back"
+                } else Modifier
+            )
+    ) {
+        val w = size.width
+        val h = size.height
+
+        fun x(value: Float): Float =
+            if (rtl) w * (1f - value) else w * value
+
+        val stroke = 2.dp.toPx()
+
+        if (back) {
+            drawLine(
+                color, Offset(x(.2f), h * .5f),
+                Offset(x(.8f), h * .5f), stroke,
+                StrokeCap.Round
+            )
+            drawLine(
+                color, Offset(x(.2f), h * .5f),
+                Offset(x(.5f), h * .2f), stroke,
+                StrokeCap.Round
+            )
+            drawLine(
+                color, Offset(x(.2f), h * .5f),
+                Offset(x(.5f), h * .8f), stroke,
+                StrokeCap.Round
+            )
+        } else {
+            drawLine(
+                color, Offset(x(.4f), h * .25f),
+                Offset(x(.65f), h * .5f), stroke,
+                StrokeCap.Round
+            )
+            drawLine(
+                color, Offset(x(.65f), h * .5f),
+                Offset(x(.4f), h * .75f), stroke,
+                StrokeCap.Round
+            )
+        }
+    }
+}
+
+fun preferenceShape(
+    index: Int,
+    count: Int
+): RoundedCornerShape {
+    val top = if (index == 0) 24.dp else 4.dp
+    val bottom = if (index == count - 1) 24.dp else 4.dp
+
+    return RoundedCornerShape(
+        topStart = top,
+        topEnd = top,
+        bottomStart = bottom,
+        bottomEnd = bottom
+    )
+}
+
+@Composable
+fun SettingsGroup(
+    title: String? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(
+                    start = 16.dp,
+                    top = 12.dp,
+                    bottom = 10.dp
+                )
+            )
+        }
+        content()
+    }
+}
+
+@Composable
+fun SettingsPreference(
+    title: String,
+    summary: String,
+    index: Int = 0,
+    count: Int = 1,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(preferenceShape(index, count))
+            .background(
+                MaterialTheme.colorScheme.surfaceContainer
+            )
+            .clickable(
+                enabled = enabled,
+                onClick = onClick
+            )
+            .heightIn(min = 72.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PreferenceText(
+            title = title,
+            summary = summary,
+            enabled = enabled,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(16.dp))
+        SettingsArrow()
+    }
+}
+
+@Composable
+fun SwitchPreference(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    index: Int = 0,
+    count: Int = 1,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(preferenceShape(index, count))
+            .background(
+                MaterialTheme.colorScheme.surfaceContainer
+            )
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .heightIn(min = 72.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PreferenceText(
+            title = title,
+            summary = summary,
+            enabled = enabled,
+            modifier = Modifier.weight(1f)
+        )
+
+        Spacer(Modifier.width(16.dp))
+
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled
+        )
+    }
+}
+
+@Composable
+private fun PreferenceText(
+    title: String,
+    summary: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val alpha = if (enabled) 1f else 0.38f
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(
+                alpha = alpha
+            )
+        )
+
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                alpha = alpha
+            )
+        )
+    }
+}
+
+@Composable
+fun MainSwitchPreference(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = if (checked) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange
+                )
+                .heightIn(min = 76.dp)
+                .padding(horizontal = 24.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = checked,
+                onCheckedChange = null
+            )
+        }
+    }
+}
+
+@Composable
+fun SettingsSwitch(
+    checked: Boolean,
+    enabled: Boolean = true
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = null,
+        enabled = enabled,
+        thumbContent = {
+            val color = LocalContentColor.current
+
+            Canvas(modifier = Modifier.size(16.dp)) {
+                val w = size.width
+                val h = size.height
+                val stroke = 1.8.dp.toPx()
+
+                if (checked) {
+                    drawLine(
+                        color,
+                        Offset(w * .15f, h * .5f),
+                        Offset(w * .4f, h * .75f),
+                        stroke,
+                        StrokeCap.Round
+                    )
+
+                    drawLine(
+                        color,
+                        Offset(w * .4f, h * .75f),
+                        Offset(w * .85f, h * .25f),
+                        stroke,
+                        StrokeCap.Round
+                    )
+                } else {
+                    drawLine(
+                        color,
+                        Offset(w * .25f, h * .25f),
+                        Offset(w * .75f, h * .75f),
+                        stroke,
+                        StrokeCap.Round
+                    )
+
+                    drawLine(
+                        color,
+                        Offset(w * .75f, h * .25f),
+                        Offset(w * .25f, h * .75f),
+                        stroke,
+                        StrokeCap.Round
+                    )
+                }
+            }
+        }
+    )
+}
