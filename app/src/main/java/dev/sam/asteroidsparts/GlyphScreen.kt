@@ -67,6 +67,12 @@ private val glyphCategories = listOf(
         "Manage when Glyph lights are active",
         "M12 2a10 10 0 1 0 0 20a10 10 0 0 0 0-20z" +
                 "M11 6h2v5l4 2-1 2-5-3z"
+    ),
+    GlyphCategory(
+        "Auto Generator",
+        "Generate Glyph animations from any audio",
+        "M3 10h2v4H3zM7 6h2v12H7zM11 2h2v20H11z" +
+                "M15 6h2v12H15zM19 10h2v4H19z"
     )
 )
 
@@ -167,6 +173,18 @@ fun GlyphScreen(onBack: () -> Unit) {
             key = "schedule-glyph"
         ) {
             ScheduleGlyphScreen(
+                onBack = { section = null }
+            )
+        }
+
+    } else if (section == "Auto Generator") {
+
+        alertsStateHolder.SaveableStateProvider(
+            key = "auto-generator"
+        ) {
+            AutoGeneratorScreen(
+                glyphEnabled = glyphEnabled,
+                brightness = brightness,
                 onBack = { section = null }
             )
         }
