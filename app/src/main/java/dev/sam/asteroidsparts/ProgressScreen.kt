@@ -1,0 +1,235 @@
+package dev.sam.asteroidsparts
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+// UI samples only. Actual media app discovery will be added during ROM integration.
+private val progressDemoApps = listOf("Apple Music", "Pocket Casts", "Spotify", "VLC", "YouTube", "YouTube Music")
+
+/** Phone (3a) progress and volume indicators. UI-only; no hardware writes. */
+@Composable
+fun ProgressScreen(
+    glyphEnabled: Boolean,
+    brightness: Float,
+    onBack: () -> Unit
+) {
+    var glyphProgress by rememberSaveable { mutableStateOf(false) }
+    var mediaProgress by rememberSaveable { mutableStateOf(false) }
+    var volumeIndicator by rememberSaveable { mutableStateOf(false) }
+    var mediaApps by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var pickingApps by rememberSaveable { mutableStateOf(false) }
+    var draftApps by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var playing by remember { mutableStateOf(false) }
+    var demoLevel by remember { mutableIntStateOf(60) }
+    val colors = MaterialTheme.colorScheme
+
+    LaunchedEffect(playing, glyphEnabled, pickingApps) {
+        if (!playing || !glyphEnabled || pickingApps) {
+            playing = false
+            return@LaunchedEffect
+        }
+        // Simulated progress display. This is not a physical LED-zone animation.
+        for (step in 0..10) {
+            demoLevel = step * 10
+            delay(240)
+        }
+        playing = false
+    }
+
+    if (pickingApps) {
+        ProgressMediaAppPicker(
+            query = query,
+            onQueryChange = { query = it },
+            selected = draftApps,
+            onToggle = { app, checked ->
+                draftApps = ArrayList(draftApps).apply {
+                    if (checked && app !in this) add(app) else if (!checked) remove(app)
+                }
+            },
+            onClear = { draftApps = arrayListOf() },
+            onDone = { mediaApps = ArrayList(draftApps.sorted()); pickingApps = false },
+            onBack = { pickingApps = false }
+        )
+        return
+    }
+
+    BackHandler(onBack = onBack)
+    SettingsPage(title = "Progress", onBack = onBack) { padding ->
+        Column(
+            modifier = Modifier.fillMaxSize().padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            GlyphOptionPreviewCard(
+                illuminated = glyphEnabled && (if (playing) demoLevel > 0 else glyphProgress || volumeIndicator),
+                brightness = brightness,
+                playing = playing,
+                previewEnabled = glyphEnabled,
+                onPreview = { playing = !playing }
+            )
+
+            SettingsGroup(title = "Progress") {
+                SwitchPreference(title = "Glyph progress",
+                    summary = "Show progress bar when Glyph is active",
+                    checked = glyphProgress, enabled = glyphEnabled,
+                    index = 0, count = 3, onCheckedChange = { glyphProgress = it })
+                SwitchPreference(title = "Media progress",
+                    summary = "Show progress bar when media is playing",
+                    checked = mediaProgress, enabled = glyphEnabled && glyphProgress,
+                    index = 1, count = 3, onCheckedChange = { mediaProgress = it })
+                // Clover keeps the application selection independently available.
+                Surface(Modifier.fillMaxWidth(), shape = preferenceShape(2, 3),
+                    color = colors.surfaceContainerHigh) {
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                        playing = false
+                        draftApps = ArrayList(mediaApps)
+                        query = ""
+                        pickingApps = true
+                    }.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Media applications", style = MaterialTheme.typography.titleMedium)
+                            Text(when (mediaApps.size) {
+                                0 -> "Choose apps to be used for media progress"
+                                1 -> "1 application selected"
+                                else -> "${mediaApps.size} applications selected"
+                            }, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        }
+                        SettingsArrow()
+                    }
+                }
+            }
+            SettingsGroup(title = "Volume") {
+                SwitchPreference(
+                    title = "Volume indicator",
+                    summary = "Show volume level when adjusting",
+                    checked = volumeIndicator,
+                    enabled = glyphEnabled,
+                    onCheckedChange = { volumeIndicator = it }
+                )
+            }
+            Text(when {
+                !glyphEnabled -> "Turn on Glyph lights to use progress and volume indicators."
+                !glyphProgress -> "Enable Glyph progress to use media progress. Volume indicator works independently."
+                else -> "Media progress uses the applications you select above. Volume indicator works independently."
+            }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProgressMediaAppPicker(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    selected: List<String>,
+    onToggle: (String, Boolean) -> Unit,
+    onClear: () -> Unit,
+    onDone: () -> Unit,
+    onBack: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val matches = remember(query) { progressDemoApps.filter { it.contains(query.trim(), ignoreCase = true) } }
+    BackHandler(onBack = onBack)
+    SettingsPage(title = "Media applications", onBack = onBack) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            TextField(value = query, onValueChange = onQueryChange,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    .semantics { contentDescription = "Search apps" },
+                placeholder = { Text("Search apps") }, singleLine = true, shape = CircleShape,
+                leadingIcon = {
+                    Canvas(Modifier.size(24.dp)) {
+                        val stroke = 2.dp.toPx()
+                        drawCircle(colors.onSurfaceVariant, radius = size.width * .26f,
+                            center = Offset(size.width * .41f, size.height * .41f), style = Stroke(stroke))
+                        drawLine(colors.onSurfaceVariant, Offset(size.width * .61f, size.height * .61f),
+                            Offset(size.width * .83f, size.height * .83f), stroke, StrokeCap.Round)
+                    }
+                },
+                trailingIcon = if (query.isNotEmpty()) {
+                    { IconButton(onClick = { onQueryChange("") }, modifier = Modifier.semantics {
+                        contentDescription = "Clear search"
+                    }) { Text("×") } }
+                } else null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                colors = TextFieldDefaults.colors(focusedContainerColor = colors.surfaceContainerHigh,
+                    unfocusedContainerColor = colors.surfaceContainerHigh, focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+                    errorIndicatorColor = Color.Transparent))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${selected.size} selected", style = MaterialTheme.typography.labelLarge, color = colors.primary)
+                TextButton(onClick = onClear, enabled = selected.isNotEmpty()) { Text("Clear all") }
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (matches.isEmpty()) {
+                    item { Text("No matching applications", Modifier.padding(16.dp), color = colors.onSurfaceVariant) }
+                }
+                itemsIndexed(matches, key = { _, app -> app }) { index, app ->
+                    val checked = app in selected
+                    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, matches.size),
+                        color = if (checked) colors.primaryContainer else colors.surfaceContainerHigh,
+                        contentColor = if (checked) colors.onPrimaryContainer else colors.onSurface) {
+                        Row(Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox,
+                            onValueChange = { onToggle(app, it) }).heightIn(min = 68.dp)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            Surface(shape = CircleShape, color = colors.secondaryContainer,
+                                contentColor = colors.onSecondaryContainer) {
+                                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                    Text(app.take(1), style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                            Text(app, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Checkbox(checked = checked, onCheckedChange = null)
+                        }
+                    }
+                }
+                item {
+                    Text("Sample applications for UI testing.", Modifier.padding(12.dp),
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                Button(onClick = onDone, modifier = Modifier.weight(1f)) { Text("Done") }
+            }
+        }
+    }
+}

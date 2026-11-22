@@ -174,15 +174,6 @@ fun MusicAudioScreen(
                     }
                 }
             }
-            SettingsGroup(title = "Volume") {
-                SwitchPreference(
-                    title = "Volume indicator",
-                    summary = "Show volume level when adjusting",
-                    checked = volumeEnabled,
-                    enabled = glyphEnabled,
-                    onCheckedChange = { volumeEnabled = it }
-                )
-            }
             if (!glyphEnabled || !visualizerEnabled) {
                 Text(
                     if (!glyphEnabled) "Turn on Glyph lights to use these features."

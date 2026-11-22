@@ -26,11 +26,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -43,49 +41,47 @@ private val glyphBrightnessLevels = listOf(
 private data class GlyphCategory(
     val title: String,
     val summary: String,
-    val iconPath: String
+    val iconRes: Int
 )
 
 private val glyphCategories = listOf(
     GlyphCategory(
         "Calls & notifications",
         "Animations and essential alerts",
-        "M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2z " +
-                "M18 16v-5c0-3.1-1.6-5.6-4.5-6.3V4a1.5 " +
-                "1.5 0 0 0-3 0v.7C7.6 5.4 6 7.9 6 11v5l-2 2v1h16v-1z"
+        R.drawable.clover_ic_notification_alert
     ),
     GlyphCategory(
         "Flip to Glyph",
         "Customize face-down behavior",
-        "M17 1H7C5.9 1 5 1.9 5 3v18c0 1.1.9 2 2 2h10" +
-                "c1.1 0 2-.9 2-2V3c0-1.1-.9-2-2-2z" +
-                "M17 19H7V5h10z"
+        R.drawable.clover_ic_flip
     ),
     GlyphCategory(
-        "Charging & progress",
-        "Battery and media indicators",
-        "M15 2H9v2H7v18h10V4h-2z" +
-                "M11 20v-6H8l5-8v6h3z"
+        "Charging",
+        "Battery level indicator",
+        R.drawable.clover_ic_battery_charging
+    ),
+    GlyphCategory(
+        "Progress",
+        "Media progress and volume feedback",
+        R.drawable.asteroids_ic_progress
     ),
     GlyphCategory(
         "Music & audio",
-        "Visualizer and volume feedback",
-        "M4 10h3v4H4zM9 5h3v14H9z" +
-                "M14 2h3v20h-3zM19 8h3v8h-3z"
+        "Music visualizer and modes",
+        R.drawable.clover_ic_music_visualizer
     ),
     GlyphCategory(
         "Schedules",
         "Manage when Glyph lights are active",
-        "M12 2a10 10 0 1 0 0 20a10 10 0 0 0 0-20z" +
-                "M11 6h2v5l4 2-1 2-5-3z"
+        R.drawable.clover_ic_schedule
     ),
     GlyphCategory(
         "Auto Generator",
         "Generate Glyph animations from any audio",
-        "M3 10h2v4H3zM7 6h2v12H7zM11 2h2v20H11z" +
-                "M15 6h2v12H15zM19 10h2v4H19z"
+        R.drawable.clover_ic_tune
     )
 )
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Suppress("DEPRECATION")
@@ -154,18 +150,30 @@ fun GlyphScreen(onBack: () -> Unit) {
             )
         }
 
-    } else if (section == "Charging & progress") {
+    } else if (section == "Charging") {
 
         alertsStateHolder.SaveableStateProvider(
-            key = "charging-progress"
+            key = "charging"
         ) {
-            ChargingProgressScreen(
+            ChargingScreen(
                 glyphEnabled = glyphEnabled,
                 brightness = brightness,
                 onBack = { section = null }
             )
         }
 
+    } else if (section == "Progress") {
+
+        // Keep the former state-holder key for the media-progress picker.
+        alertsStateHolder.SaveableStateProvider(
+            key = "charging-progress"
+        ) {
+            ProgressScreen(
+                glyphEnabled = glyphEnabled,
+                brightness = brightness,
+                onBack = { section = null }
+            )
+        }
 
     } else if (section == "Music & audio") {
 
@@ -552,6 +560,17 @@ private fun GlyphOverview(
                                         }
 
                                         SettingsGroup(
+                                            title = "Power management"
+                                        ) {
+                                            SwitchPreference(
+                                                title = "Follow battery saver",
+                                                summary = "Turn off Glyph lights when battery saver is enabled",
+                                                checked = batterySaver,
+                                                onCheckedChange = onBatterySaverChange
+                                            )
+                                        }
+
+                                        SettingsGroup(
                                             title = "Personalization"
                                         ) {
                                             glyphCategories.forEachIndexed {
@@ -566,17 +585,6 @@ private fun GlyphOverview(
                                                     }
                                                 )
                                             }
-                                        }
-
-                                        SettingsGroup(
-                                            title = "Power management"
-                                        ) {
-                                            SwitchPreference(
-                                                title = "Follow battery saver",
-                                                summary = "Turn off Glyph lights when battery saver is enabled",
-                                                checked = batterySaver,
-                                                onCheckedChange = onBatterySaverChange
-                                            )
                                         }
 
                                         Text(
@@ -735,21 +743,6 @@ private fun GlyphCategoryRow(
 ) {
     val colors = MaterialTheme.colorScheme
 
-    val icon = remember(category.iconPath) {
-        ImageVector.Builder(
-            name = category.title,
-            defaultWidth = 24.dp,
-            defaultHeight = 24.dp,
-            viewportWidth = 24f,
-            viewportHeight = 24f
-        ).addPath(
-            pathData = PathParser()
-                .parsePathString(category.iconPath)
-                .toNodes(),
-            fill = SolidColor(Color.Black)
-        ).build()
-    }
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -766,7 +759,7 @@ private fun GlyphCategoryRow(
     ) {
 
         Icon(
-            imageVector = icon,
+            painter = painterResource(id = category.iconRes),
             contentDescription = null,
             tint = colors.onSurfaceVariant,
             modifier = Modifier.size(24.dp)
