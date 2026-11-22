@@ -160,7 +160,19 @@ fun GlyphScreen(onBack: () -> Unit) {
             )
         }
 
+
+    } else if (section == "Schedules") {
+
+        alertsStateHolder.SaveableStateProvider(
+            key = "schedule-glyph"
+        ) {
+            ScheduleGlyphScreen(
+                onBack = { section = null }
+            )
+        }
+
     } else if (section == "Flip to Glyph") {
+
 
 
 
