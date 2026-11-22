@@ -35,7 +35,8 @@ fun NotificationAnimationScreen(
     onPatternChange: (String) -> Unit,
     reversed: Boolean,
     onReverseChange: (Boolean) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onEssentialNotifications: () -> Unit = {}
 ) {
     var showPatterns by rememberSaveable { mutableStateOf(false) }
     var activeApp by rememberSaveable { mutableIntStateOf(-1) }
@@ -109,7 +110,7 @@ fun NotificationAnimationScreen(
 
     BackHandler(onBack = onBack)
 
-    SettingsPage(title = "Notification animation", onBack = onBack) { padding ->
+    SettingsPage(title = "Notifications", onBack = onBack) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)
                 .verticalScroll(rememberScrollState())
@@ -139,7 +140,7 @@ fun NotificationAnimationScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Enable notification animation", style = MaterialTheme.typography.titleMedium,
+                    Text("Glyph for notifications", style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = null, enabled = glyphEnabled,
                         thumbContent = { Text(if (enabled) "✓" else "×",
@@ -178,6 +179,18 @@ fun NotificationAnimationScreen(
             Text("Clover supports custom CSV animations in /sdcard/Glyph/Notifications. Custom imports are not connected in this prototype yet.",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
+            SettingsGroup(title = "Essential") {
+                NotificationSettingRow(
+                    title = "Essential Notifications",
+                    summary = "Keep selected Glyph alerts lit until read or dismissed",
+                    enabled = glyphEnabled,
+                    onClick = {
+                        playing = false
+                        pulseOn = false
+                        onEssentialNotifications()
+                    }
+                )
+            }
             SettingsGroup(title = "Apps to allow") {
                 demoNotificationApps.forEachIndexed { index, app ->
                     NotificationAppRow(

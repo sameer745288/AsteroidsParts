@@ -20,10 +20,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
+enum class AlertCategory { Calls, Notifications }
+
 private enum class AlertRoute(val title: String) {
     Overview("Calls & notifications"),
-    Calls("Call animation"),
-    Notifications("Notification animation"),
+    Calls("Calls"),
+    Notifications("Notifications"),
     Essential("Essential Notifications")
 }
 
@@ -32,6 +34,7 @@ private enum class AlertRoute(val title: String) {
 fun CallsNotificationsScreen(
     glyphEnabled: Boolean,
     brightness: Float,
+    category: AlertCategory,
     onBack: () -> Unit
 ) {
     var callEnabled by rememberSaveable { mutableStateOf(false) }
@@ -46,12 +49,23 @@ fun CallsNotificationsScreen(
     var notificationReversed by rememberSaveable { mutableStateOf(false) }
     val notificationEditorStateHolder = rememberSaveableStateHolder()
     val essentialStateHolder = rememberSaveableStateHolder()
-    var routeName by rememberSaveable { mutableStateOf(AlertRoute.Overview.name) }
+    val entryRoute = if (category == AlertCategory.Calls) AlertRoute.Calls else AlertRoute.Notifications
+    var routeName by rememberSaveable { mutableStateOf(entryRoute.name) }
     val callEditorStateHolder = rememberSaveableStateHolder()
-    val route = AlertRoute.valueOf(routeName)
+    // Treat older saved Overview state as the direct destination too.
+    val savedRoute = AlertRoute.valueOf(routeName)
+    val route = when {
+        savedRoute == AlertRoute.Overview -> entryRoute
+        category == AlertCategory.Calls -> AlertRoute.Calls
+        else -> savedRoute
+    }
     val navigateBack: () -> Unit = {
-        if (route == AlertRoute.Overview) onBack()
-        else routeName = AlertRoute.Overview.name
+        if (route == AlertRoute.Essential) {
+            routeName = AlertRoute.Notifications.name
+        } else {
+            // No intermediate overview: back goes to the Glyph page.
+            onBack()
+        }
     }
     BackHandler(onBack = navigateBack)
 
@@ -87,6 +101,7 @@ fun CallsNotificationsScreen(
                 onPatternChange = { notificationPattern = it },
                 reversed = notificationReversed,
                 onReverseChange = { notificationReversed = it },
+                onEssentialNotifications = { routeName = AlertRoute.Essential.name },
                 onBack = navigateBack
             )
         }
@@ -100,43 +115,49 @@ fun CallsNotificationsScreen(
         return
     }
 
-    SettingsPage(title = AlertRoute.Overview.title, onBack = navigateBack) { padding ->
+    SettingsPage(
+        title = if (category == AlertCategory.Calls) "Calls" else "Notifications",
+        onBack = navigateBack
+    ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            SettingsGroup(title = "Calls") {
-                AlertOverviewRow(
-                    title = AlertRoute.Calls.title,
-                    summary = "Flash LEDs on incoming calls",
-                    iconPath = CALL_ICON,
-                    checked = callEnabled,
-                    enabled = glyphEnabled,
-                    onCheckedChange = { callEnabled = it },
-                    onClick = { routeName = AlertRoute.Calls.name }
-                )
-            }
-            SettingsGroup(title = "Notifications") {
-                AlertOverviewRow(
-                    title = AlertRoute.Notifications.title,
-                    summary = "Flash LEDs on new notifications",
-                    iconPath = BELL_ICON,
-                    checked = notificationEnabled,
-                    enabled = glyphEnabled,
-                    onCheckedChange = { notificationEnabled = it },
-                    onClick = { routeName = AlertRoute.Notifications.name },
-                    index = 0, count = 2
-                )
-                AlertOverviewRow(
-                    title = AlertRoute.Essential.title,
-                    summary = "Keep Glyph lit until important notifications are read or dismissed",
-                    iconPath = ESSENTIAL_ICON,
-                    enabled = glyphEnabled,
-                    onClick = { routeName = AlertRoute.Essential.name },
-                    index = 1, count = 2
-                )
+            if (category == AlertCategory.Calls) {
+                SettingsGroup(title = "Calls") {
+                    AlertOverviewRow(
+                        title = AlertRoute.Calls.title,
+                        summary = "Flash LEDs on incoming calls",
+                        iconPath = CALL_ICON,
+                        checked = callEnabled,
+                        enabled = glyphEnabled,
+                        onCheckedChange = { callEnabled = it },
+                        onClick = { routeName = AlertRoute.Calls.name }
+                    )
+                }
+            } else {
+                SettingsGroup(title = "Notifications") {
+                    AlertOverviewRow(
+                        title = AlertRoute.Notifications.title,
+                        summary = "Flash LEDs on new notifications",
+                        iconPath = BELL_ICON,
+                        checked = notificationEnabled,
+                        enabled = glyphEnabled,
+                        onCheckedChange = { notificationEnabled = it },
+                        onClick = { routeName = AlertRoute.Notifications.name },
+                        index = 0, count = 2
+                    )
+                    AlertOverviewRow(
+                        title = AlertRoute.Essential.title,
+                        summary = "Keep Glyph lit until important notifications are read or dismissed",
+                        iconPath = ESSENTIAL_ICON,
+                        enabled = glyphEnabled,
+                        onClick = { routeName = AlertRoute.Essential.name },
+                        index = 1, count = 2
+                    )
+                }
             }
             if (!glyphEnabled) {
                 Text("Turn on Glyph lights to use these features.",

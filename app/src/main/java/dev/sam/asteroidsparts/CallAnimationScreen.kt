@@ -126,7 +126,7 @@ fun CallAnimationScreen(
 
     BackHandler(onBack = onBack)
 
-    SettingsPage(title = "Call animation", onBack = onBack) { padding ->
+    SettingsPage(title = "Calls", onBack = onBack) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)
                 .verticalScroll(rememberScrollState())
@@ -156,7 +156,7 @@ fun CallAnimationScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Enable call animation", style = MaterialTheme.typography.titleMedium,
+                    Text("Glyph for calls", style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f))
                     Switch(checked = enabled, onCheckedChange = null, enabled = glyphEnabled,
                         thumbContent = { Text(if (enabled) "✓" else "×",

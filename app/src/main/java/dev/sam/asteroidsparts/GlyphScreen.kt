@@ -46,39 +46,44 @@ private data class GlyphCategory(
 
 private val glyphCategories = listOf(
     GlyphCategory(
-        "Calls & notifications",
-        "Animations and essential alerts",
-        R.drawable.clover_ic_notification_alert
+        "Calls",
+        "Call animations and per-contact settings",
+        R.drawable.ic_glyph_calls
+    ),
+    GlyphCategory(
+        "Notifications",
+        "Notification animations and essential alerts",
+        R.drawable.ic_glyph_notifications
     ),
     GlyphCategory(
         "Flip to Glyph",
         "Customize face-down behavior",
-        R.drawable.clover_ic_flip
+        R.drawable.ic_glyph_flip
     ),
     GlyphCategory(
         "Charging",
         "Battery level indicator",
-        R.drawable.clover_ic_battery_charging
+        R.drawable.ic_glyph_charging
     ),
     GlyphCategory(
         "Progress",
         "Media progress and volume feedback",
-        R.drawable.asteroids_ic_progress
+        R.drawable.ic_glyph_progress
     ),
     GlyphCategory(
         "Music & audio",
         "Music visualizer and modes",
-        R.drawable.clover_ic_music_visualizer
+        R.drawable.ic_glyph_music
     ),
     GlyphCategory(
         "Schedules",
         "Manage when Glyph lights are active",
-        R.drawable.clover_ic_schedule
+        R.drawable.ic_glyph_schedules
     ),
     GlyphCategory(
         "Auto Generator",
         "Generate Glyph animations from any audio",
-        R.drawable.clover_ic_tune
+        R.drawable.ic_glyph_generator
     )
 )
 
@@ -138,14 +143,21 @@ fun GlyphScreen(onBack: () -> Unit) {
             onCategoryClick = { section = it },
             onBack = onBack
         )
-    } else if (section == "Calls & notifications") {
+    } else if (section == "Calls" || section == "Notifications") {
 
+        // Each category has its own UI state and its own Settings overview.
+        val alertCategory = if (section == "Calls") {
+            AlertCategory.Calls
+        } else {
+            AlertCategory.Notifications
+        }
         alertsStateHolder.SaveableStateProvider(
-            key = "calls-notifications"
+            key = if (alertCategory == AlertCategory.Calls) "calls" else "notifications"
         ) {
             CallsNotificationsScreen(
                 glyphEnabled = glyphEnabled,
                 brightness = brightness,
+                category = alertCategory,
                 onBack = { section = null }
             )
         }
@@ -559,15 +571,43 @@ private fun GlyphOverview(
                                             }
                                         }
 
-                                        SettingsGroup(
-                                            title = "Power management"
-                                        ) {
-                                            SwitchPreference(
-                                                title = "Follow battery saver",
-                                                summary = "Turn off Glyph lights when battery saver is enabled",
-                                                checked = batterySaver,
-                                                onCheckedChange = onBatterySaverChange
-                                            )
+                                        SettingsGroup(title = "Power management") {
+                                            // AsteroidsParts: filled battery-saver preference card
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(28.dp))
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                                    .toggleable(
+                                                        value = batterySaver,
+                                                        role = Role.Switch,
+                                                        onValueChange = onBatterySaverChange
+                                                    )
+                                                    .heightIn(min = 98.dp)
+                                                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "Follow battery saver",
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        text = "Turn off Glyph lights when battery saver is enabled",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                Switch(
+                                                    checked = batterySaver,
+                                                    onCheckedChange = null
+                                                )
+                                            }
                                         }
 
                                         SettingsGroup(
