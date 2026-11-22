@@ -103,10 +103,6 @@ fun GlyphScreen(onBack: () -> Unit) {
         mutableStateOf<String?>(null)
     }
 
-    val demoStates = remember {
-        mutableStateMapOf<String, Boolean>()
-    }
-
     val sheetState = rememberStandardBottomSheetState(
         initialValue = SheetValue.PartiallyExpanded,
         skipHiddenState = true
@@ -208,89 +204,23 @@ fun GlyphScreen(onBack: () -> Unit) {
 
     } else {
 
-        // Keep the existing feature pages for now.
+        // Fallback for unknown categories only. All active categories
+        // above have dedicated screens.
         SettingsPage(
-            title = section ?: "",
+            title = "Glyph interface",
             onBack = { section = null }
         ) { padding ->
-
-            key(section) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement =
-                        Arrangement.spacedBy(16.dp)
-                ) {
-                    val options = when (section) {
-
-                        "Calls & notifications" -> listOf(
-                            "Call animation" to
-                                    "Flash LEDs for incoming calls",
-
-                            "Notification animation" to
-                                    "Flash LEDs for new notifications"
-                        )
-
-                        "Flip to Glyph" -> listOf(
-                            "Flip to Glyph" to
-                                    "Show lights when facing down"
-                        )
-
-                        "Charging & progress" -> listOf(
-                            "Battery level" to
-                                    "Show battery level when plugging in",
-
-                            "Glyph progress" to
-                                    "Show progress on the Glyph Interface",
-
-                            "Media progress" to
-                                    "Show progress while media is playing"
-                        )
-
-                        "Music & audio" -> listOf(
-                            "Music Visualizer" to
-                                    "Synchronize Glyph lights with music",
-
-                            "Volume indicator" to
-                                    "Show the current volume level"
-                        )
-
-                        else -> emptyList()
-                    }
-
-                    if (options.isEmpty()) {
-                        Text(
-                            "Schedule configuration is coming next.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        SettingsGroup {
-                            options.forEachIndexed { index, option ->
-
-                                val enabled = glyphEnabled &&
-                                        (
-                                                option.first != "Media progress" ||
-                                                        demoStates["Glyph progress"] == true
-                                                )
-
-                                SwitchPreference(
-                                    title = option.first,
-                                    summary = option.second,
-                                    checked = demoStates[option.first] ?: false,
-                                    index = index,
-                                    count = options.size,
-                                    enabled = enabled,
-                                    onCheckedChange = {
-                                        demoStates[option.first] = it
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "This settings section is unavailable.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
