@@ -1,24 +1,43 @@
 package dev.sam.asteroidsparts
 
+import android.content.res.AssetManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+
+private const val FLIP_ANIMATION_DEFAULT = "Default"
+private const val FLIP_ANIMATION_NOTIFICATION =
+    "Use notification animation (forwards-reverse)"
+
+private val flipRingerModes = listOf(
+    "Follow system",
+    "Ring",
+    "Vibrate",
+    "Silent"
+)
 
 @Composable
 fun FlipToGlyphScreen(
@@ -28,11 +47,41 @@ fun FlipToGlyphScreen(
     onEnabledChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
+    // UI-only settings for Phase 1. Clover settings/HAL wiring comes in Phase 2.
+    var playAnimation by rememberSaveable { mutableStateOf(false) }
+    var animation by rememberSaveable {
+        mutableStateOf(FLIP_ANIMATION_NOTIFICATION)
+    }
+    var ringerMode by rememberSaveable { mutableStateOf("Follow system") }
+
+    var showAnimationPicker by rememberSaveable { mutableStateOf(false) }
+    var showRingerModePicker by remember { mutableStateOf(false) }
+
+    // Reuse the same bundled notification CSV pattern list as the notification page.
+    // Only expose Clover's Default flip option when flip.csv is actually present.
+    val assets = LocalContext.current.assets
+    val availablePatterns = remember(assets) { discoverFlipPatterns(assets) }
+
+    if (showAnimationPicker) {
+        GlyphAnimationPickerScreen(
+            title = "Flip to Glyph animation",
+            glyphEnabled = glyphEnabled,
+            brightness = brightness,
+            selectedPattern = animation,
+            bundledPatterns = availablePatterns,
+            onApply = { selected ->
+                animation = selected
+                showAnimationPicker = false
+            },
+            onBack = { showAnimationPicker = false }
+        )
+        return
+    }
+
     var playing by remember { mutableStateOf(false) }
     var pulseOn by remember { mutableStateOf(false) }
 
-    // Temporary visual-only pulse. Replace this with the actual Clover
-    // flip animation after verifying its CSV format and playback logic.
+    // Temporary visual-only pulse: deliberately does not access the hardware.
     LaunchedEffect(playing, glyphEnabled) {
         if (!playing || !glyphEnabled) {
             pulseOn = false
@@ -48,7 +97,12 @@ fun FlipToGlyphScreen(
         playing = false
     }
 
-    BackHandler(onBack = onBack)
+    BackHandler(
+        enabled = !showAnimationPicker && !showRingerModePicker,
+        onBack = onBack
+    )
+
+    val featuresEnabled = glyphEnabled && enabled
 
     SettingsPage(title = "Flip to Glyph", onBack = onBack) { padding ->
         Column(
@@ -60,9 +114,10 @@ fun FlipToGlyphScreen(
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Keep the approved cropped-phone component and its dimensions.
             GlyphOptionPreviewCard(
                 illuminated = glyphEnabled &&
-                        (if (playing) pulseOn else enabled),
+                    (if (playing) pulseOn else enabled),
                 brightness = brightness,
                 playing = playing,
                 previewEnabled = glyphEnabled,
@@ -72,10 +127,42 @@ fun FlipToGlyphScreen(
             SettingsGroup {
                 SwitchPreference(
                     title = "Flip to Glyph",
-                    summary = "Enable face-down Glyph behavior",
+                    summary = "Show Glyph lights when the phone is face down",
                     checked = enabled,
                     enabled = glyphEnabled,
                     onCheckedChange = onEnabledChange
+                )
+            }
+
+            SettingsGroup(title = "Animation") {
+                SwitchPreference(
+                    title = "Play animation",
+                    summary = "Show an animation once a flip is detected",
+                    checked = playAnimation,
+                    enabled = featuresEnabled,
+                    index = 0,
+                    count = 2,
+                    onCheckedChange = { playAnimation = it }
+                )
+
+                FlipChoicePreference(
+                    title = "Flip to Glyph animation",
+                    summary = animation,
+                    enabled = featuresEnabled && playAnimation,
+                    index = 1,
+                    count = 2,
+                    onClick = { showAnimationPicker = true }
+                )
+            }
+
+            SettingsGroup(title = "Ringer") {
+                FlipChoicePreference(
+                    title = "Ringer mode",
+                    summary = ringerMode,
+                    enabled = featuresEnabled,
+                    index = 0,
+                    count = 1,
+                    onClick = { showRingerModePicker = true }
                 )
             }
 
@@ -89,13 +176,164 @@ fun FlipToGlyphScreen(
             }
 
             Text(
-                text = "Preview the Glyph lights using the play button. This preview does not control the phone hardware.",
-                style = MaterialTheme.typography.bodyMedium,
+                text = "These controls are a UI prototype. The preview does not " +
+                    "control hardware or change your actual ringer mode.",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
     }
+
+    if (showRingerModePicker) {
+        FlipChoiceDialog(
+            title = "Ringer mode",
+            options = flipRingerModes,
+            selected = ringerMode,
+            onSelect = { ringerMode = it },
+            onDismiss = { showRingerModePicker = false }
+        )
+    }
+}
+
+/**
+ * Collect the same notification animations used by Clover for Flip to Glyph.
+ * The user-facing names are UI-only until CSV playback is connected.
+ */
+private fun discoverFlipPatterns(assets: AssetManager): List<String> {
+    fun walk(directory: String, depth: Int = 0): List<String> {
+        if (depth > 8) return emptyList()
+        val entries = runCatching { assets.list(directory).orEmpty() }
+            .getOrDefault(emptyArray())
+        return entries.flatMap { child ->
+            val path = "$directory/$child"
+            if (child.endsWith(".csv", ignoreCase = true)) {
+                listOf(path)
+            } else {
+                walk(path, depth + 1)
+            }
+        }
+    }
+
+    val paths = walk("glyph")
+    val notificationPatterns = paths
+        .filter { path ->
+            path.substringBeforeLast('/').split('/')
+                .any { folder -> "notif" in folder.lowercase() }
+        }
+        .map { path -> path.substringAfterLast('/').substringBeforeLast('.') }
+        .distinct()
+        .sortedBy { it.lowercase() }
+
+    val hasFlipCsv = paths.any { path ->
+        path.substringAfterLast('/').equals("flip.csv", ignoreCase = true)
+    }
+
+    return buildList {
+        add(FLIP_ANIMATION_NOTIFICATION)
+        if (hasFlipCsv) add(FLIP_ANIMATION_DEFAULT)
+        addAll(notificationPatterns)
+    }.distinct()
+}
+
+@Composable
+private fun FlipChoicePreference(
+    title: String,
+    summary: String,
+    enabled: Boolean,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(preferenceShape(index, count))
+            .background(colors.surfaceContainerHigh)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .heightIn(min = 76.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .alpha(if (enabled) 1f else 0.38f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant
+            )
+        }
+        SettingsArrow()
+    }
+}
+
+@Composable
+private fun FlipChoiceDialog(
+    title: String,
+    options: List<String>,
+    selected: String,
+    supportingText: String? = null,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                options.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                onSelect(option)
+                                onDismiss()
+                            }
+                            .heightIn(min = 52.dp)
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = option == selected,
+                            onClick = null
+                        )
+                        Text(
+                            text = option,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
+                if (supportingText != null) {
+                    Text(
+                        text = supportingText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, start = 8.dp, end = 8.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
 }
 
 /**
