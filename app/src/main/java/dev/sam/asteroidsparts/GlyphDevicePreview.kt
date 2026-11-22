@@ -183,14 +183,32 @@ private class ScaledGlyphPreview(context: Context) : FrameLayout(context) {
             preview.findViewById<ImageView>(id)?.setColorFilter(color)
         }
     }
+
+    fun setGlyphColors(upperLeft: Int, right: Int, lowerLeft: Int) {
+        // Color only. Do not touch the validated view positions or transforms.
+        preview.findViewById<ImageView>(R.id.preview_device_left_1)
+            ?.setColorFilter(upperLeft)
+        preview.findViewById<ImageView>(R.id.preview_device_right)
+            ?.setColorFilter(right)
+        preview.findViewById<ImageView>(R.id.preview_device_left_2)
+            ?.setColorFilter(lowerLeft)
+    }
 }
+
+/** Three independent UI brightness values, unrelated to hardware brightness. */
+data class GlyphPreviewLevels(
+    val upperLeft: Float,
+    val right: Float,
+    val lowerLeft: Float
+)
 
 @Composable
 fun GlyphDevicePreview(
     enabled: Boolean,
     brightness: Float,
     modifier: Modifier = Modifier,
-    previewHeight: Dp = 344.dp
+    previewHeight: Dp = 344.dp,
+    levels: GlyphPreviewLevels? = null
 ) {
     val darkTheme = isSystemInDarkTheme()
 
@@ -216,6 +234,12 @@ fun GlyphDevicePreview(
         lightIntensity
     ).toArgb()
 
+    fun tint(level: Float) = lerp(
+        inactiveColor,
+        Color.White,
+        level.coerceIn(0f, 1f)
+    ).toArgb()
+
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
@@ -226,7 +250,17 @@ fun GlyphDevicePreview(
                 height = previewHeight
             ),
             factory = { context -> ScaledGlyphPreview(context) },
-            update = { view -> view.setGlyphColor(glyphColor) }
+            update = { view ->
+                if (levels == null) {
+                    view.setGlyphColor(glyphColor)
+                } else {
+                    view.setGlyphColors(
+                        tint(levels.upperLeft),
+                        tint(levels.right),
+                        tint(levels.lowerLeft)
+                    )
+                }
+            }
         )
     }
 }

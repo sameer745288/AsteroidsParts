@@ -1,5 +1,16 @@
 package dev.sam.asteroidsparts
 
+import android.provider.Settings
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -103,6 +114,10 @@ fun GlyphScreen(onBack: () -> Unit) {
         mutableStateOf<String?>(null)
     }
 
+    // Play the cinematic entrance only the first time this Glyph screen opens.
+    // Navigating back from an option page never replays it.
+    var overviewEntrancePlayed by rememberSaveable { mutableStateOf(false) }
+
     val sheetState = rememberStandardBottomSheetState(
         initialValue = SheetValue.PartiallyExpanded,
         skipHiddenState = true
@@ -119,6 +134,8 @@ fun GlyphScreen(onBack: () -> Unit) {
             brightnessLevel = brightnessLevel,
             batterySaver = batterySaver,
             sheetState = sheetState,
+            playEntrance = !overviewEntrancePlayed,
+            onEntranceFinished = { overviewEntrancePlayed = true },
             onGlyphChange = { glyphEnabled = it },
             onBrightnessChange = { brightnessLevel = it },
             onBatterySaverChange = { batterySaver = it },
@@ -234,6 +251,8 @@ private fun GlyphOverview(
     brightnessLevel: Int,
     batterySaver: Boolean,
     sheetState: SheetState,
+    playEntrance: Boolean,
+    onEntranceFinished: () -> Unit,
     onGlyphChange: (Boolean) -> Unit,
     onBrightnessChange: (Int) -> Unit,
     onBatterySaverChange: (Boolean) -> Unit,
@@ -242,6 +261,89 @@ private fun GlyphOverview(
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    // Respect the Android system's animator-duration setting.
+    val animationsEnabled = remember(context) {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        ) > 0f
+    }
+    val animateEntrance = playEntrance && animationsEnabled
+    val settledBrightness = if (glyphEnabled) {
+        0.25f + brightness.coerceIn(0f, 1f) * 0.75f
+    } else {
+        0f
+    }
+
+    val phoneOpacity = remember { Animatable(if (animateEntrance) 0f else 1f) }
+    val upperLeft = remember { Animatable(if (animateEntrance) 0f else settledBrightness) }
+    val right = remember { Animatable(if (animateEntrance) 0f else settledBrightness) }
+    val lowerLeft = remember { Animatable(if (animateEntrance) 0f else settledBrightness) }
+    var panelVisible by remember { mutableStateOf(!animateEntrance) }
+    var entranceComplete by remember { mutableStateOf(!animateEntrance) }
+    var previewReplay by remember { mutableIntStateOf(0) }
+    var lastPreviewReplay by remember { mutableIntStateOf(0) }
+    var lastGlyphEnabled by remember { mutableStateOf(glyphEnabled) }
+
+    // Visual-only choreography: A1 -> B1 -> A2; then return to saved state.
+    suspend fun lightSequence() {
+        coroutineScope {
+            launch { upperLeft.snapTo(0f) }
+            launch { right.snapTo(0f) }
+            launch { lowerLeft.snapTo(0f) }
+        }
+        coroutineScope {
+            launch { upperLeft.animateTo(1f, tween(290, easing = FastOutSlowInEasing)) }
+            launch {
+                delay(120)
+                right.animateTo(1f, tween(290, easing = FastOutSlowInEasing))
+            }
+            launch {
+                delay(240)
+                lowerLeft.animateTo(1f, tween(290, easing = FastOutSlowInEasing))
+            }
+        }
+        val destination = if (glyphEnabled) settledBrightness else 0f
+        val settleMs = if (glyphEnabled) 190 else 290
+        coroutineScope {
+            launch { upperLeft.animateTo(destination, tween(settleMs)) }
+            launch { right.animateTo(destination, tween(settleMs)) }
+            launch { lowerLeft.animateTo(destination, tween(settleMs)) }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (animateEntrance) {
+            // The sheet is not composed while the phone and LEDs appear.
+            phoneOpacity.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
+            lightSequence()
+            panelVisible = true
+            entranceComplete = true
+        }
+        if (playEntrance) onEntranceFinished()
+    }
+
+    LaunchedEffect(glyphEnabled, brightness, previewReplay, entranceComplete) {
+        if (!entranceComplete) return@LaunchedEffect
+        val shouldReplay = previewReplay != lastPreviewReplay
+        val switchedOn = glyphEnabled && !lastGlyphEnabled
+        lastGlyphEnabled = glyphEnabled
+        lastPreviewReplay = previewReplay
+        if (animationsEnabled && (shouldReplay || switchedOn)) {
+            lightSequence()
+        } else {
+            // Slider changes and switching OFF change LED values smoothly.
+            val duration = if (animationsEnabled) 230 else 0
+            coroutineScope {
+                launch { upperLeft.animateTo(settledBrightness, tween(duration)) }
+                launch { right.animateTo(settledBrightness, tween(duration)) }
+                launch { lowerLeft.animateTo(settledBrightness, tween(duration)) }
+            }
+        }
+    }
 
     val scaffoldState = rememberBottomSheetScaffoldState(
         bottomSheetState = sheetState
@@ -320,143 +422,177 @@ private fun GlyphOverview(
                     (maxWidth - 40.dp) * (344f / 163f)
                 ).coerceAtLeast(1.dp)
 
-                BottomSheetScaffold(
-                    scaffoldState = scaffoldState,
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = colors.surface,
-                    sheetContainerColor = colors.surfaceContainer,
-                    sheetContentColor = colors.onSurface,
-                    sheetPeekHeight = peekHeight,
-                    sheetShape = RoundedCornerShape(
-                        topStart = 32.dp,
-                        topEnd = 32.dp
-                    ),
-                    sheetTonalElevation = 0.dp,
-                    sheetShadowElevation = 0.dp,
+                // Start entirely below the viewport and slide up only after
+                // the phone and LED entrance has finished. This avoids relying
+                // on AnimatedVisibility overload resolution.
+                val panelOffset by animateDpAsState(
+                    targetValue = if (panelVisible) 0.dp else availableHeight,
+                    animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                    label = "Glyph panel entrance"
+                )
 
-                    // Our handle is inside the sheet,
-                    // allowing its total height to be controlled.
-                    sheetDragHandle = null,
-
-                    sheetContent = {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(expandedHeight)
-                        ) {
-
-                            // Native Material drag handle.
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(
-                                        role = Role.Button,
-                                        onClickLabel = if (expanded)
-                                            "Collapse settings"
-                                        else
-                                            "Expand settings"
-                                    ) {
-                                        scope.launch {
-                                            if (expanded) {
-                                                if (sheetState.hasPartiallyExpandedState) {
-                                                    sheetState.partialExpand()
-                                                }
-                                            } else {
-                                                sheetState.expand()
-                                            }
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                BottomSheetDefaults.DragHandle()
-                            }
-
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .verticalScroll(
-                                        rememberScrollState()
-                                    )
-                                    .padding(horizontal = 16.dp)
-                                    .padding(bottom = 24.dp),
-                                verticalArrangement =
-                                    Arrangement.spacedBy(20.dp)
-                            ) {
-
-                                GlyphQuickControls(
-                                    enabled = glyphEnabled,
-                                    brightnessLevel = brightnessLevel,
-                                    onEnabledChange = onGlyphChange,
-                                    onBrightnessChange = onBrightnessChange
-                                )
-
-                                if (!expanded) {
-                                    TextButton(
-                                        onClick = {
-                                            scope.launch {
-                                                sheetState.expand()
-                                            }
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Swipe up for more settings")
-                                    }
-                                }
-
-                                SettingsGroup(
-                                    title = "Personalization"
-                                ) {
-                                    glyphCategories.forEachIndexed {
-                                            index, category ->
-
-                                        GlyphCategoryRow(
-                                            category = category,
-                                            index = index,
-                                            count = glyphCategories.size,
-                                            onClick = {
-                                                onCategoryClick(category.title)
-                                            }
-                                        )
-                                    }
-                                }
-
-                                SettingsGroup(
-                                    title = "Power management"
-                                ) {
-                                    SwitchPreference(
-                                        title = "Follow battery saver",
-                                        summary = "Turn off Glyph lights when battery saver is enabled",
-                                        checked = batterySaver,
-                                        onCheckedChange = onBatterySaverChange
-                                    )
-                                }
-
-                                Text(
-                                    text = "Glyph lights provide visual feedback using the LEDs on the back of your phone.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                    modifier = Modifier.padding(
-                                        horizontal = 16.dp
-                                    )
-                                )
-                            }
-                        }
-                    }
-                ) {
-                    // The hardware preview stays behind the sheet.
-                    // Expanding the sheet covers the preview.
+                // The phone remains stationary at its approved size and position.
+                // Only LED tint and overall phone opacity change during entrance.
+                Box(Modifier.fillMaxSize().clipToBounds()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(heroHeight),
+                            .height(heroHeight)
+                            .align(Alignment.TopCenter),
                         contentAlignment = Alignment.Center
                     ) {
                         GlyphDevicePreview(
                             enabled = glyphEnabled,
                             brightness = brightness,
-                            previewHeight = deviceHeight
+                            previewHeight = deviceHeight,
+                            levels = GlyphPreviewLevels(
+                                upperLeft = upperLeft.value,
+                                right = right.value,
+                                lowerLeft = lowerLeft.value
+                            ),
+                            modifier = Modifier
+                                .graphicsLayer { alpha = phoneOpacity.value }
+                                .clickable(
+                                    enabled = entranceComplete,
+                                    role = Role.Button,
+                                    onClickLabel = "Replay Glyph awakening"
+                                ) { previewReplay++ }
                         )
+                    }
+
+                    // The whole sheet starts below the viewport. The parent
+                    // clips it, so the panel cannot appear prematurely.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .offset(y = panelOffset)
+                    ) {
+                        BottomSheetScaffold(
+                            scaffoldState = scaffoldState,
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = Color.Transparent,
+                            sheetContainerColor = colors.surfaceContainer,
+                            sheetContentColor = colors.onSurface,
+                            sheetPeekHeight = peekHeight,
+                            sheetShape = RoundedCornerShape(
+                                topStart = 32.dp,
+                                topEnd = 32.dp
+                            ),
+                            sheetTonalElevation = 0.dp,
+                            sheetShadowElevation = 0.dp,
+
+                            // Our handle is inside the sheet,
+                            // allowing its total height to be controlled.
+                            sheetDragHandle = null,
+
+                            sheetContent = {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(expandedHeight)
+                                ) {
+
+                                    // Native Material drag handle.
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(
+                                                role = Role.Button,
+                                                onClickLabel = if (expanded)
+                                                    "Collapse settings"
+                                                else
+                                                    "Expand settings"
+                                            ) {
+                                                scope.launch {
+                                                    if (expanded) {
+                                                        if (sheetState.hasPartiallyExpandedState) {
+                                                            sheetState.partialExpand()
+                                                        }
+                                                    } else {
+                                                        sheetState.expand()
+                                                    }
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        BottomSheetDefaults.DragHandle()
+                                    }
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .verticalScroll(
+                                                rememberScrollState()
+                                            )
+                                            .padding(horizontal = 16.dp)
+                                            .padding(bottom = 24.dp),
+                                        verticalArrangement =
+                                            Arrangement.spacedBy(20.dp)
+                                    ) {
+
+                                        GlyphQuickControls(
+                                            enabled = glyphEnabled,
+                                            brightnessLevel = brightnessLevel,
+                                            onEnabledChange = onGlyphChange,
+                                            onBrightnessChange = onBrightnessChange
+                                        )
+
+                                        if (!expanded) {
+                                            TextButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        sheetState.expand()
+                                                    }
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text("Swipe up for more settings")
+                                            }
+                                        }
+
+                                        SettingsGroup(
+                                            title = "Personalization"
+                                        ) {
+                                            glyphCategories.forEachIndexed {
+                                                    index, category ->
+
+                                                GlyphCategoryRow(
+                                                    category = category,
+                                                    index = index,
+                                                    count = glyphCategories.size,
+                                                    onClick = {
+                                                        onCategoryClick(category.title)
+                                                    }
+                                                )
+                                            }
+                                        }
+
+                                        SettingsGroup(
+                                            title = "Power management"
+                                        ) {
+                                            SwitchPreference(
+                                                title = "Follow battery saver",
+                                                summary = "Turn off Glyph lights when battery saver is enabled",
+                                                checked = batterySaver,
+                                                onCheckedChange = onBatterySaverChange
+                                            )
+                                        }
+
+                                        Text(
+                                            text = "Glyph lights provide visual feedback using the LEDs on the back of your phone.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                            modifier = Modifier.padding(
+                                                horizontal = 16.dp
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        ) {
+                            // Preview is drawn in the layer behind this scaffold.
+                        }
                     }
                 }
             }
