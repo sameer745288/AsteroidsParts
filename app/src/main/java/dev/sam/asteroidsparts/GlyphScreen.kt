@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
 
 import androidx.compose.ui.graphics.StrokeCap
 
@@ -597,35 +599,47 @@ private fun GlyphOverview(
                                             Arrangement.spacedBy(20.dp)
                                     ) {
 
-                                        GlyphQuickControls(
-                                            enabled = glyphEnabled,
-                                            brightnessLevel = brightnessLevel,
-                                            onEnabledChange = onGlyphChange,
-                                            onBrightnessChange = onBrightnessChange
-                                        )
+                                        // AsteroidsParts: Smooth hint-to-settings handoff.
+                                        // Keep the quick controls and hint in one stable outer list item.
+                                        // The hint owns its top gap, so removal cannot snap the list upward.
+                                        Column(Modifier.fillMaxWidth()) {
+                                            GlyphQuickControls(
+                                                enabled = glyphEnabled,
+                                                brightnessLevel = brightnessLevel,
+                                                onEnabledChange = onGlyphChange,
+                                                onBrightnessChange = onBrightnessChange
+                                            )
 
-                                        // AsteroidsParts: Reveal the compact hint during sheet motion.
-                                        // currentValue updates after settling; targetValue changes as the sheet
-                                        // heads toward its compact detent, so the hint is no longer late.
-                                        AnimatedVisibility(
-                                            visible = sheetState.targetValue == SheetValue.PartiallyExpanded,
-                                            enter = fadeIn(
-                                                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
-                                            ) + slideInVertically(
-                                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                                                initialOffsetY = { it / 3 }
-                                            ),
-                                            exit = fadeOut(animationSpec = tween(durationMillis = 90))
-                                        ) {
-                                            TextButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        sheetState.expand()
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
+                                            AnimatedVisibility(
+                                                visible = sheetState.targetValue == SheetValue.PartiallyExpanded,
+                                                enter = fadeIn(
+                                                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                                ) + slideInVertically(
+                                                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                                    initialOffsetY = { it / 3 }
+                                                ) + expandVertically(
+                                                    expandFrom = Alignment.Top,
+                                                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                                                ),
+                                                exit = fadeOut(
+                                                    animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
+                                                ) + shrinkVertically(
+                                                    shrinkTowards = Alignment.Top,
+                                                    animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+                                                )
                                             ) {
-                                                SwipeUpSettingsHint(animationsEnabled = animationsEnabled)
+                                                Box(Modifier.padding(top = 20.dp)) {
+                                                    TextButton(
+                                                        onClick = {
+                                                            scope.launch {
+                                                                sheetState.expand()
+                                                            }
+                                                        },
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        SwipeUpSettingsHint(animationsEnabled = animationsEnabled)
+                                                    }
+                                                }
                                             }
                                         }
 
