@@ -1,5 +1,31 @@
 package dev.sam.asteroidsparts
 
+import androidx.compose.animation.slideInVertically
+
+import androidx.compose.animation.fadeOut
+
+import androidx.compose.animation.fadeIn
+
+import androidx.compose.animation.AnimatedVisibility
+
+import androidx.compose.ui.graphics.StrokeCap
+
+import androidx.compose.ui.geometry.Offset
+
+import androidx.compose.ui.draw.alpha
+
+import androidx.compose.foundation.Canvas
+
+import androidx.compose.animation.core.RepeatMode
+
+import androidx.compose.animation.core.rememberInfiniteTransition
+
+import androidx.compose.animation.core.infiniteRepeatable
+
+import androidx.compose.animation.core.animateFloat
+
+import kotlinx.coroutines.flow.collectLatest
+
 import android.provider.Settings
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Animatable
@@ -281,6 +307,7 @@ private fun GlyphOverview(
 ) {
     val colors = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
+    val settingsContentScrollState = rememberScrollState()
     val context = LocalContext.current
 
     // Respect the Android system's animator-duration setting.
@@ -371,6 +398,27 @@ private fun GlyphOverview(
 
     val expanded =
         sheetState.currentValue == SheetValue.Expanded
+
+    // AsteroidsParts: Keep the compact Glyph sheet anchored to Quick Controls.
+    // A handle drag changes the sheet's target to PartiallyExpanded, but
+    // Material 3 does not reset our nested scroll position. If we leave
+    // it scrolled, the peek region shows the last Personalization rows.
+    // Animate both transitions together; a new target cancels the reset.
+    LaunchedEffect(sheetState, settingsContentScrollState) {
+        snapshotFlow { sheetState.targetValue }.collectLatest { destination ->
+            if (destination == SheetValue.PartiallyExpanded &&
+                settingsContentScrollState.value != 0
+            ) {
+                settingsContentScrollState.animateScrollTo(
+                    value = 0,
+                    animationSpec = tween(
+                        durationMillis = 240,
+                        easing = FastOutSlowInEasing
+                    )
+                )
+            }
+        }
+    }
 
     fun handleBack() {
         if (expanded && sheetState.hasPartiallyExpandedState) {
@@ -542,9 +590,7 @@ private fun GlyphOverview(
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxWidth()
-                                            .verticalScroll(
-                                                rememberScrollState()
-                                            )
+                                            .verticalScroll(settingsContentScrollState)
                                             .padding(horizontal = 16.dp)
                                             .padding(bottom = 24.dp),
                                         verticalArrangement =
@@ -558,7 +604,19 @@ private fun GlyphOverview(
                                             onBrightnessChange = onBrightnessChange
                                         )
 
-                                        if (!expanded) {
+                                        // AsteroidsParts: Reveal the compact hint during sheet motion.
+                                        // currentValue updates after settling; targetValue changes as the sheet
+                                        // heads toward its compact detent, so the hint is no longer late.
+                                        AnimatedVisibility(
+                                            visible = sheetState.targetValue == SheetValue.PartiallyExpanded,
+                                            enter = fadeIn(
+                                                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                            ) + slideInVertically(
+                                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                                                initialOffsetY = { it / 3 }
+                                            ),
+                                            exit = fadeOut(animationSpec = tween(durationMillis = 90))
+                                        ) {
                                             TextButton(
                                                 onClick = {
                                                     scope.launch {
@@ -567,7 +625,7 @@ private fun GlyphOverview(
                                                 },
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
-                                                Text("Swipe up for more settings")
+                                                SwipeUpSettingsHint(animationsEnabled = animationsEnabled)
                                             }
                                         }
 
@@ -645,6 +703,82 @@ private fun GlyphOverview(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SwipeUpSettingsHint(animationsEnabled: Boolean) {
+    // AsteroidsParts: Animated compact-sheet expansion hint.
+    // The text and button stay fixed; only this decorative arrow gently glides.
+    val arrowOffset: Float
+    val arrowAlpha: Float
+    if (animationsEnabled) {
+        val motion = rememberInfiniteTransition(label = "Glyph swipe-up hint")
+        val lift by motion.animateFloat(
+            initialValue = 2f,
+            targetValue = -3f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "Chevron rises"
+        )
+        val opacity by motion.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1050, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "Chevron glow"
+        )
+        arrowOffset = lift
+        arrowAlpha = opacity
+    } else {
+        // Respect the same Android animation setting as Glyph Awakening.
+        arrowOffset = 0f
+        arrowAlpha = 1f
+    }
+
+    val arrowColor = LocalContentColor.current
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Canvas(
+            modifier = Modifier
+                .size(18.dp)
+                .offset(y = arrowOffset.dp)
+                .alpha(arrowAlpha)
+        ) {
+            val width = size.width
+            val height = size.height
+            val stroke = 1.9.dp.toPx()
+            // A purposeful swipe-up arrow instead of a platform-dependent glyph.
+            drawLine(
+                color = arrowColor,
+                start = Offset(width * 0.23f, height * 0.48f),
+                end = Offset(width * 0.50f, height * 0.21f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = arrowColor,
+                start = Offset(width * 0.50f, height * 0.21f),
+                end = Offset(width * 0.77f, height * 0.48f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = arrowColor,
+                start = Offset(width * 0.50f, height * 0.23f),
+                end = Offset(width * 0.50f, height * 0.82f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+        }
+        Spacer(Modifier.width(7.dp))
+        Text("Swipe up for more settings")
     }
 }
 
