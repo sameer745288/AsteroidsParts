@@ -2,6 +2,13 @@ package dev.sam.asteroidsparts
 
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -161,20 +168,14 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(scheduleDaySummary(days), style = MaterialTheme.typography.titleMedium,
                             color = colors.onSurface.copy(alpha = if (enabled) 1f else .38f))
-                        // Two rows avoid clipped weekday labels on narrow screens or large font sizes.
+                        // Keep independent multi-select days in two expressive rows.
                         listOf(0..3, 4..6).forEach { range ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                range.forEach { index ->
-                                    FilterChip(
-                                        selected = days and (1 shl index) != 0,
-                                        onClick = { days = days xor (1 shl index) },
-                                        label = { Text(scheduleDays[index], maxLines = 1) },
-                                        enabled = enabled,
-                                        modifier = Modifier.weight(1f).semantics { contentDescription = scheduleDayNames[index] }
-                                    )
-                                }
-                                if (range.count() == 3) Spacer(Modifier.weight(1f))
-                            }
+                            ExpressiveScheduleDayRow(
+                                range = range,
+                                days = days,
+                                enabled = enabled,
+                                onDayClick = { index -> days = days xor (1 shl index) }
+                            )
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton(onClick = { days = 127 }, enabled = enabled) { Text("Every day") }
@@ -198,6 +199,116 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
                 editingTime = null
             }
         )
+    }
+}
+
+/** Independent toggles with coordinated Material-style shape and width motion. */
+@Composable
+private fun ExpressiveScheduleDayRow(
+    range: IntRange,
+    days: Int,
+    enabled: Boolean,
+    onDayClick: (Int) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val indices = range.toList()
+    val sources = remember(range) { List(indices.size) { MutableInteractionSource() } }
+    val pressed = sources.map { source -> source.collectIsPressedAsState().value && enabled }
+
+    // A click gets a complete motion pulse even if the finger is released
+    // before the press animation reaches its target (e.g. inside a scrollable Column).
+    val pulses = remember(range) { List(indices.size) { Animatable(0f) } }
+    val clickCounts = remember(range) { mutableStateListOf<Int>().apply {
+        repeat(indices.size) { add(0) }
+    } }
+    val handledClicks = remember(range) { IntArray(indices.size) }
+    indices.forEachIndexed { position, _ ->
+        LaunchedEffect(enabled, pressed[position], clickCounts[position]) {
+            val pulse = pulses[position]
+            if (!enabled) {
+                handledClicks[position] = clickCounts[position]
+                pulse.snapTo(0f)
+            } else if (pressed[position]) {
+                pulse.animateTo(1f, spring(dampingRatio = .82f, stiffness = 1000f))
+            } else {
+                val clicked = handledClicks[position] != clickCounts[position]
+                if (clicked) {
+                    handledClicks[position] = clickCounts[position]
+                    // Finish the expansion even on a very quick tap, then rebound.
+                    if (pulse.value < .95f) {
+                        pulse.animateTo(1f, tween(durationMillis = 75))
+                    }
+                }
+                pulse.animateTo(0f, spring(dampingRatio = .72f, stiffness = 520f))
+            }
+        }
+    }
+
+    // Redistribute one animation value to the neighboring buttons rather than
+    // animating each width independently. A negative spring overshoot produces
+    // the rebound: neighbors briefly expand before settling at equal widths.
+    val targets = FloatArray(indices.size) { 1f }
+    pulses.forEachIndexed { position, pulse ->
+        val delta = .18f * pulse.value.coerceIn(-.12f, 1.05f)
+        val neighbors = listOf(position - 1, position + 1).filter { it in indices.indices }
+        if (neighbors.isNotEmpty()) {
+            targets[position] += delta
+            neighbors.forEach { neighbor -> targets[neighbor] -= delta / neighbors.size }
+        }
+    }
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        indices.forEachIndexed { position, index ->
+            val checked = days and (1 shl index) != 0
+            val radius by animateDpAsState(
+                targetValue = when {
+                    pressed[position] -> 8.dp
+                    checked -> 10.dp
+                    else -> 24.dp
+                },
+                animationSpec = spring(dampingRatio = .78f, stiffness = 650f),
+                label = "dayShape"
+            )
+            val container by animateColorAsState(
+                targetValue = when {
+                    !enabled && checked -> colors.onSurface.copy(alpha = .12f)
+                    !enabled -> colors.onSurface.copy(alpha = .05f)
+                    checked -> colors.primary
+                    else -> colors.secondaryContainer
+                }, label = "dayContainer"
+            )
+            val content by animateColorAsState(
+                targetValue = when {
+                    !enabled -> colors.onSurface.copy(alpha = .38f)
+                    checked -> colors.onPrimary
+                    else -> colors.onSecondaryContainer
+                }, label = "dayContent"
+            )
+            Surface(
+                checked = checked,
+                onCheckedChange = {
+                    clickCounts[position] = clickCounts[position] + 1
+                    onDayClick(index)
+                },
+                enabled = enabled,
+                modifier = Modifier.weight(targets[position].coerceAtLeast(.35f))
+                    .heightIn(min = 48.dp)
+                    .semantics { contentDescription = scheduleDayNames[index] },
+                shape = RoundedCornerShape(radius.coerceAtLeast(0.dp)),
+                color = container,
+                contentColor = content,
+                interactionSource = sources[position]
+            ) {
+                Box(Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(scheduleDays[index], style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1)
+                }
+            }
+        }
+        // Keep Friday–Sunday aligned with the first three positions above.
+        if (indices.size == 3) Spacer(Modifier.weight(1f))
     }
 }
 
