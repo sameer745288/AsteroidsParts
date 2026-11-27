@@ -35,6 +35,12 @@ class MainActivity : ComponentActivity() {
 
 /** Separate activity so Android owns the predictive cross-activity transition. */
 class AssistActivity : ComponentActivity() {
+    private var openingPicker = false
+
+    override fun onResume() {
+        super.onResume()
+        openingPicker = false
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,7 +48,15 @@ class AssistActivity : ComponentActivity() {
 
         setContent {
             AsteroidsPartsTheme {
-                AssistPlaceholder(onBack = { finish() })
+                AssistKeyScreen(
+                    onBack = { finish() },
+                    onGestureClick = { gesture ->
+                        if (!openingPicker && !isFinishing) {
+                            openingPicker = true
+                            startActivity(AssistGestureActivity.intent(this@AssistActivity, gesture))
+                        }
+                    }
+                )
             }
         }
     }
@@ -104,29 +118,5 @@ private fun FeatureCard(
             Text(title, style = MaterialTheme.typography.titleLarge)
             Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AssistPlaceholder(onBack: () -> Unit) {
-    // No BackHandler, NavHost or custom window transition here.
-    // The system handles the gesture, while the toolbar can finish the activity.
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Assist Key") },
-                navigationIcon = {
-                    TextButton(onClick = onBack) { Text("Back") }
-                }
-            )
-        }
-    ) { padding ->
-        Text(
-            "Assist Key customization is coming next.",
-            modifier = Modifier
-                .padding(padding)
-                .padding(24.dp)
-        )
     }
 }

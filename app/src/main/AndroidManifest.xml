@@ -46,6 +46,13 @@
             android:theme="@style/Theme.AsteroidsParts"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".AssistGestureActivity"
+            android:exported="false"
+            android:enableOnBackInvokedCallback="true"
+            android:theme="@style/Theme.AsteroidsParts"
+            android:windowSoftInputMode="adjustResize" />
+
     </application>
 
 </manifest>
