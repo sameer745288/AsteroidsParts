@@ -1,41 +1,48 @@
-
 package dev.sam.asteroidsparts
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.ui.theme.AsteroidsPartsTheme
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         setContent {
             AsteroidsPartsTheme {
-                var page by rememberSaveable {
-                    mutableStateOf("home")
-                }
+                HomeScreen(
+                    onGlyph = {
+                        startActivity(Intent(this@MainActivity, GlyphActivity::class.java))
+                    },
+                    onAssist = {
+                        startActivity(Intent(this@MainActivity, AssistActivity::class.java))
+                    }
+                )
+            }
+        }
+    }
+}
 
-                when (page) {
-                    "glyph" -> GlyphScreen(
-                        onBack = { page = "home" }
-                    )
-                    "assist" -> AssistPlaceholder(
-                        onBack = { page = "home" }
-                    )
-                    else -> HomeScreen(
-                        onGlyph = { page = "glyph" },
-                        onAssist = { page = "assist" }
-                    )
-                }
+/** Separate activity so Android owns the predictive cross-activity transition. */
+class AssistActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            AsteroidsPartsTheme {
+                AssistPlaceholder(onBack = { finish() })
             }
         }
     }
@@ -49,9 +56,7 @@ private fun HomeScreen(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("AsteroidsParts") }
-            )
+            TopAppBar(title = { Text("AsteroidsParts") })
         }
     ) { padding ->
         Column(
@@ -96,14 +101,8 @@ private fun FeatureCard(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge
-            )
-            Text(
-                description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -111,14 +110,14 @@ private fun FeatureCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AssistPlaceholder(onBack: () -> Unit) {
+    // No BackHandler, NavHost or custom window transition here.
+    // The system handles the gesture, while the toolbar can finish the activity.
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Assist Key") },
                 navigationIcon = {
-                    TextButton(onClick = onBack) {
-                        Text("Back")
-                    }
+                    TextButton(onClick = onBack) { Text("Back") }
                 }
             )
         }

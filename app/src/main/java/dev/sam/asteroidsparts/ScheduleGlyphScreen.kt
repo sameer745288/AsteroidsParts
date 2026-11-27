@@ -1,7 +1,6 @@
 package dev.sam.asteroidsparts
 
 import android.text.format.DateFormat
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -63,10 +62,10 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     // Initial times are prototype defaults, not verified upstream defaults.
-    var enabled by rememberSaveable { mutableStateOf(false) }
-    var start by rememberSaveable { mutableIntStateOf(22 * 60) }
-    var end by rememberSaveable { mutableIntStateOf(7 * 60) }
-    var days by rememberSaveable { mutableIntStateOf(127) }
+    var enabled by rememberGlyphState("ScheduleGlyphScreen/enabled") { mutableStateOf(false) }
+    var start by rememberGlyphState("ScheduleGlyphScreen/start") { mutableIntStateOf(22 * 60) }
+    var end by rememberGlyphState("ScheduleGlyphScreen/end") { mutableIntStateOf(7 * 60) }
+    var days by rememberGlyphState("ScheduleGlyphScreen/days") { mutableIntStateOf(127) }
     var editingTime by rememberSaveable { mutableStateOf<String?>(null) }
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -99,7 +98,6 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
         return DateFormat.getTimeFormat(context).format(calendar.time)
     }
 
-    BackHandler(onBack = onBack)
     SettingsPage(title = "Schedule Glyph", onBack = onBack) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())

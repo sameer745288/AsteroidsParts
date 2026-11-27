@@ -1,12 +1,10 @@
 package dev.sam.asteroidsparts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -18,7 +16,7 @@ fun ChargingScreen(
     brightness: Float,
     onBack: () -> Unit
 ) {
-    var batteryLevel by rememberSaveable { mutableStateOf(false) }
+    var batteryLevel by rememberGlyphState("ChargingScreen/batteryLevel") { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var demoLevel by remember { mutableIntStateOf(60) }
     val colors = MaterialTheme.colorScheme
@@ -35,8 +33,6 @@ fun ChargingScreen(
         }
         playing = false
     }
-
-    BackHandler(onBack = onBack)
 
     SettingsPage(title = "Charging", onBack = onBack) { padding ->
         Column(

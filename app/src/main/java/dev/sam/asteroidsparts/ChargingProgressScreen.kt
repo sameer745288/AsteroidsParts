@@ -1,6 +1,5 @@
 package dev.sam.asteroidsparts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -39,13 +37,14 @@ fun ChargingProgressScreen(
     brightness: Float,
     onBack: () -> Unit
 ) {
-    var batteryLevel by rememberSaveable { mutableStateOf(false) }
-    var glyphProgress by rememberSaveable { mutableStateOf(false) }
-    var mediaProgress by rememberSaveable { mutableStateOf(false) }
-    var mediaApps by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var pickingApps by rememberSaveable { mutableStateOf(false) }
-    var draftApps by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var batteryLevel by rememberGlyphState("ChargingProgressScreen/batteryLevel") { mutableStateOf(false) }
+    var glyphProgress by rememberGlyphState("ChargingProgressScreen/glyphProgress") { mutableStateOf(false) }
+    var mediaProgress by rememberGlyphState("ChargingProgressScreen/mediaProgress") { mutableStateOf(false) }
+    var mediaApps by rememberGlyphState("ChargingProgressScreen/mediaApps") { mutableStateOf(arrayListOf<String>()) }
+    val navigation = LocalGlyphNavigation.current
+    val pickingApps = navigation.has("legacy-media-apps")
+    var draftApps by rememberGlyphState("ChargingProgressScreen/draftApps") { mutableStateOf(arrayListOf<String>()) }
+    var query by rememberGlyphState("ChargingProgressScreen/query") { mutableStateOf("") }
     var playing by remember { mutableStateOf(false) }
     var demoLevel by remember { mutableIntStateOf(60) }
     val colors = MaterialTheme.colorScheme
@@ -74,13 +73,12 @@ fun ChargingProgressScreen(
                 }
             },
             onClear = { draftApps = arrayListOf() },
-            onDone = { mediaApps = ArrayList(draftApps.sorted()); pickingApps = false },
-            onBack = { pickingApps = false }
+            onDone = { mediaApps = ArrayList(draftApps.sorted()); navigation.close() },
+            onBack = { navigation.close() }
         )
         return
     }
 
-    BackHandler(onBack = onBack)
     SettingsPage(title = "Charging & progress", onBack = onBack) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)
@@ -133,7 +131,7 @@ fun ChargingProgressScreen(
                         playing = false
                         draftApps = ArrayList(mediaApps)
                         query = ""
-                        pickingApps = true
+                        navigation.open("legacy-media-apps")
                     }.heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -172,7 +170,7 @@ private fun ProgressMediaAppPicker(
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
     val matches = remember(query) { progressDemoApps.filter { it.contains(query.trim(), ignoreCase = true) } }
-    BackHandler(onBack = onBack)
+
     SettingsPage(title = "Media applications", onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             TextField(value = query, onValueChange = onQueryChange,

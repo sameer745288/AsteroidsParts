@@ -1,7 +1,6 @@
 package dev.sam.asteroidsparts
 
 import android.content.res.AssetManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -11,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -48,13 +46,14 @@ fun FlipToGlyphScreen(
     onBack: () -> Unit
 ) {
     // UI-only settings for Phase 1. Clover settings/HAL wiring comes in Phase 2.
-    var playAnimation by rememberSaveable { mutableStateOf(false) }
-    var animation by rememberSaveable {
+    var playAnimation by rememberGlyphState("FlipToGlyphScreen/playAnimation") { mutableStateOf(false) }
+    var animation by rememberGlyphState("FlipToGlyphScreen/animation") {
         mutableStateOf(FLIP_ANIMATION_NOTIFICATION)
     }
-    var ringerMode by rememberSaveable { mutableStateOf("Follow system") }
+    var ringerMode by rememberGlyphState("FlipToGlyphScreen/ringerMode") { mutableStateOf("Follow system") }
 
-    var showAnimationPicker by rememberSaveable { mutableStateOf(false) }
+    val navigation = LocalGlyphNavigation.current
+    val showAnimationPicker = navigation.has("flip-pattern")
     var showRingerModePicker by remember { mutableStateOf(false) }
 
     // Reuse the same bundled notification CSV pattern list as the notification page.
@@ -71,9 +70,9 @@ fun FlipToGlyphScreen(
             bundledPatterns = availablePatterns,
             onApply = { selected ->
                 animation = selected
-                showAnimationPicker = false
+                navigation.close()
             },
-            onBack = { showAnimationPicker = false }
+            onBack = { navigation.close() }
         )
         return
     }
@@ -97,10 +96,6 @@ fun FlipToGlyphScreen(
         playing = false
     }
 
-    BackHandler(
-        enabled = !showAnimationPicker && !showRingerModePicker,
-        onBack = onBack
-    )
 
     val featuresEnabled = glyphEnabled && enabled
 
@@ -151,7 +146,7 @@ fun FlipToGlyphScreen(
                     enabled = featuresEnabled && playAnimation,
                     index = 1,
                     count = 2,
-                    onClick = { showAnimationPicker = true }
+                    onClick = { navigation.open("flip-pattern") }
                 )
             }
 

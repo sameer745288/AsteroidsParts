@@ -1,7 +1,6 @@
 package dev.sam.asteroidsparts
 
 import android.content.res.AssetManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,8 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,13 +35,13 @@ fun NotificationAnimationScreen(
     onBack: () -> Unit,
     onEssentialNotifications: () -> Unit = {}
 ) {
-    var showPatterns by rememberSaveable { mutableStateOf(false) }
-    var activeApp by rememberSaveable { mutableIntStateOf(-1) }
-    var appEnabled by rememberSaveable {
+    val navigation = LocalGlyphNavigation.current
+    val showPatterns = navigation.has("notification-pattern")
+    val activeApp = navigation.index("notification-app", -1)
+    var appEnabled by rememberGlyphState("NotificationAnimationScreen/appEnabled") {
         mutableStateOf(ArrayList(List(demoNotificationApps.size) { true }))
     }
-    val appStateHolder = rememberSaveableStateHolder()
-    var appSummaries by rememberSaveable {
+    var appSummaries by rememberGlyphState("NotificationAnimationScreen/appSummaries") {
         mutableStateOf(ArrayList(List(demoNotificationApps.size) { "Sharp" }))
     }
     var playing by remember { mutableStateOf(false) }
@@ -55,24 +52,22 @@ fun NotificationAnimationScreen(
 
     if (activeApp in demoNotificationApps.indices) {
         val index = activeApp
-        appStateHolder.SaveableStateProvider("notification-app-$index") {
-            NotificationAppSettingsScreen(
-                app = demoNotificationApps[index],
-                glyphEnabled = glyphEnabled,
-                brightness = brightness,
-                enabled = appEnabled[index],
-                onEnabledChange = { value ->
-                    appEnabled = ArrayList(appEnabled).apply { set(index, value) }
-                },
-                bundledPatterns = patterns,
-                onSummaryChange = { summary ->
-                    if (appSummaries[index] != summary) {
-                        appSummaries = ArrayList(appSummaries).apply { set(index, summary) }
-                    }
-                },
-                onBack = { activeApp = -1 }
-            )
-        }
+        NotificationAppSettingsScreen(
+            app = demoNotificationApps[index],
+            glyphEnabled = glyphEnabled,
+            brightness = brightness,
+            enabled = appEnabled[index],
+            onEnabledChange = { value ->
+                appEnabled = ArrayList(appEnabled).apply { set(index, value) }
+            },
+            bundledPatterns = patterns,
+            onSummaryChange = { summary ->
+                if (appSummaries[index] != summary) {
+                    appSummaries = ArrayList(appSummaries).apply { set(index, summary) }
+                }
+            },
+            onBack = { navigation.close() }
+        )
         return
     }
 
@@ -85,9 +80,9 @@ fun NotificationAnimationScreen(
             bundledPatterns = patterns,
             onApply = { name ->
                 onPatternChange(name)
-                showPatterns = false
+                navigation.close()
             },
-            onBack = { showPatterns = false }
+            onBack = { navigation.close() }
         )
         return
     }
@@ -107,8 +102,6 @@ fun NotificationAnimationScreen(
         }
         playing = false
     }
-
-    BackHandler(onBack = onBack)
 
     SettingsPage(title = "Notifications", onBack = onBack) { padding ->
         Column(
@@ -161,7 +154,7 @@ fun NotificationAnimationScreen(
                     onClick = {
                         playing = false
                         pulseOn = false
-                        showPatterns = true
+                        navigation.open("notification-pattern")
                     }
                 )
                 NotificationSettingRow(
@@ -203,7 +196,7 @@ fun NotificationAnimationScreen(
                         onClick = {
                             playing = false
                             pulseOn = false
-                            activeApp = index
+                            navigation.open("notification-app", index)
                         }
                     )
                 }

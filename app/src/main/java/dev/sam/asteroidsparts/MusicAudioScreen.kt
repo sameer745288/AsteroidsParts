@@ -1,6 +1,5 @@
 package dev.sam.asteroidsparts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -39,9 +38,9 @@ fun MusicAudioScreen(
     brightness: Float,
     onBack: () -> Unit
 ) {
-    var visualizerEnabled by rememberSaveable { mutableStateOf(false) }
-    var volumeEnabled by rememberSaveable { mutableStateOf(false) }
-    var mode by rememberSaveable { mutableIntStateOf(0) }
+    var visualizerEnabled by rememberGlyphState("MusicAudioScreen/visualizerEnabled") { mutableStateOf(false) }
+    var volumeEnabled by rememberGlyphState("MusicAudioScreen/volumeEnabled") { mutableStateOf(false) }
+    var mode by rememberGlyphState("MusicAudioScreen/mode") { mutableIntStateOf(0) }
     var choosingMode by rememberSaveable { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var frame by remember { mutableIntStateOf(0) }
@@ -84,7 +83,6 @@ fun MusicAudioScreen(
     val energy = bands.average().toFloat().coerceIn(0f, 1f)
     val demoBrightness = (brightness * energy).coerceIn(0f, 1f)
 
-    BackHandler(onBack = onBack)
     SettingsPage(title = "Music & audio", onBack = onBack) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding)

@@ -1,6 +1,5 @@
 package dev.sam.asteroidsparts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -82,7 +80,8 @@ internal fun ThirdPartyCallAppScreen(
     onDelete: () -> Unit, onBack: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    var showPatterns by rememberSaveable { mutableStateOf(false) }
+    val navigation = LocalGlyphNavigation.current
+    val showPatterns = navigation.has("call-app-pattern")
     var confirmDelete by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var pulseOn by remember { mutableStateOf(false) }
@@ -90,8 +89,8 @@ internal fun ThirdPartyCallAppScreen(
     if (showPatterns) {
         GlyphAnimationPickerScreen(title = "Pattern", glyphEnabled = glyphEnabled,
             brightness = brightness, selectedPattern = pattern, bundledPatterns = bundledPatterns,
-            onApply = { onPatternChange(it); showPatterns = false },
-            onBack = { showPatterns = false })
+            onApply = { onPatternChange(it); navigation.close() },
+            onBack = { navigation.close() })
         return
     }
     LaunchedEffect(playing, glyphEnabled) {
@@ -108,7 +107,7 @@ internal fun ThirdPartyCallAppScreen(
         }
         playing = false
     }
-    BackHandler(onBack = onBack)
+
     SettingsPage(title = app, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -136,7 +135,7 @@ internal fun ThirdPartyCallAppScreen(
                 AppCallPreference("Pattern", pattern, glyphEnabled, 0, 3) {
                     playing = false
                     pulseOn = false
-                    showPatterns = true
+                    navigation.open("call-app-pattern")
                 }
                 AppCallPreference("Live Preview", "Physical Glyphs and sound · Not connected yet",
                     false, 1, 3) {}

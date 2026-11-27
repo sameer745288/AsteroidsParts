@@ -1,6 +1,5 @@
 package dev.sam.asteroidsparts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -48,27 +46,28 @@ internal fun NotificationAppSettingsScreen(
 ) {
     val groups = remember(app) { sampleChannelGroups(app) }
     val channels = remember(groups) { groups.flatMap { it.channels } }
-    var useGlobal by rememberSaveable { mutableStateOf(true) }
-    var appPattern by rememberSaveable { mutableStateOf("Sharp") }
-    var appReversed by rememberSaveable { mutableStateOf(false) }
-    var channelEnabled by rememberSaveable {
+    var useGlobal by rememberGlyphState("NotificationAppSettingsScreen/$app/useGlobal") { mutableStateOf(true) }
+    var appPattern by rememberGlyphState("NotificationAppSettingsScreen/$app/appPattern") { mutableStateOf("Sharp") }
+    var appReversed by rememberGlyphState("NotificationAppSettingsScreen/$app/appReversed") { mutableStateOf(false) }
+    var channelEnabled by rememberGlyphState("NotificationAppSettingsScreen/$app/channelEnabled") {
         mutableStateOf(ArrayList(List(channels.size) { true }))
     }
     // Empty pattern means inherit the app's pattern. Explicit settings are tracked separately.
-    var channelPatterns by rememberSaveable {
+    var channelPatterns by rememberGlyphState("NotificationAppSettingsScreen/$app/channelPatterns") {
         mutableStateOf(ArrayList(List(channels.size) { "" }))
     }
-    var channelReversed by rememberSaveable {
+    var channelReversed by rememberGlyphState("NotificationAppSettingsScreen/$app/channelReversed") {
         mutableStateOf(ArrayList(List(channels.size) { false }))
     }
-    var channelConfigured by rememberSaveable {
+    var channelConfigured by rememberGlyphState("NotificationAppSettingsScreen/$app/channelConfigured") {
         mutableStateOf(ArrayList(List(channels.size) { false }))
     }
-    var expandedGroups by rememberSaveable {
+    var expandedGroups by rememberGlyphState("NotificationAppSettingsScreen/$app/expandedGroups") {
         mutableStateOf(ArrayList(List(groups.size) { true }))
     }
     // -1: channel overview, -2: app-wide editor, >= 0: channel editor.
-    var editor by rememberSaveable { mutableIntStateOf(-1) }
+    val navigation = LocalGlyphNavigation.current
+    val editor = navigation.index("notification-editor", -1)
     val scroll = rememberScrollState()
     val colors = MaterialTheme.colorScheme
 
@@ -103,7 +102,7 @@ internal fun NotificationAppSettingsScreen(
             bundledPatterns = bundledPatterns,
             onPatternChange = { appPattern = it },
             onReverseChange = { appReversed = it },
-            onBack = { editor = -1 }
+            onBack = { navigation.close() }
         )
         return
     }
@@ -128,13 +127,12 @@ internal fun NotificationAppSettingsScreen(
             channelEnabled = channelEnabled[index],
             onChannelEnabledChange = { updateChannelEnabled(index, it) },
             canDelete = channelConfigured[index],
-            onDelete = { resetChannel(index); editor = -1 },
-            onBack = { editor = -1 }
+            onDelete = { resetChannel(index); navigation.close() },
+            onBack = { navigation.close() }
         )
         return
     }
 
-    BackHandler(onBack = onBack)
     SettingsPage(title = app, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(scroll)
             .padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -158,7 +156,7 @@ internal fun NotificationAppSettingsScreen(
                         summary = "Use the selected animation for all notification channels ($appPattern${if (appReversed) " · Reversed" else ""})",
                         checked = useGlobal, enabled = glyphEnabled,
                         onCheckedChange = { useGlobal = it },
-                        onClick = { editor = -2 }
+                        onClick = { navigation.open("notification-editor", -2) }
                     )
                 }
                 Text(if (useGlobal) "Turn off global animation to customize individual channels."
@@ -201,7 +199,7 @@ internal fun NotificationAppSettingsScreen(
                                     checked = channelEnabled[index], enabled = glyphEnabled && !useGlobal,
                                     index = offset + 1, count = count,
                                     onCheckedChange = { updateChannelEnabled(index, it) },
-                                    onClick = { editor = index })
+                                    onClick = { navigation.open("notification-editor", index) })
                             }
                         }
                     }
@@ -234,15 +232,16 @@ private fun NotificationPatternEditor(
     onDelete: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
-    var showPatterns by rememberSaveable { mutableStateOf(false) }
+    val navigation = LocalGlyphNavigation.current
+    val showPatterns = navigation.has("notification-editor-pattern")
     var confirmDelete by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     var pulseOn by remember { mutableStateOf(false) }
     if (showPatterns) {
         GlyphAnimationPickerScreen(title = "Pattern", glyphEnabled = glyphEnabled,
             brightness = brightness, selectedPattern = pattern, bundledPatterns = bundledPatterns,
-            onApply = { onPatternChange(it); showPatterns = false },
-            onBack = { showPatterns = false })
+            onApply = { onPatternChange(it); navigation.close() },
+            onBack = { navigation.close() })
         return
     }
     LaunchedEffect(playing, glyphEnabled) {
@@ -259,7 +258,7 @@ private fun NotificationPatternEditor(
         }
         playing = false
     }
-    BackHandler(onBack = onBack)
+
     SettingsPage(title = title, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(bottom = 24.dp),
@@ -278,7 +277,7 @@ private fun NotificationPatternEditor(
                     enabled = glyphEnabled, index = 0, count = 3, onClick = {
                         playing = false
                         pulseOn = false
-                        showPatterns = true
+                        navigation.open("notification-editor-pattern")
                     })
                 NotificationSettingRow(title = "Live Preview", summary = "Physical Glyphs and sound · Not connected yet",
                     enabled = false, index = 1, count = 3, onClick = {})

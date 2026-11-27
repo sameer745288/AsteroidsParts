@@ -1,7 +1,6 @@
 package dev.sam.asteroidsparts
 
 import android.content.res.AssetManager
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,8 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,14 +31,14 @@ fun CallAnimationScreen(
     onReverseChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
-    var showPatterns by rememberSaveable { mutableStateOf(false) }
-    var showContacts by rememberSaveable { mutableStateOf(false) }
-    val contactsStateHolder = rememberSaveableStateHolder()
-    var activeApp by rememberSaveable { mutableIntStateOf(-1) }
-    var appEnabled by rememberSaveable { mutableStateOf(ArrayList(List(demoCallingApps.size) { true })) }
-    var appPatterns by rememberSaveable { mutableStateOf(ArrayList(List(demoCallingApps.size) { "Dolphin" })) }
-    var appReversed by rememberSaveable { mutableStateOf(ArrayList(List(demoCallingApps.size) { false })) }
-    var appConfigured by rememberSaveable { mutableStateOf(ArrayList(List(demoCallingApps.size) { false })) }
+    val navigation = LocalGlyphNavigation.current
+    val showPatterns = navigation.has("call-pattern")
+    val showContacts = navigation.has("contacts")
+    val activeApp = navigation.index("call-app", -1)
+    var appEnabled by rememberGlyphState("CallAnimationScreen/appEnabled") { mutableStateOf(ArrayList(List(demoCallingApps.size) { true })) }
+    var appPatterns by rememberGlyphState("CallAnimationScreen/appPatterns") { mutableStateOf(ArrayList(List(demoCallingApps.size) { "Dolphin" })) }
+    var appReversed by rememberGlyphState("CallAnimationScreen/appReversed") { mutableStateOf(ArrayList(List(demoCallingApps.size) { false })) }
+    var appConfigured by rememberGlyphState("CallAnimationScreen/appConfigured") { mutableStateOf(ArrayList(List(demoCallingApps.size) { false })) }
     var playing by remember { mutableStateOf(false) }
     var pulseOn by remember { mutableStateOf(false) }
     val assets = LocalContext.current.assets
@@ -50,45 +47,41 @@ fun CallAnimationScreen(
 
     if (activeApp in demoCallingApps.indices) {
         val index = activeApp
-        key(index) {
-            ThirdPartyCallAppScreen(
-                app = demoCallingApps[index], glyphEnabled = glyphEnabled,
-                brightness = brightness, enabled = appEnabled[index],
-                pattern = appPatterns[index], reversed = appReversed[index],
-                configured = appConfigured[index], bundledPatterns = patterns,
-                onEnabledChange = { value ->
-                    appEnabled = ArrayList(appEnabled).apply { set(index, value) }
-                    appConfigured = ArrayList(appConfigured).apply { set(index, true) }
-                },
-                onPatternChange = { value ->
-                    appPatterns = ArrayList(appPatterns).apply { set(index, value) }
-                    appConfigured = ArrayList(appConfigured).apply { set(index, true) }
-                },
-                onReverseChange = { value ->
-                    appReversed = ArrayList(appReversed).apply { set(index, value) }
-                    appConfigured = ArrayList(appConfigured).apply { set(index, true) }
-                },
-                onDelete = {
-                    appEnabled = ArrayList(appEnabled).apply { set(index, true) }
-                    appPatterns = ArrayList(appPatterns).apply { set(index, "Dolphin") }
-                    appReversed = ArrayList(appReversed).apply { set(index, false) }
-                    appConfigured = ArrayList(appConfigured).apply { set(index, false) }
-                    activeApp = -1
-                },
-                onBack = { activeApp = -1 }
-            )
-        }
+        ThirdPartyCallAppScreen(
+            app = demoCallingApps[index], glyphEnabled = glyphEnabled,
+            brightness = brightness, enabled = appEnabled[index],
+            pattern = appPatterns[index], reversed = appReversed[index],
+            configured = appConfigured[index], bundledPatterns = patterns,
+            onEnabledChange = { value ->
+                appEnabled = ArrayList(appEnabled).apply { set(index, value) }
+                appConfigured = ArrayList(appConfigured).apply { set(index, true) }
+            },
+            onPatternChange = { value ->
+                appPatterns = ArrayList(appPatterns).apply { set(index, value) }
+                appConfigured = ArrayList(appConfigured).apply { set(index, true) }
+            },
+            onReverseChange = { value ->
+                appReversed = ArrayList(appReversed).apply { set(index, value) }
+                appConfigured = ArrayList(appConfigured).apply { set(index, true) }
+            },
+            onDelete = {
+                appEnabled = ArrayList(appEnabled).apply { set(index, true) }
+                appPatterns = ArrayList(appPatterns).apply { set(index, "Dolphin") }
+                appReversed = ArrayList(appReversed).apply { set(index, false) }
+                appConfigured = ArrayList(appConfigured).apply { set(index, false) }
+                navigation.close()
+            },
+            onBack = { navigation.close() }
+        )
         return
     }
 
     if (showContacts) {
-        contactsStateHolder.SaveableStateProvider("call-contacts") {
-            ContactCallSettingsScreen(
-                glyphEnabled = glyphEnabled, brightness = brightness,
-                bundledPatterns = patterns, defaultPattern = selectedPattern,
-                onBack = { showContacts = false }
-            )
-        }
+        ContactCallSettingsScreen(
+            glyphEnabled = glyphEnabled, brightness = brightness,
+            bundledPatterns = patterns, defaultPattern = selectedPattern,
+            onBack = { navigation.close() }
+        )
         return
     }
 
@@ -101,9 +94,9 @@ fun CallAnimationScreen(
             bundledPatterns = patterns,
             onApply = { name ->
                 onPatternChange(name)
-                showPatterns = false
+                navigation.close()
             },
-            onBack = { showPatterns = false }
+            onBack = { navigation.close() }
         )
         return
     }
@@ -123,8 +116,6 @@ fun CallAnimationScreen(
         }
         playing = false
     }
-
-    BackHandler(onBack = onBack)
 
     SettingsPage(title = "Calls", onBack = onBack) { padding ->
         Column(
@@ -177,7 +168,7 @@ fun CallAnimationScreen(
                     onClick = {
                         playing = false
                         pulseOn = false
-                        showPatterns = true
+                        navigation.open("call-pattern")
                     }
                 )
                 CallSettingRow(
@@ -201,7 +192,7 @@ fun CallAnimationScreen(
                     enabled = glyphEnabled, onClick = {
                         playing = false
                         pulseOn = false
-                        showContacts = true
+                        navigation.open("contacts")
                     })
             }
             SettingsGroup(title = "Third-party apps") {
@@ -217,7 +208,7 @@ fun CallAnimationScreen(
                         onClick = {
                             playing = false
                             pulseOn = false
-                            activeApp = index
+                            navigation.open("call-app", index)
                         }
                     )
                 }

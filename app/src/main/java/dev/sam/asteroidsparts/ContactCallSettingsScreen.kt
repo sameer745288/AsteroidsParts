@@ -1,6 +1,5 @@
 package dev.sam.asteroidsparts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -42,24 +40,24 @@ fun ContactCallSettingsScreen(
 ) {
     // Saveable arrays keep the prototype's settings independent for each sample contact.
     // Empty pattern = no override; use global call settings.
-    var savedPatterns by rememberSaveable {
+    var savedPatterns by rememberGlyphState("ContactCallSettingsScreen/savedPatterns") {
         mutableStateOf(ArrayList(List(demoCallContacts.size) { "" }))
     }
-    var savedReversed by rememberSaveable {
+    var savedReversed by rememberGlyphState("ContactCallSettingsScreen/savedReversed") {
         mutableStateOf(ArrayList(List(demoCallContacts.size) { false }))
     }
-    var query by rememberSaveable { mutableStateOf("") }
-    var activeIndex by rememberSaveable { mutableIntStateOf(-1) }
-    var draftPattern by rememberSaveable { mutableStateOf("") }
-    var draftReverse by rememberSaveable { mutableStateOf(false) }
-    var showPatterns by rememberSaveable { mutableStateOf(false) }
+    var query by rememberGlyphState("ContactCallSettingsScreen/query") { mutableStateOf("") }
+    val navigation = LocalGlyphNavigation.current
+    val activeIndex = navigation.index("contact", -1)
+    var draftPattern by rememberGlyphState("ContactCallSettingsScreen/draftPattern") { mutableStateOf("") }
+    var draftReverse by rememberGlyphState("ContactCallSettingsScreen/draftReverse") { mutableStateOf(false) }
+    val showPatterns = navigation.has("contact-pattern")
     var confirmDelete by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
 
     fun closeEditor() {
-        showPatterns = false
         confirmDelete = false
-        activeIndex = -1
+        navigation.close()
     }
 
     fun openEditor(index: Int) {
@@ -68,7 +66,7 @@ fun ContactCallSettingsScreen(
                 ?: bundledPatterns.firstOrNull() ?: defaultPattern
         }
         draftReverse = savedReversed[index]
-        activeIndex = index
+        navigation.open("contact", index)
     }
 
     if (activeIndex in demoCallContacts.indices) {
@@ -81,8 +79,8 @@ fun ContactCallSettingsScreen(
                 brightness = brightness,
                 selectedPattern = draftPattern,
                 bundledPatterns = bundledPatterns,
-                onApply = { draftPattern = it; showPatterns = false },
-                onBack = { showPatterns = false }
+                onApply = { draftPattern = it; navigation.close() },
+                onBack = { navigation.close() }
             )
             return
         }
@@ -95,7 +93,7 @@ fun ContactCallSettingsScreen(
             reversed = draftReverse,
             configured = savedPatterns[index].isNotEmpty(),
             canSave = glyphEnabled && draftPattern in bundledPatterns,
-            onPattern = { showPatterns = true },
+            onPattern = { navigation.open("contact-pattern") },
             onReverse = { draftReverse = it },
             onSave = {
                 savedPatterns = ArrayList(savedPatterns).apply { set(index, draftPattern) }
@@ -123,7 +121,6 @@ fun ContactCallSettingsScreen(
         return
     }
 
-    BackHandler(onBack = onBack)
     val matching = demoCallContacts.indices.filter {
         demoCallContacts[it].name.contains(query.trim(), ignoreCase = true)
     }
@@ -199,7 +196,7 @@ private fun ContactAnimationEditor(
         }
         playing = false
     }
-    BackHandler(onBack = onBack)
+
     SettingsPage(title = name, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(

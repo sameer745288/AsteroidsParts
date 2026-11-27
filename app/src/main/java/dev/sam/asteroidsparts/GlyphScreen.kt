@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -121,41 +120,38 @@ private val glyphCategories = listOf(
 @Composable
 fun GlyphScreen(onBack: () -> Unit) {
 
-    val alertsStateHolder = rememberSaveableStateHolder()
+    val navigation = LocalGlyphNavigation.current
 
-    var flipToGlyphEnabled by rememberSaveable {
+    var flipToGlyphEnabled by rememberGlyphState("GlyphScreen/flipToGlyphEnabled") {
         mutableStateOf(false)
     }
 
-    var glyphEnabled by rememberSaveable {
+    var glyphEnabled by rememberGlyphState("GlyphScreen/glyphEnabled") {
         mutableStateOf(true)
     }
 
-    var brightnessLevel by rememberSaveable {
+    var brightnessLevel by rememberGlyphState("GlyphScreen/brightnessLevel") {
         mutableIntStateOf(3)
     }
 
-    var batterySaver by rememberSaveable {
+    var batterySaver by rememberGlyphState("GlyphScreen/batterySaver") {
         mutableStateOf(false)
     }
 
-    var section by rememberSaveable {
-        mutableStateOf<String?>(null)
-    }
+    val section = navigation.value("category")
 
     // Play the cinematic entrance only the first time this Glyph screen opens.
     // Navigating back from an option page never replays it.
     var overviewEntrancePlayed by rememberSaveable { mutableStateOf(false) }
 
-    val sheetState = rememberStandardBottomSheetState(
-        initialValue = SheetValue.PartiallyExpanded,
-        skipHiddenState = true
-    )
-
     val brightness =
         glyphBrightnessLevels[brightnessLevel - 1] / 255f
 
     if (section == null) {
+        val sheetState = rememberStandardBottomSheetState(
+            initialValue = SheetValue.PartiallyExpanded,
+            skipHiddenState = true
+        )
 
         GlyphOverview(
             glyphEnabled = glyphEnabled,
@@ -168,124 +164,36 @@ fun GlyphScreen(onBack: () -> Unit) {
             onGlyphChange = { glyphEnabled = it },
             onBrightnessChange = { brightnessLevel = it },
             onBatterySaverChange = { batterySaver = it },
-            onCategoryClick = { section = it },
+            onCategoryClick = { navigation.open("category", it) },
             onBack = onBack
         )
-    } else if (section == "Calls" || section == "Notifications") {
-
-        // Each category has its own UI state and its own Settings overview.
-        val alertCategory = if (section == "Calls") {
-            AlertCategory.Calls
-        } else {
-            AlertCategory.Notifications
-        }
-        alertsStateHolder.SaveableStateProvider(
-            key = if (alertCategory == AlertCategory.Calls) "calls" else "notifications"
-        ) {
-            CallsNotificationsScreen(
-                glyphEnabled = glyphEnabled,
-                brightness = brightness,
-                category = alertCategory,
-                onBack = { section = null }
-            )
-        }
-
-    } else if (section == "Charging") {
-
-        alertsStateHolder.SaveableStateProvider(
-            key = "charging"
-        ) {
-            ChargingScreen(
-                glyphEnabled = glyphEnabled,
-                brightness = brightness,
-                onBack = { section = null }
-            )
-        }
-
-    } else if (section == "Progress") {
-
-        // Keep the former state-holder key for the media-progress picker.
-        alertsStateHolder.SaveableStateProvider(
-            key = "charging-progress"
-        ) {
-            ProgressScreen(
-                glyphEnabled = glyphEnabled,
-                brightness = brightness,
-                onBack = { section = null }
-            )
-        }
-
-    } else if (section == "Music & audio") {
-
-        alertsStateHolder.SaveableStateProvider(
-            key = "music-audio"
-        ) {
-            MusicAudioScreen(
-                glyphEnabled = glyphEnabled,
-                brightness = brightness,
-                onBack = { section = null }
-            )
-        }
-
-
-    } else if (section == "Schedules") {
-
-        alertsStateHolder.SaveableStateProvider(
-            key = "schedule-glyph"
-        ) {
-            ScheduleGlyphScreen(
-                onBack = { section = null }
-            )
-        }
-
-    } else if (section == "Auto Generator") {
-
-        alertsStateHolder.SaveableStateProvider(
-            key = "auto-generator"
-        ) {
-            AutoGeneratorScreen(
-                glyphEnabled = glyphEnabled,
-                brightness = brightness,
-                onBack = { section = null }
-            )
-        }
-
-    } else if (section == "Flip to Glyph") {
-
-
-
-
-        FlipToGlyphScreen(
-            glyphEnabled = glyphEnabled,
-            brightness = brightness,
-            enabled = flipToGlyphEnabled,
-            onEnabledChange = {
-                flipToGlyphEnabled = it
-            },
-            onBack = {
-                section = null
-            }
-        )
-
     } else {
-
-        // Fallback for unknown categories only. All active categories
-        // above have dedicated screens.
-        SettingsPage(
-            title = "Glyph interface",
-            onBack = { section = null }
-        ) { padding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "This settings section is unavailable.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        when (section) {
+            "Calls", "Notifications" -> CallsNotificationsScreen(
+                glyphEnabled = glyphEnabled,
+                brightness = brightness,
+                category = if (section == "Calls") AlertCategory.Calls else AlertCategory.Notifications,
+                onBack = onBack
+            )
+            "Charging" -> ChargingScreen(glyphEnabled, brightness, onBack)
+            "Progress" -> ProgressScreen(glyphEnabled, brightness, onBack)
+            "Charging & progress" -> ChargingProgressScreen(glyphEnabled, brightness, onBack)
+            "Music & audio" -> MusicAudioScreen(glyphEnabled, brightness, onBack)
+            "Schedules" -> ScheduleGlyphScreen(onBack)
+            "Auto Generator" -> AutoGeneratorScreen(glyphEnabled, brightness, onBack)
+            "Flip to Glyph" -> FlipToGlyphScreen(
+                glyphEnabled = glyphEnabled,
+                brightness = brightness,
+                enabled = flipToGlyphEnabled,
+                onEnabledChange = { flipToGlyphEnabled = it },
+                onBack = onBack
+            )
+            else -> SettingsPage(title = "Glyph interface", onBack = onBack) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                    Text("This settings section is unavailable.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -432,7 +340,9 @@ private fun GlyphOverview(
         }
     }
 
-    BackHandler {
+    BackHandler(
+        enabled = expanded && sheetState.hasPartiallyExpandedState
+    ) {
         handleBack()
     }
 

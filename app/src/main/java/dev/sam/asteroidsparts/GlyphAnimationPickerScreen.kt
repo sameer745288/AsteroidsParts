@@ -1,6 +1,5 @@
 package dev.sam.asteroidsparts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.Orientation
@@ -98,7 +97,6 @@ fun GlyphAnimationPickerScreen(
         state = rememberTopAppBarState()
     )
 
-    BackHandler(onBack = onBack)
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = colors.surface,

@@ -1,0 +1,47 @@
+package dev.sam.asteroidsparts
+
+/** Immutable, Intent-safe route for one native Activity window. */
+internal data class GlyphRoute private constructor(val segments: List<String>) {
+    fun value(slot: String): String? = segments.firstOrNull { it.substringBefore('=') == slot }
+        ?.substringAfter('=')
+
+    fun child(slot: String, value: String): GlyphRoute =
+        from(segments + "$slot=$value") ?: error("Invalid Glyph route: $slot=$value")
+
+    companion object {
+        val Root = GlyphRoute(emptyList())
+
+        /** Validate the route grammar before rendering a restored Activity. */
+        fun from(segments: List<String>): GlyphRoute? {
+            var allowed = setOf("category")
+            for (segment in segments) {
+                val slot = segment.substringBefore('=')
+                val value = segment.substringAfter('=', "")
+                if (slot !in allowed || value.isEmpty()) return null
+                val index = value.toIntOrNull()
+                allowed = when (slot) {
+                    "category" -> when (value) {
+                        "Calls" -> setOf("call-pattern", "contacts", "call-app")
+                        "Notifications" -> setOf("notification-pattern", "notification-app", "essential")
+                        "Flip to Glyph" -> setOf("flip-pattern")
+                        "Progress" -> setOf("media-apps")
+                        "Charging & progress" -> setOf("legacy-media-apps")
+                        "Charging", "Music & audio", "Schedules", "Auto Generator" -> emptySet()
+                        else -> return null
+                    }
+                    "contacts" -> if (value == "1") setOf("contact") else return null
+                    "contact" -> if (index != null && index >= 0) setOf("contact-pattern") else return null
+                    "call-app" -> if (index != null && index >= 0) setOf("call-app-pattern") else return null
+                    "notification-app" -> if (index != null && index >= 0) setOf("notification-editor") else return null
+                    "notification-editor" -> if (index == -2 || (index != null && index >= 0))
+                        setOf("notification-editor-pattern") else return null
+                    "essential" -> if (value == "1") setOf("essential-rule") else return null
+                    "essential-rule" -> if (index != null && index >= -1) setOf("essential-apps") else return null
+                    // All remaining slots are leaf pickers.
+                    else -> if (value == "1") emptySet() else return null
+                }
+            }
+            return GlyphRoute(segments.toList())
+        }
+    }
+}

@@ -1,6 +1,5 @@
 package dev.sam.asteroidsparts
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -77,15 +76,16 @@ private fun essentialRuleSummary(rule: EssentialDemoRule): String {
 
 @Composable
 fun EssentialNotificationsScreen(onBack: () -> Unit) {
-    // Strings and ArrayLists are Bundle-saveable; this is not permanent ROM storage.
-    var savedRules by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var editingIndex by rememberSaveable { mutableIntStateOf(-2) } // -2 list, -1 new
-    var draftName by rememberSaveable { mutableStateOf("") }
-    var draftKeywords by rememberSaveable { mutableStateOf("") }
-    var draftApps by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var pickingApps by rememberSaveable { mutableStateOf(false) }
-    var pickerApps by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var pickerQuery by rememberSaveable { mutableStateOf("") }
+    // Session-scoped prototype values; no ROM settings or hardware writes.
+    var savedRules by rememberGlyphState("EssentialNotificationsScreen/savedRules") { mutableStateOf(arrayListOf<String>()) }
+    val navigation = LocalGlyphNavigation.current
+    val editingIndex = navigation.index("essential-rule", -2) // -2 list, -1 new
+    var draftName by rememberGlyphState("EssentialNotificationsScreen/draftName") { mutableStateOf("") }
+    var draftKeywords by rememberGlyphState("EssentialNotificationsScreen/draftKeywords") { mutableStateOf("") }
+    var draftApps by rememberGlyphState("EssentialNotificationsScreen/draftApps") { mutableStateOf(arrayListOf<String>()) }
+    val pickingApps = navigation.has("essential-apps")
+    var pickerApps by rememberGlyphState("EssentialNotificationsScreen/pickerApps") { mutableStateOf(arrayListOf<String>()) }
+    var pickerQuery by rememberGlyphState("EssentialNotificationsScreen/pickerQuery") { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
     val rules = remember(savedRules) { savedRules.map(EssentialDemoRule::decode) }
     val colors = MaterialTheme.colorScheme
@@ -95,14 +95,12 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
         draftName = existing?.name.orEmpty()
         draftKeywords = existing?.keywords?.joinToString(", ").orEmpty()
         draftApps = ArrayList(existing?.apps.orEmpty())
-        pickingApps = false
         confirmDelete = false
-        editingIndex = index
+        navigation.open("essential-rule", index)
     }
     fun closeEditor() {
-        pickingApps = false
         confirmDelete = false
-        editingIndex = -2
+        navigation.close()
     }
 
     if (pickingApps) {
@@ -116,8 +114,8 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                 }
             },
             onClear = { pickerApps = arrayListOf() },
-            onDone = { draftApps = ArrayList(pickerApps.sorted()); pickingApps = false },
-            onBack = { pickingApps = false }
+            onDone = { draftApps = ArrayList(pickerApps.sorted()); navigation.close() },
+            onBack = { navigation.close() }
         )
         return
     }
@@ -126,7 +124,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
         val keywords = parseEssentialKeywords(draftKeywords)
         val canSave = draftName.isNotBlank() && (draftApps.isNotEmpty() || keywords.isNotEmpty())
         val existing = editingIndex in rules.indices
-        BackHandler { closeEditor() }
+
         SettingsPage(title = if (existing) "Edit rule" else "New rule", onBack = { closeEditor() }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 Column(
@@ -149,7 +147,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                             1, 3, EssentialIcon.Apps, onClick = {
                                 pickerApps = ArrayList(draftApps)
                                 pickerQuery = ""
-                                pickingApps = true
+                                navigation.open("essential-apps")
                             })
                         EssentialPreferenceRow("Keywords", if (keywords.isEmpty()) "Any" else keywords.joinToString(", "),
                             2, 3, EssentialIcon.Keywords, onClick = null,
@@ -198,7 +196,6 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
         return
     }
 
-    BackHandler(onBack = onBack)
     SettingsPage(title = "Essential Notifications", onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -259,7 +256,7 @@ private fun EssentialAppPickerScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     val matching = essentialDemoApps.filter { it.contains(query.trim(), ignoreCase = true) }
-    BackHandler(onBack = onBack)
+
     SettingsPage(title = "Select applications", onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
