@@ -1,10 +1,11 @@
 package dev.sam.asteroidsparts
 
 import android.content.Context
-import android.view.LayoutInflater
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.view.View
-import android.widget.FrameLayout
-import android.widget.ImageView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,178 +22,202 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlin.math.roundToInt
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * Inflates Clover's original Phone (3a) preview at its native
- * dimensions, aligns the Glyph layers, and scales the assembled
- * artwork uniformly without changing the original resources.
+ * Draws the original Clover body and a true circular camera-ring boundary
+ * with three independent Glyphs in one uniformly scaled coordinate system.
  */
-private class ScaledGlyphPreview(context: Context) : FrameLayout(context) {
+private class ScaledGlyphPreview(context: Context) : View(context) {
 
-    private val density = resources.displayMetrics.density
+    companion object {
+        private const val VIEWPORT_WIDTH = 120f
+        private const val VIEWPORT_HEIGHT = 254f
 
-    private val preview: View = LayoutInflater.from(context).inflate(
-        R.layout.glyph_settings_preview_device,
-        this,
-        false
+        // One common geometric centre for the ring and all Glyphs.
+        private const val CENTER_X = 59.87f
+        private const val CENTER_Y = 53.71f
+        private const val RING_RADIUS = 43.74f
+
+        // Equal radial edge-to-edge gap for A1 and B1.
+        private const val LED_WIDTH = 3.93f
+        private const val LED_GAP = 3.875f
+        private const val LED_HALF_WIDTH = LED_WIDTH / 2f
+        private const val LED_INNER_RADIUS = RING_RADIUS + LED_GAP
+        private const val LED_RADIUS = LED_INNER_RADIUS + LED_HALF_WIDTH
+
+        // Preserve the original angular placement and lengths.
+        private const val A1_START = -161.50f
+        private const val A1_SWEEP = 40.10f
+        private const val B1_START = -13.76f
+        private const val B1_SWEEP = 44.54f
+        private const val A2_ANGLE = 139.46f
+        private const val A2_LENGTH = 15.87f
+
+        // Change to true temporarily to inspect actual radial clearance.
+        private const val SHOW_GEOMETRY_GUIDES = false
+
+        // Only the narrow ring boundary is replaced. These margins lie
+        // entirely in the solid-color ring/body region of the Clover vector.
+        private const val RIM_CLEAR_MARGIN = 1.5f
+        private const val RIM_RESTORE_MARGIN = 2f
+    }
+
+    private val phoneBody = requireNotNull(
+        context.getDrawable(R.drawable.bg_device_background)
+    ).mutate().apply {
+        setBounds(0, 0, VIEWPORT_WIDTH.toInt(), VIEWPORT_HEIGHT.toInt())
+    }
+
+    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = context.getColor(R.color.preview_color_3a_1)
+    }
+
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = context.getColor(R.color.preview_color_3a_3)
+    }
+
+    private val ledPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = LED_WIDTH
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.rgb(114, 233, 170)
+        style = Paint.Style.STROKE
+        strokeWidth = 0.35f
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    // Restore every original camera detail inside the new exact ring.
+    private val originalRingInterior = Path().apply {
+        addCircle(
+            CENTER_X,
+            CENTER_Y,
+            RING_RADIUS - RIM_RESTORE_MARGIN,
+            Path.Direction.CW
+        )
+    }
+
+    // Both curved LEDs use this very same circle and stroke width.
+    private val ledCircle = RectF(
+        CENTER_X - LED_RADIUS,
+        CENTER_Y - LED_RADIUS,
+        CENTER_X + LED_RADIUS,
+        CENTER_Y + LED_RADIUS
     )
 
-    // Original Clover layout: 163 x 343.99 dp.
-    private val sourceWidth =
-        preview.layoutParams.width.takeIf { it > 0 }
-            ?: (163f * density).roundToInt()
+    // A2 stays straight. Its midpoint is tangent to the shared circle.
+    // Its minimum gap equals LED_GAP; its ends necessarily sit farther out.
+    private val a2Angle = Math.toRadians(A2_ANGLE.toDouble())
+    private val radialX = cos(a2Angle).toFloat()
+    private val radialY = sin(a2Angle).toFloat()
+    private val a2MiddleX = CENTER_X + LED_RADIUS * radialX
+    private val a2MiddleY = CENTER_Y + LED_RADIUS * radialY
+    private val a2HalfX = -radialY * A2_LENGTH / 2f
+    private val a2HalfY = radialX * A2_LENGTH / 2f
 
-    private val sourceHeight =
-        preview.layoutParams.height.takeIf { it > 0 }
-            ?: (343.99f * density).roundToInt()
+    private var upperLeftColor = 0
+    private var rightColor = 0
+    private var lowerLeftColor = 0
 
-    init {
-        clipChildren = false
-        clipToPadding = false
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        if (width <= 0 || height <= 0) return
 
-        // Keep translated LED paths from clipping at the original padding.
-        (preview as? FrameLayout)?.apply {
-            clipChildren = false
-            clipToPadding = false
+        val scale = minOf(width / VIEWPORT_WIDTH, height / VIEWPORT_HEIGHT)
+        val offsetX = (width - VIEWPORT_WIDTH * scale) / 2f
+        val offsetY = (height - VIEWPORT_HEIGHT * scale) / 2f
+
+        val checkpoint = canvas.save()
+        canvas.translate(offsetX, offsetY)
+        canvas.scale(scale, scale)
+
+        drawPhoneBody(canvas)
+        drawGlyphs(canvas)
+
+        if (SHOW_GEOMETRY_GUIDES) {
+            drawGapGuides(canvas, A1_START, A1_SWEEP)
+            drawGapGuides(canvas, B1_START, B1_SWEEP)
         }
 
-        addView(preview, LayoutParams(sourceWidth, sourceHeight))
-
-        preview.pivotX = 0f
-        preview.pivotY = 0f
+        canvas.restoreToCount(checkpoint)
     }
 
-    override fun onMeasure(
-        widthMeasureSpec: Int,
-        heightMeasureSpec: Int
-    ) {
-        preview.measure(
-            View.MeasureSpec.makeMeasureSpec(
-                sourceWidth,
-                View.MeasureSpec.EXACTLY
-            ),
-            View.MeasureSpec.makeMeasureSpec(
-                sourceHeight,
-                View.MeasureSpec.EXACTLY
-            )
-        )
+    private fun drawPhoneBody(canvas: Canvas) {
+        // Preserve the complete original body, silhouette and lower details.
+        phoneBody.draw(canvas)
 
-        setMeasuredDimension(
-            View.resolveSize(sourceWidth, widthMeasureSpec),
-            View.resolveSize(sourceHeight, heightMeasureSpec)
+        // Cover the original Bezier rim, then draw a true mathematical circle.
+        // The entire cleared disk is within the uniform upper body panel.
+        canvas.drawCircle(
+            CENTER_X, CENTER_Y, RING_RADIUS + RIM_CLEAR_MARGIN, bodyPaint
+        )
+        canvas.drawCircle(CENTER_X, CENTER_Y, RING_RADIUS, ringPaint)
+
+        // Keep the original flash, camera housing and lenses pixel geometry.
+        // The clip is inside the solid ring, so it cannot change its new edge.
+        val checkpoint = canvas.save()
+        canvas.clipPath(originalRingInterior)
+        phoneBody.draw(canvas)
+        canvas.restoreToCount(checkpoint)
+    }
+
+    private fun drawGlyphs(canvas: Canvas) {
+        ledPaint.color = upperLeftColor
+        canvas.drawArc(ledCircle, A1_START, A1_SWEEP, false, ledPaint)
+
+        ledPaint.color = rightColor
+        canvas.drawArc(ledCircle, B1_START, B1_SWEEP, false, ledPaint)
+
+        ledPaint.color = lowerLeftColor
+        canvas.drawLine(
+            a2MiddleX - a2HalfX,
+            a2MiddleY - a2HalfY,
+            a2MiddleX + a2HalfX,
+            a2MiddleY + a2HalfY,
+            ledPaint
         )
     }
 
-    override fun onLayout(
-        changed: Boolean,
-        left: Int,
-        top: Int,
-        right: Int,
-        bottom: Int
-    ) {
-        // Lay out every layer at Clover's original dimensions.
-        preview.layout(0, 0, sourceWidth, sourceHeight)
+    private fun drawGapGuides(canvas: Canvas, start: Float, sweep: Float) {
+        // Six actual radial measurements per curved strip, including ends.
+        // Both sets span exactly LED_GAP viewport units.
+        for (index in 0..5) {
+            val angle = Math.toRadians((start + sweep * index / 5f).toDouble())
+            val dx = cos(angle).toFloat()
+            val dy = sin(angle).toFloat()
+            val x1 = CENTER_X + RING_RADIUS * dx
+            val y1 = CENTER_Y + RING_RADIUS * dy
+            val x2 = CENTER_X + LED_INNER_RADIUS * dx
+            val y2 = CENTER_Y + LED_INNER_RADIUS * dy
 
-        // Align the LED geometry before scaling the complete phone.
-        alignGlyphAroundCamera()
-
-        val scale = minOf(
-            width.toFloat() / sourceWidth,
-            height.toFloat() / sourceHeight
-        )
-
-        preview.scaleX = scale
-        preview.scaleY = scale
-        preview.translationX = (width - sourceWidth * scale) / 2f
-        preview.translationY = (height - sourceHeight * scale) / 2f
-    }
-
-    /**
-     * Keep the corrected concentric geometry, with a slightly smaller
-     * shared radius to restore the original visual spacing.
-     */
-    private fun alignGlyphAroundCamera() {
-        // Circle center in bg_device_background.xml (120 x 254 viewport).
-        val centerX = sourceWidth * (59.87f / 120f)
-        val centerY = sourceHeight * (53.71f / 254f)
-
-        // Uniform radial scaling around the camera center.
-        // 1f = previous alignment, 0.94f = closer to the circle.
-        val ringScale = 0.94f
-
-        // A1: upper-left curved LED.
-        preview.findViewById<ImageView>(R.id.preview_device_left_1)?.apply {
-            rotation = 0f
-
-            val curveCenterX = width * (70.82f / 37f)
-            val curveCenterY = height * (64.78f / 45f)
-
-            pivotX = curveCenterX
-            pivotY = curveCenterY
-            scaleX = ringScale
-            scaleY = ringScale
-
-            translationX = centerX - left - curveCenterX
-            translationY = centerY - top - curveCenterY
-        }
-
-        // B1: right curved LED.
-        preview.findViewById<ImageView>(R.id.preview_device_right)?.apply {
-            rotation = 0f
-
-            val curveCenterX = width * (-58.16f / 17f)
-            val curveCenterY = height * (20.75f / 61f)
-
-            pivotX = curveCenterX
-            pivotY = curveCenterY
-            scaleX = ringScale
-            scaleY = ringScale
-
-            translationX = centerX - left - curveCenterX
-            translationY = centerY - top - curveCenterY
-        }
-
-        // A2: lower-left straight LED, aligned tangentially.
-        preview.findViewById<ImageView>(R.id.preview_device_left_2)?.apply {
-            scaleX = ringScale
-            scaleY = ringScale
-
-            pivotX = width * (10.59f / 21f)
-            pivotY = height * (12.89f / 25f)
-            rotation = -3.53f
-
-            val alignedX = sourceWidth * (27.59f / 163f)
-            val alignedY = sourceHeight * (118.70f / 343.99f)
-
-            val targetX = centerX + (alignedX - centerX) * ringScale
-            val targetY = centerY + (alignedY - centerY) * ringScale
-
-            translationX = targetX - left - pivotX
-            translationY = targetY - top - pivotY
+            guidePaint.style = Paint.Style.STROKE
+            canvas.drawLine(x1, y1, x2, y2, guidePaint)
+            guidePaint.style = Paint.Style.FILL
+            canvas.drawCircle(x1, y1, 0.36f, guidePaint)
+            canvas.drawCircle(x2, y2, 0.36f, guidePaint)
         }
     }
 
     fun setGlyphColor(color: Int) {
-        val glyphIds = intArrayOf(
-            R.id.preview_device_left_1,
-            R.id.preview_device_left_2,
-            R.id.preview_device_right
-        )
-
-        glyphIds.forEach { id ->
-            preview.findViewById<ImageView>(id)?.setColorFilter(color)
-        }
+        setGlyphColors(color, color, color)
     }
 
     fun setGlyphColors(upperLeft: Int, right: Int, lowerLeft: Int) {
-        // Color only. Do not touch the validated view positions or transforms.
-        preview.findViewById<ImageView>(R.id.preview_device_left_1)
-            ?.setColorFilter(upperLeft)
-        preview.findViewById<ImageView>(R.id.preview_device_right)
-            ?.setColorFilter(right)
-        preview.findViewById<ImageView>(R.id.preview_device_left_2)
-            ?.setColorFilter(lowerLeft)
+        if (upperLeftColor == upperLeft && rightColor == right &&
+            lowerLeftColor == lowerLeft
+        ) return
+
+        upperLeftColor = upperLeft
+        rightColor = right
+        lowerLeftColor = lowerLeft
+        invalidate()
     }
 }
 
@@ -228,11 +254,7 @@ fun GlyphDevicePreview(
         Color(0xFF929296)
     }
 
-    val glyphColor = lerp(
-        inactiveColor,
-        Color.White,
-        lightIntensity
-    ).toArgb()
+    val glyphColor = lerp(inactiveColor, Color.White, lightIntensity).toArgb()
 
     fun tint(level: Float) = lerp(
         inactiveColor,
@@ -244,23 +266,26 @@ fun GlyphDevicePreview(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        AndroidView(
-            modifier = Modifier.size(
-                width = previewHeight * (163f / 343.99f),
-                height = previewHeight
-            ),
-            factory = { context -> ScaledGlyphPreview(context) },
-            update = { view ->
-                if (levels == null) {
-                    view.setGlyphColor(glyphColor)
-                } else {
-                    view.setGlyphColors(
-                        tint(levels.upperLeft),
-                        tint(levels.right),
-                        tint(levels.lowerLeft)
-                    )
+        // Recreate the drawable and its resource palette if the theme changes.
+        key(darkTheme) {
+            AndroidView(
+                modifier = Modifier.size(
+                    width = previewHeight * (120f / 254f),
+                    height = previewHeight
+                ),
+                factory = { context -> ScaledGlyphPreview(context) },
+                update = { view ->
+                    if (levels == null) {
+                        view.setGlyphColor(glyphColor)
+                    } else {
+                        view.setGlyphColors(
+                            tint(levels.upperLeft),
+                            tint(levels.right),
+                            tint(levels.lowerLeft)
+                        )
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 }
