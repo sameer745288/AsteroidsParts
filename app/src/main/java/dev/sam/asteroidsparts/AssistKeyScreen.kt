@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -167,9 +168,13 @@ private fun AssistGestureRow(
 @Composable
 private fun AssistGestureIcon(gesture: AssistGesture, enabled: Boolean) {
     val colors = MaterialTheme.colorScheme
-    val ink = colors.onSecondaryContainer.copy(alpha = if (enabled) 1f else .38f)
+    val context = LocalContext.current
+    // Keep the pastel gesture chips in the same tonal family as the artwork.
+    // Light mode keeps its original roles; dark mode uses the light Monet pair.
+    val chipColors = if (isSystemInDarkTheme()) dynamicLightColorScheme(context) else colors
+    val ink = chipColors.onSecondaryContainer.copy(alpha = if (enabled) 1f else .38f)
     Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-        .background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+        .background(chipColors.secondaryContainer), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(24.dp)) {
             val r = size.minDimension * .17f
             val stroke = Stroke(width = 2.dp.toPx())

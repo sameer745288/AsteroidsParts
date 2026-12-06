@@ -6,10 +6,12 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +63,8 @@ private data class RailGeometry(val left: Float, val top: Float, val unit: Float
 private data class AssistArtPalette(
     val backdrop: Color,
     val decorative: Color,
+    val connector: Color,
+    val shadow: Color,
     val rail: Color,
     val edge: Color,
     val outline: Color,
@@ -90,6 +94,7 @@ internal fun AssistKeyDevicePreview(
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
     val overview = action == null
     val motionEnabled = remember(context) {
         runCatching {
@@ -124,25 +129,42 @@ internal fun AssistKeyDevicePreview(
         ripple.snapTo(0f)
     }
 
-    // Every color follows the active Material theme. Neutral hardware uses neutral roles.
+    // Keep the illustration's pastel hardware and accent tones in both themes.
+    // Only the canvas and its supporting layers adapt to the surrounding page.
+    val art = if (dark) dynamicLightColorScheme(context) else colors
+    val backdrop = if (dark) {
+        // A lighter slate canvas, distinct from the dark Settings page.
+        lerp(colors.surfaceContainer, art.primaryContainer, .28f)
+    } else {
+        // A visible periwinkle tint without competing with the magnifier.
+        lerp(art.surface, art.primaryContainer, .36f)
+    }
     val palette = AssistArtPalette(
-        backdrop = lerp(colors.surface, colors.primaryContainer, .12f),
-        decorative = lerp(colors.surfaceContainer, colors.tertiaryContainer, .72f),
-        rail = lerp(colors.outline, colors.surfaceVariant, .15f),
-        edge = colors.outlineVariant,
-        outline = colors.onSurfaceVariant,
-        power = lerp(colors.outline, colors.surfaceVariant, .42f),
-        screen = lerp(colors.surfaceBright, colors.primaryContainer, .27f),
-        screenWave = colors.primaryContainer,
-        screenWaveDeep = lerp(colors.primaryContainer, colors.primary, .30f),
-        lens = lerp(colors.surfaceContainer, colors.primaryContainer, .62f),
-        lensEdge = colors.surfaceBright,
-        key = if (enabled) lerp(colors.primaryContainer, colors.primary, .32f) else colors.surfaceVariant,
-        keyInk = if (enabled) colors.primary else colors.onSurfaceVariant,
-        accent = if (enabled) colors.primary else colors.outline,
-        ripple = colors.primary,
-        iconSurface = colors.tertiaryContainer,
-        iconInk = colors.onPrimaryContainer
+        backdrop = backdrop,
+        decorative = lerp(art.surfaceContainer, art.tertiaryContainer, .72f),
+        connector = if (dark) lerp(backdrop, art.primaryContainer, .43f)
+            else lerp(backdrop, art.primary, .27f),
+        shadow = if (dark) art.onSurface.copy(alpha = .42f)
+            else art.onSurfaceVariant.copy(alpha = .24f),
+        rail = lerp(art.outline, art.surfaceVariant, .15f),
+        edge = art.outlineVariant,
+        outline = art.onSurfaceVariant,
+        power = lerp(art.outline, art.surfaceVariant, .42f),
+        screen = lerp(art.surfaceBright, art.primaryContainer, .27f),
+        screenWave = art.primaryContainer,
+        screenWaveDeep = lerp(art.primaryContainer, art.primary, .30f),
+        lens = if (dark) lerp(art.surfaceContainer, art.primaryContainer, .62f)
+            else lerp(art.surfaceContainer, art.primaryContainer, .94f),
+        lensEdge = art.surfaceBright,
+        key = if (enabled) lerp(art.primaryContainer, art.primary, .32f) else art.surfaceVariant,
+        keyInk = if (enabled) art.primary else art.onSurfaceVariant,
+        // Overview rays sit inside the light lens; detail rays sit on the canvas.
+        accent = if (enabled) {
+            if (dark && !overview) colors.primary else art.primary
+        } else art.outline,
+        ripple = if (dark) colors.primary else art.primary,
+        iconSurface = art.tertiaryContainer,
+        iconInk = art.onTertiaryContainer
     )
     val accessibility = if (overview) {
         "Phone right edge. Magnified Assist Key below the power button."
@@ -200,8 +222,8 @@ private fun DrawScope.drawOverviewArtwork(p: AssistArtPalette, enabled: Boolean)
         lineTo(lensCenter.x - 48f, lensCenter.y - 50f)
         lineTo(lensCenter.x - 48f, lensCenter.y + 50f)
         lineTo(source.x, source.y + 5f); close()
-    }, p.screenWaveDeep.copy(alpha = .22f))
-    drawOval(p.outline.copy(alpha = .11f), Offset(33f, 181f), Size(128f, 12f))
+    }, p.connector)
+    drawOval(p.shadow, Offset(33f, 181f), Size(128f, 12f))
 
     drawOverviewPhone(p)
     drawProjectedKey(rail, POWER_TOP, POWER_BOTTOM, 12f, p.power, p.outline)
