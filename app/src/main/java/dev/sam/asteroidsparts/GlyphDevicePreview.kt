@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -248,26 +249,32 @@ fun GlyphDevicePreview(
         label = "Glyph brightness"
     )
 
-    val inactiveColor = if (darkTheme) {
-        Color(0xFF454548)
-    } else {
-        Color(0xFF929296)
+    // Resolve the same system tonal resources as the vector and ring paints.
+    val bodyColor = colorResource(R.color.preview_color_3a_1)
+    val cameraHousingColor = colorResource(R.color.preview_color_3a_2)
+    val ringColor = colorResource(R.color.preview_color_3a_3)
+    val inactiveColor = colorResource(R.color.preview_glyph_inactive)
+    val activeColor = colorResource(R.color.preview_glyph_active)
+
+    // Light surfaces need a brighter response at low LED levels to read as lit.
+    // Keep zero fully off and preserve the original dark-theme response.
+    fun tint(level: Float): Int {
+        val intensity = level.coerceIn(0f, 1f)
+        val remaining = 1f - intensity
+        val visualIntensity = if (darkTheme) intensity else {
+            1f - remaining * remaining * remaining
+        }
+        return lerp(inactiveColor, activeColor, visualIntensity).toArgb()
     }
 
-    val glyphColor = lerp(inactiveColor, Color.White, lightIntensity).toArgb()
-
-    fun tint(level: Float) = lerp(
-        inactiveColor,
-        Color.White,
-        level.coerceIn(0f, 1f)
-    ).toArgb()
+    val glyphColor = tint(lightIntensity)
 
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        // Recreate the drawable and its resource palette if the theme changes.
-        key(darkTheme) {
+        // Recreate the vector and paints when the resolved Monet palette changes.
+        key(darkTheme, bodyColor, cameraHousingColor, ringColor) {
             AndroidView(
                 modifier = Modifier.size(
                     width = previewHeight * (120f / 254f),
