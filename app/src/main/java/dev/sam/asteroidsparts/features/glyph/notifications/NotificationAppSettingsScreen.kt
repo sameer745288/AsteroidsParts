@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph.notifications
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,6 +22,15 @@ import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
+import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
+import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
+import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
+import dev.sam.asteroidsparts.ui.components.SettingsArrow
+import dev.sam.asteroidsparts.ui.components.SettingsGroup
+import dev.sam.asteroidsparts.ui.components.SettingsPage
+import dev.sam.asteroidsparts.ui.components.SwitchPreference
+import dev.sam.asteroidsparts.ui.components.preferenceShape
 
 // Fictional channel labels for the UI prototype, not installed app data.
 private data class DemoChannelGroup(val title: String, val channels: List<String>)

@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph.animations
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -35,6 +35,10 @@ import kotlinx.coroutines.delay
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
+import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
+import dev.sam.asteroidsparts.ui.components.SettingsBackButton
+import dev.sam.asteroidsparts.ui.components.SettingsGroup
+import dev.sam.asteroidsparts.ui.components.preferenceShape
 
 /** UI-only reusable picker. No CSV parsing, audio, hardware or ROM writes. */
 @OptIn(ExperimentalMaterial3Api::class)

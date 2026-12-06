@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph.components
 
 import android.content.Context
 import android.graphics.Canvas
@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.cos
 import kotlin.math.sin
+import dev.sam.asteroidsparts.R
 
 /**
  * Draws the original Clover body and a true circular camera-ring boundary

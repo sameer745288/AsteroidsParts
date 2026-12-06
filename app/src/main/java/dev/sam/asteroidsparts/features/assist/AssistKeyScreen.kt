@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.assist
 
 import android.content.Context
 import android.content.Intent
@@ -31,6 +31,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.ui.theme.AsteroidsPartsTheme
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.ui.components.MainSwitchPreference
+import dev.sam.asteroidsparts.ui.components.SettingsArrow
+import dev.sam.asteroidsparts.ui.components.SettingsGroup
+import dev.sam.asteroidsparts.ui.components.SettingsPage
+import dev.sam.asteroidsparts.ui.components.SwitchPreference
+import dev.sam.asteroidsparts.ui.components.preferenceShape
 
 // These are UI preview identifiers, not Clover's real action IDs or settings keys.
 internal enum class AssistAction(val label: String, val description: String) {

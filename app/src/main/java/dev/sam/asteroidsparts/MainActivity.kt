@@ -13,6 +13,9 @@ import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.ui.theme.AsteroidsPartsTheme
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.features.assist.AssistGestureActivity
+import dev.sam.asteroidsparts.features.assist.AssistKeyScreen
+import dev.sam.asteroidsparts.features.glyph.navigation.GlyphActivity
 
 class MainActivity : ComponentActivity() {
 

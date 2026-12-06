@@ -1,5 +1,5 @@
 
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background

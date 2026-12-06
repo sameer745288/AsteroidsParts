@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph.navigation
 
 /** Immutable, Intent-safe route for one native Activity window. */
 internal data class GlyphRoute private constructor(val segments: List<String>) {

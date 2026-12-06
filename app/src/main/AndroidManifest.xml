@@ -26,14 +26,14 @@
         </activity>
 
         <activity
-            android:name=".GlyphActivity"
+            android:name="dev.sam.asteroidsparts.features.glyph.navigation.GlyphActivity"
             android:exported="false"
             android:enableOnBackInvokedCallback="true"
             android:theme="@style/Theme.AsteroidsParts"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".SubSettingsActivity"
+            android:name="dev.sam.asteroidsparts.features.glyph.navigation.SubSettingsActivity"
             android:exported="false"
             android:enableOnBackInvokedCallback="true"
             android:theme="@style/Theme.AsteroidsParts"
@@ -47,7 +47,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".AssistGestureActivity"
+            android:name="dev.sam.asteroidsparts.features.assist.AssistGestureActivity"
             android:exported="false"
             android:enableOnBackInvokedCallback="true"
             android:theme="@style/Theme.AsteroidsParts"

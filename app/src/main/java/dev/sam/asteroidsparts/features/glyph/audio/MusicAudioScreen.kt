@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph.audio
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -26,6 +26,13 @@ import kotlin.math.abs
 import kotlin.math.sin
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
+import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
+import dev.sam.asteroidsparts.ui.components.SettingsArrow
+import dev.sam.asteroidsparts.ui.components.SettingsGroup
+import dev.sam.asteroidsparts.ui.components.SettingsPage
+import dev.sam.asteroidsparts.ui.components.SwitchPreference
+import dev.sam.asteroidsparts.ui.components.preferenceShape
 
 private val visualizerModes = listOf(
     "Beat trigger",

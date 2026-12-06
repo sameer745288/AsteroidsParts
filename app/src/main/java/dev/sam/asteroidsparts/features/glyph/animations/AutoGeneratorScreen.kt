@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph.animations
 
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,6 +19,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
+import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
+import dev.sam.asteroidsparts.ui.components.SettingsArrow
+import dev.sam.asteroidsparts.ui.components.SettingsGroup
+import dev.sam.asteroidsparts.ui.components.SettingsPage
+import dev.sam.asteroidsparts.ui.components.preferenceShape
 
 private data class GeneratorMode(val title: String, val description: String)
 

@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph.calls
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -27,6 +27,15 @@ import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
+import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
+import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
+import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
+import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
+import dev.sam.asteroidsparts.ui.components.SettingsArrow
+import dev.sam.asteroidsparts.ui.components.SettingsGroup
+import dev.sam.asteroidsparts.ui.components.SettingsPage
+import dev.sam.asteroidsparts.ui.components.SwitchPreference
+import dev.sam.asteroidsparts.ui.components.preferenceShape
 
 // Fictional contacts only. Replace with a real contacts repository in the functionality phase.
 private data class DemoCallContact(val name: String)

@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.assist
 
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable

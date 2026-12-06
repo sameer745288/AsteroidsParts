@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph.navigation
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

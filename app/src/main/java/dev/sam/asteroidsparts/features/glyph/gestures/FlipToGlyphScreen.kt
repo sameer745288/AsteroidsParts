@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph.gestures
 
 import android.content.res.AssetManager
 import androidx.compose.foundation.Canvas
@@ -27,6 +27,15 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
+import dev.sam.asteroidsparts.features.glyph.components.GlyphDevicePreview
+import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
+import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
+import dev.sam.asteroidsparts.ui.components.SettingsArrow
+import dev.sam.asteroidsparts.ui.components.SettingsGroup
+import dev.sam.asteroidsparts.ui.components.SettingsPage
+import dev.sam.asteroidsparts.ui.components.SwitchPreference
+import dev.sam.asteroidsparts.ui.components.preferenceShape
 
 private const val FLIP_ANIMATION_DEFAULT = "Default"
 private const val FLIP_ANIMATION_NOTIFICATION =

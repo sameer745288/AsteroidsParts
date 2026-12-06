@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph.navigation
 
 import android.content.Context
 import android.content.Intent
@@ -17,6 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.UUID
+import dev.sam.asteroidsparts.features.glyph.GlyphScreen
 
 private const val EXTRA_SESSION = "dev.sam.asteroidsparts.GLYPH_SESSION"
 private const val EXTRA_ROUTE = "dev.sam.asteroidsparts.GLYPH_ROUTE"

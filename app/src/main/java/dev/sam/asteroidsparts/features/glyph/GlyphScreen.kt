@@ -1,4 +1,4 @@
-package dev.sam.asteroidsparts
+package dev.sam.asteroidsparts.features.glyph
 
 import androidx.compose.animation.slideInVertically
 
@@ -66,6 +66,25 @@ import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.ui.theme.settingsSheetBackground
+import dev.sam.asteroidsparts.R
+import dev.sam.asteroidsparts.features.glyph.alerts.AlertCategory
+import dev.sam.asteroidsparts.features.glyph.alerts.CallsNotificationsScreen
+import dev.sam.asteroidsparts.features.glyph.animations.AutoGeneratorScreen
+import dev.sam.asteroidsparts.features.glyph.audio.MusicAudioScreen
+import dev.sam.asteroidsparts.features.glyph.charging.ChargingProgressScreen
+import dev.sam.asteroidsparts.features.glyph.charging.ChargingScreen
+import dev.sam.asteroidsparts.features.glyph.charging.ProgressScreen
+import dev.sam.asteroidsparts.features.glyph.components.GlyphDevicePreview
+import dev.sam.asteroidsparts.features.glyph.components.GlyphPreviewLevels
+import dev.sam.asteroidsparts.features.glyph.gestures.FlipToGlyphScreen
+import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
+import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
+import dev.sam.asteroidsparts.features.glyph.schedule.ScheduleGlyphScreen
+import dev.sam.asteroidsparts.ui.components.SettingsArrow
+import dev.sam.asteroidsparts.ui.components.SettingsBackButton
+import dev.sam.asteroidsparts.ui.components.SettingsGroup
+import dev.sam.asteroidsparts.ui.components.SettingsPage
+import dev.sam.asteroidsparts.ui.components.preferenceShape
 
 private val glyphBrightnessLevels = listOf(
     31, 62, 93, 124, 155, 186, 217, 255
