@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 
 private const val FLIP_ANIMATION_DEFAULT = "Default"
 private const val FLIP_ANIMATION_NOTIFICATION =
@@ -246,7 +248,7 @@ private fun FlipChoicePreference(
         modifier = Modifier
             .fillMaxWidth()
             .clip(preferenceShape(index, count))
-            .background(colors.surfaceContainerHigh)
+            .background(colors.settingsPreferenceBackground)
             .clickable(
                 enabled = enabled,
                 role = Role.Button,
@@ -286,7 +288,7 @@ private fun FlipChoiceDialog(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -347,7 +349,7 @@ fun GlyphOptionPreviewCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = MaterialTheme.colorScheme.settingsPreferenceBackground
     ) {
         BoxWithConstraints(
             modifier = Modifier

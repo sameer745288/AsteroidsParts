@@ -32,6 +32,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
 
 /** UI-only reusable picker. No CSV parsing, audio, hardware or ROM writes. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -99,18 +102,16 @@ fun GlyphAnimationPickerScreen(
 
     Scaffold(
         modifier = Modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
-        containerColor = colors.surface,
+        containerColor = colors.settingsPageBackground,
         topBar = {
             LargeTopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    FilledTonalIconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) {
-                        SettingsArrow(back = true)
-                    }
+                    SettingsBackButton(onClick = onBack)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.surface,
-                    scrolledContainerColor = colors.surface
+                    containerColor = colors.settingsPageBackground,
+                    scrolledContainerColor = colors.settingsPageBackground
                 ),
                 scrollBehavior = scrollBehavior
             )
@@ -122,7 +123,7 @@ fun GlyphAnimationPickerScreen(
             // The preview and search are fixed siblings of the scrolling list.
             // The app bar still collapses through the LazyColumn's nested scroll.
             Column(
-                modifier = Modifier.fillMaxWidth().background(colors.surface)
+                modifier = Modifier.fillMaxWidth().background(colors.settingsPageBackground)
                     .scrollable(headerScrollState, Orientation.Vertical)
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 16.dp),
@@ -186,8 +187,8 @@ fun GlyphAnimationPickerScreen(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = colors.surfaceContainerHigh,
-                        unfocusedContainerColor = colors.surfaceContainerHigh,
+                        focusedContainerColor = colors.settingsSearchBackground,
+                        unfocusedContainerColor = colors.settingsSearchBackground,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
                         disabledIndicatorColor = Color.Transparent,
@@ -257,7 +258,7 @@ fun GlyphAnimationPickerScreen(
                         Column(Modifier.padding(top = 16.dp)) {
                             SettingsGroup(title = "Custom patterns") {
                                 Surface(Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),
-                                    color = colors.surfaceContainerHigh) {
+                                    color = colors.settingsPreferenceBackground) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text("No custom patterns", style = MaterialTheme.typography.titleMedium)
                                         Text("CSV importing will be added after the UI is complete.",
@@ -269,7 +270,7 @@ fun GlyphAnimationPickerScreen(
                     }
                 }
             }
-            Surface(color = colors.surface, tonalElevation = 0.dp) {
+            Surface(color = colors.settingsPageBackground, tonalElevation = 0.dp) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -293,7 +294,7 @@ private fun GlyphPatternRow(
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(), shape = preferenceShape(index, count),
-        color = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+        color = if (selected) colors.secondaryContainer else colors.settingsPreferenceBackground,
         contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface
     ) {
         Row(

@@ -30,6 +30,12 @@ import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.delay
 import java.time.LocalDateTime
 import java.util.Calendar
+import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 
 private val scheduleDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 private val scheduleDayNames = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -106,7 +112,7 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
         ) {
             Surface(
                 Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
-                color = if (active) colors.primaryContainer else colors.surfaceContainerHigh,
+                color = if (active) colors.primaryContainer else colors.settingsPreferenceBackground,
                 contentColor = if (active) colors.onPrimaryContainer else colors.onSurface
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -144,8 +150,8 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
                 }
             }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp),
-                color = if (enabled) colors.primaryContainer else colors.surfaceContainerHigh,
-                contentColor = if (enabled) colors.onPrimaryContainer else colors.onSurface) {
+                color = if (enabled) colors.settingsMasterOn else colors.settingsMasterOff,
+                contentColor = if (enabled) colors.settingsMasterOnContent else colors.settingsMasterOffContent) {
                 Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) { enabled = it }
                     .heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -162,7 +168,7 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
             if (start == end) Text("Start and end times must differ for this preview.", Modifier.padding(horizontal = 12.dp),
                 color = colors.error, style = MaterialTheme.typography.bodySmall)
             SettingsGroup(title = "Active days") {
-                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerHigh) {
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = colors.settingsPreferenceBackground) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(scheduleDaySummary(days), style = MaterialTheme.typography.titleMedium,
                             color = colors.onSurface.copy(alpha = if (enabled) 1f else .38f))
@@ -314,7 +320,7 @@ private fun ExpressiveScheduleDayRow(
 private fun ScheduleTimeRow(title: String, time: String, summary: String, enabled: Boolean, index: Int, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val alpha = if (enabled) 1f else .38f
-    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, 2), color = colors.surfaceContainerHigh) {
+    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, 2), color = colors.settingsPreferenceBackground) {
         Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 76.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -336,7 +342,7 @@ private fun ScheduleTimeDialog(title: String, initialMinutes: Int, onDismiss: ()
         initialMinute = initialMinutes % 60, is24Hour = DateFormat.is24HourFormat(context))
     var keyboardMode by rememberSaveable { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.settingsDialogBackground) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(title, Modifier.align(Alignment.Start), style = MaterialTheme.typography.titleMedium)

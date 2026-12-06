@@ -42,7 +42,6 @@ import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -60,6 +59,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
+import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.ui.theme.settingsSheetBackground
 
 private val glyphBrightnessLevels = listOf(
     31, 62, 93, 124, 155, 186, 217, 255
@@ -348,7 +354,7 @@ private fun GlyphOverview(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = colors.surface
+        color = colors.settingsPageBackground
     ) {
         Column(
             modifier = Modifier
@@ -362,15 +368,10 @@ private fun GlyphOverview(
                     Text("Glyph interface")
                 },
                 navigationIcon = {
-                    FilledTonalIconButton(
-                        onClick = { handleBack() },
-                        modifier = Modifier.padding(start = 8.dp)
-                    ) {
-                        SettingsArrow(back = true)
-                    }
+                    SettingsBackButton(onClick = { handleBack() })
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = colors.surface
+                    containerColor = colors.settingsPageBackground
                 ),
                 windowInsets = WindowInsets(0, 0, 0, 0)
             )
@@ -451,7 +452,7 @@ private fun GlyphOverview(
                             scaffoldState = scaffoldState,
                             modifier = Modifier.fillMaxSize(),
                             containerColor = Color.Transparent,
-                            sheetContainerColor = colors.surfaceContainer,
+                            sheetContainerColor = colors.settingsSheetBackground,
                             sheetContentColor = colors.onSurface,
                             sheetPeekHeight = peekHeight,
                             sheetShape = RoundedCornerShape(
@@ -559,7 +560,7 @@ private fun GlyphOverview(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .clip(RoundedCornerShape(28.dp))
-                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                                    .background(MaterialTheme.colorScheme.settingsPreferenceBackground)
                                                     .toggleable(
                                                         value = batterySaver,
                                                         role = Role.Switch,
@@ -714,19 +715,8 @@ private fun GlyphQuickControls(
     onBrightnessChange: (Int) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val darkTheme = isSystemInDarkTheme()
-
-    val masterColor = when {
-        !enabled -> colors.surfaceContainerHigh
-        darkTheme -> colors.primary
-        else -> colors.primaryContainer
-    }
-
-    val masterContentColor = when {
-        !enabled -> colors.onSurface
-        darkTheme -> colors.onPrimary
-        else -> colors.onPrimaryContainer
-    }
+    val masterColor = if (enabled) colors.settingsMasterOn else colors.settingsMasterOff
+    val masterContentColor = if (enabled) colors.settingsMasterOnContent else colors.settingsMasterOffContent
 
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -766,12 +756,7 @@ private fun GlyphQuickControls(
                             text = if (enabled) "✓" else "×",
                             style = MaterialTheme.typography.labelLarge
                         )
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = colors.onPrimaryContainer,
-                        checkedThumbColor = colors.primaryContainer,
-                        checkedIconColor = colors.onPrimaryContainer
-                    )
+                    }
                 )
             }
         }
@@ -780,7 +765,7 @@ private fun GlyphQuickControls(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
-            color = colors.surfaceContainerHigh
+            color = colors.settingsPreferenceBackground
         ) {
 
             Column(
@@ -845,7 +830,7 @@ private fun GlyphCategoryRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(preferenceShape(index, count))
-            .background(colors.surfaceContainerHigh)
+            .background(colors.settingsPreferenceBackground)
             .clickable(onClick = onClick)
             .heightIn(min = 76.dp)
             .padding(

@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.ui.theme.AsteroidsPartsTheme
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 
 // These are UI preview identifiers, not Clover's real action IDs or settings keys.
 internal enum class AssistAction(val label: String, val description: String) {
@@ -149,7 +150,7 @@ private fun AssistGestureRow(
     val alpha = if (enabled) 1f else 0.38f
     Row(
         modifier = Modifier.fillMaxWidth().clip(preferenceShape(index, count))
-            .background(colors.surfaceContainer).clickable(enabled = enabled, onClick = onClick)
+            .background(colors.settingsPreferenceBackground).clickable(enabled = enabled, onClick = onClick)
             .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -237,7 +238,7 @@ private fun AssistActionPicker(gesture: AssistGesture, onBack: () -> Unit) {
                         val selected = candidate == action
                         Row(
                             Modifier.fillMaxWidth().clip(preferenceShape(index, AssistAction.entries.size))
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .background(MaterialTheme.colorScheme.settingsPreferenceBackground)
                                 .selectable(selected = selected, enabled = store.enabled.value, role = Role.RadioButton,
                                     onClick = { store.setAction(gesture, candidate) })
                                 .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),

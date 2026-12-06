@@ -16,6 +16,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 
 // Illustrative entries only. These do not represent discovered installed apps.
 internal val demoCallingApps = listOf("Signal", "Telegram", "WhatsApp")
@@ -29,7 +35,7 @@ internal fun ThirdPartyCallAppRow(
     val colors = MaterialTheme.colorScheme
     val alpha = if (glyphEnabled) 1f else .38f
     Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count),
-        color = colors.surfaceContainerHigh) {
+        color = colors.settingsPreferenceBackground) {
         Row(Modifier.fillMaxWidth().heightIn(min = 76.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable(enabled = glyphEnabled,
@@ -117,8 +123,8 @@ internal fun ThirdPartyCallAppScreen(
                 brightness = brightness, playing = playing,
                 previewEnabled = glyphEnabled, onPreview = { playing = !playing })
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp),
-                color = if (enabled && glyphEnabled) colors.primaryContainer else colors.surfaceContainerHigh,
-                contentColor = if (enabled && glyphEnabled) colors.onPrimaryContainer else colors.onSurface) {
+                color = if (enabled && glyphEnabled) colors.settingsMasterOn else colors.settingsMasterOff,
+                contentColor = if (enabled && glyphEnabled) colors.settingsMasterOnContent else colors.settingsMasterOffContent) {
                 Row(Modifier.fillMaxWidth().toggleable(value = enabled, enabled = glyphEnabled,
                     role = Role.Switch, onValueChange = onEnabledChange).heightIn(min = 68.dp)
                     .padding(horizontal = 20.dp, vertical = 8.dp),
@@ -145,7 +151,7 @@ internal fun ThirdPartyCallAppScreen(
             }
             SettingsGroup(title = "Manage settings") {
                 Surface(Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),
-                    color = colors.surfaceContainerHigh) {
+                    color = colors.settingsPreferenceBackground) {
                     Row(Modifier.fillMaxWidth().clickable(enabled = configured,
                         role = Role.Button, onClick = { confirmDelete = true })
                         .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -166,7 +172,7 @@ internal fun ThirdPartyCallAppScreen(
         }
     }
     if (confirmDelete) {
-        AlertDialog(onDismissRequest = { confirmDelete = false },
+        AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground, onDismissRequest = { confirmDelete = false },
             title = { Text("Delete settings?") },
             text = { Text("Restore the default call animation settings for $app?") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) {
@@ -181,7 +187,7 @@ private fun AppCallPreference(title: String, summary: String, enabled: Boolean,
     val colors = MaterialTheme.colorScheme
     val alpha = if (enabled) 1f else .38f
     Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count),
-        color = colors.surfaceContainerHigh) {
+        color = colors.settingsPreferenceBackground) {
         Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

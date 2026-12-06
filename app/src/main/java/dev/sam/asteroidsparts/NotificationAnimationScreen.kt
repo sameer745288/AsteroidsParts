@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 
 /** Global notification settings. State is owned by CallsNotificationsScreen. */
 @Composable
@@ -121,7 +122,7 @@ fun NotificationAnimationScreen(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(32.dp),
                 color = if (enabled && glyphEnabled) colors.primaryContainer
-                    else colors.surfaceContainerHigh,
+                    else colors.settingsPreferenceBackground,
                 contentColor = if (enabled && glyphEnabled) colors.onPrimaryContainer
                     else colors.onSurface
             ) {
@@ -225,7 +226,7 @@ internal fun NotificationSettingRow(
     val colors = MaterialTheme.colorScheme
     val alpha = if (enabled) 1f else 0.38f
     Surface(modifier = Modifier.fillMaxWidth(), shape = preferenceShape(index, count),
-        color = colors.surfaceContainerHigh) {
+        color = colors.settingsPreferenceBackground) {
         Row(
             modifier = Modifier.fillMaxWidth().clickable(enabled = enabled,
                 role = Role.Button, onClick = onClick).heightIn(min = 72.dp)
@@ -271,7 +272,7 @@ private fun NotificationAppRow(
     val colors = MaterialTheme.colorScheme
     val alpha = if (glyphEnabled) 1f else .38f
     Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count),
-        color = colors.surfaceContainerHigh) {
+        color = colors.settingsPreferenceBackground) {
         Row(Modifier.fillMaxWidth().heightIn(min = 76.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable(enabled = glyphEnabled,

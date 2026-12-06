@@ -26,6 +26,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
 
 // UI samples only. Actual media app discovery will be added during ROM integration.
 private val progressDemoApps = listOf("Apple Music", "Pocket Casts", "Spotify", "VLC", "YouTube", "YouTube Music")
@@ -105,7 +107,7 @@ fun ProgressScreen(
                     index = 1, count = 3, onCheckedChange = { mediaProgress = it })
                 // Clover keeps the application selection independently available.
                 Surface(Modifier.fillMaxWidth(), shape = preferenceShape(2, 3),
-                    color = colors.surfaceContainerHigh) {
+                    color = colors.settingsPreferenceBackground) {
                     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
                         playing = false
                         draftApps = ArrayList(mediaApps)
@@ -181,8 +183,8 @@ private fun ProgressMediaAppPicker(
                 } else null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                colors = TextFieldDefaults.colors(focusedContainerColor = colors.surfaceContainerHigh,
-                    unfocusedContainerColor = colors.surfaceContainerHigh, focusedIndicatorColor = Color.Transparent,
+                colors = TextFieldDefaults.colors(focusedContainerColor = colors.settingsSearchBackground,
+                    unfocusedContainerColor = colors.settingsSearchBackground, focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
                     errorIndicatorColor = Color.Transparent))
             Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp),
@@ -200,7 +202,7 @@ private fun ProgressMediaAppPicker(
                 itemsIndexed(matches, key = { _, app -> app }) { index, app ->
                     val checked = app in selected
                     Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, matches.size),
-                        color = if (checked) colors.primaryContainer else colors.surfaceContainerHigh,
+                        color = if (checked) colors.primaryContainer else colors.settingsPreferenceBackground,
                         contentColor = if (checked) colors.onPrimaryContainer else colors.onSurface) {
                         Row(Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox,
                             onValueChange = { onToggle(app, it) }).heightIn(min = 68.dp)

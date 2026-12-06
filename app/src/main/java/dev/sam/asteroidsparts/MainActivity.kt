@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.ui.theme.AsteroidsPartsTheme
+import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 
 class MainActivity : ComponentActivity() {
 
@@ -68,9 +70,17 @@ private fun HomeScreen(
     onGlyph: () -> Unit,
     onAssist: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Scaffold(
+        containerColor = colors.settingsPageBackground,
         topBar = {
-            TopAppBar(title = { Text("AsteroidsParts") })
+            TopAppBar(
+                title = { Text("AsteroidsParts") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = colors.settingsPageBackground,
+                    scrolledContainerColor = colors.settingsPageBackground
+                )
+            )
         }
     ) { padding ->
         Column(
@@ -107,9 +117,13 @@ private fun FeatureCard(
     description: String,
     onClick: () -> Unit
 ) {
-    ElevatedCard(
+    Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.settingsPreferenceBackground,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
     ) {
         Column(
             modifier = Modifier.padding(20.dp),

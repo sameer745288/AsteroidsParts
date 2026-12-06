@@ -21,6 +21,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
+import dev.sam.asteroidsparts.ui.theme.settingsNavigationBackground
+import dev.sam.asteroidsparts.ui.theme.settingsNavigationContent
+import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,30 +45,40 @@ fun SettingsPage(
         modifier = Modifier.nestedScroll(
             scrollBehavior.nestedScrollConnection
         ),
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.settingsPageBackground,
         topBar = {
             LargeTopAppBar(
                 title = { Text(title) },
                 navigationIcon = {
                     if (onBack != null) {
-                        FilledTonalIconButton(
-                            onClick = onBack,
-                            modifier = Modifier.padding(start = 8.dp)
-                        ) {
-                            SettingsArrow(back = true)
-                        }
+                        SettingsBackButton(onClick = onBack)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
+                    containerColor = MaterialTheme.colorScheme.settingsPageBackground,
                     scrolledContainerColor =
-                        MaterialTheme.colorScheme.surfaceContainer
+                        MaterialTheme.colorScheme.settingsPageBackground
                 ),
                 scrollBehavior = scrollBehavior
             )
         },
         content = content
     )
+}
+
+@Composable
+fun SettingsBackButton(onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.padding(start = 8.dp),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = colors.settingsNavigationBackground,
+            contentColor = colors.settingsNavigationContent
+        )
+    ) {
+        SettingsArrow(back = true)
+    }
 }
 
 @Composable
@@ -169,7 +187,7 @@ fun SettingsPreference(
             .fillMaxWidth()
             .clip(preferenceShape(index, count))
             .background(
-                MaterialTheme.colorScheme.surfaceContainer
+                MaterialTheme.colorScheme.settingsPreferenceBackground
             )
             .clickable(
                 enabled = enabled,
@@ -205,7 +223,7 @@ fun SwitchPreference(
             .fillMaxWidth()
             .clip(preferenceShape(index, count))
             .background(
-                MaterialTheme.colorScheme.surfaceContainer
+                MaterialTheme.colorScheme.settingsPreferenceBackground
             )
             .toggleable(
                 value = checked,
@@ -271,13 +289,11 @@ fun MainSwitchPreference(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(32.dp),
-        color = if (checked) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.secondaryContainer
-        }
+        color = if (checked) colors.settingsMasterOn else colors.settingsMasterOff,
+        contentColor = if (checked) colors.settingsMasterOnContent else colors.settingsMasterOffContent
     ) {
         Row(
             modifier = Modifier

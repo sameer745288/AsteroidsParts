@@ -28,6 +28,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
+import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
+import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
 
 // UI prototype only. No notification access or device settings are modified.
 private data class EssentialDemoRule(
@@ -161,7 +165,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 12.dp))
                     if (existing) {
                         Surface(Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),
-                            color = colors.surfaceContainerHigh, contentColor = colors.error) {
+                            color = colors.settingsPreferenceBackground, contentColor = colors.error) {
                             Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { confirmDelete = true }
                                 .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -184,7 +188,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
             }
         }
         if (confirmDelete && existing) {
-            AlertDialog(onDismissRequest = { confirmDelete = false },
+            AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground, onDismissRequest = { confirmDelete = false },
                 title = { Text("Delete rule?") },
                 text = { Text("Delete ${rules[editingIndex].name}? This removes its configuration from the prototype.") },
                 confirmButton = { TextButton(onClick = {
@@ -211,7 +215,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                     }
                 }
                 if (rules.isEmpty()) {
-                    Surface(Modifier.fillMaxWidth(), color = colors.surfaceContainerHigh,
+                    Surface(Modifier.fillMaxWidth(), color = colors.settingsPreferenceBackground,
                         shape = preferenceShape(0, 1)) {
                         Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -276,7 +280,7 @@ private fun EssentialAppPickerScreen(
                 itemsIndexed(matching, key = { _, app -> app }) { index, app ->
                     val checked = app in selected
                     Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, matching.size),
-                        color = if (checked) colors.secondaryContainer else colors.surfaceContainerHigh) {
+                        color = if (checked) colors.secondaryContainer else colors.settingsPreferenceBackground) {
                         Row(Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox,
                             onValueChange = { onToggle(app, it) }).heightIn(min = 70.dp)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -305,7 +309,7 @@ private fun EssentialAppPickerScreen(
 
 @Composable
 private fun EssentialFooter(label: String, enabled: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+    Surface(color = MaterialTheme.colorScheme.settingsPageBackground, tonalElevation = 0.dp) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Cancel") }
@@ -323,7 +327,7 @@ private fun EssentialPreferenceRow(title: String, summary: String, index: Int, c
         return
     }
     val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count), color = colors.surfaceContainerHigh) {
+    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count), color = colors.settingsPreferenceBackground) {
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onClick?.invoke() }
             .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -346,7 +350,7 @@ private fun EssentialEditDialogTrigger(title: String, value: String, hint: Strin
     EssentialPreferenceRow(title, value.ifBlank { if (name) "Enter a name" else "Any" },
         if (name) 0 else 2, 3, if (name) EssentialIcon.Label else EssentialIcon.Keywords,
         onClick = { draft = value; open = true })
-    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(title) },
+    if (open) AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground, onDismissRequest = { open = false }, title = { Text(title) },
         text = {
             OutlinedTextField(value = draft, onValueChange = { draft = it },
                 modifier = Modifier.fillMaxWidth(), label = { Text(title) },
@@ -380,8 +384,8 @@ private fun EssentialSearchBar(query: String, onQueryChange: (String) -> Unit) {
         } else null,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-        colors = TextFieldDefaults.colors(focusedContainerColor = colors.surfaceContainerHigh,
-            unfocusedContainerColor = colors.surfaceContainerHigh, focusedIndicatorColor = Color.Transparent,
+        colors = TextFieldDefaults.colors(focusedContainerColor = colors.settingsSearchBackground,
+            unfocusedContainerColor = colors.settingsSearchBackground, focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
             errorIndicatorColor = Color.Transparent))
 }

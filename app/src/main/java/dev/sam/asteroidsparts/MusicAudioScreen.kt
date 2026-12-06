@@ -24,6 +24,8 @@ import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 
 private val visualizerModes = listOf(
     "Beat trigger",
@@ -102,7 +104,7 @@ fun MusicAudioScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(24.dp),
-                    color = colors.surfaceContainerHigh
+                    color = colors.settingsPreferenceBackground
                 ) {
                     Column(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
@@ -152,7 +154,7 @@ fun MusicAudioScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = preferenceShape(1, 2),
-                    color = colors.surfaceContainerHigh
+                    color = colors.settingsPreferenceBackground
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth()
@@ -185,7 +187,7 @@ fun MusicAudioScreen(
     }
 
     if (choosingMode && modeAvailable) {
-        AlertDialog(
+        AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
             onDismissRequest = { choosingMode = false },
             title = { Text("Visualizer mode") },
             text = {

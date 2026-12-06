@@ -16,6 +16,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
+import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 
 // Fictional channel labels for the UI prototype, not installed app data.
 private data class DemoChannelGroup(val title: String, val channels: List<String>)
@@ -171,7 +177,7 @@ internal fun NotificationAppSettingsScreen(
                     val count = if (expanded) group.channels.size + 1 else 1
                     SettingsGroup {
                         Surface(Modifier.fillMaxWidth(), shape = preferenceShape(0, count),
-                            color = colors.surfaceContainerHigh) {
+                            color = colors.settingsPreferenceBackground) {
                             Row(Modifier.fillMaxWidth().clickable(role = Role.Button,
                                 onClickLabel = if (expanded) "Collapse ${group.title}" else "Expand ${group.title}") {
                                 expandedGroups = ArrayList(expandedGroups).apply { set(groupIndex, !expanded) }
@@ -288,7 +294,7 @@ private fun NotificationPatternEditor(
             if (onDelete != null) {
                 SettingsGroup(title = "Manage settings") {
                     Surface(Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),
-                        color = colors.surfaceContainerHigh) {
+                        color = colors.settingsPreferenceBackground) {
                         Row(Modifier.fillMaxWidth().clickable(enabled = canDelete, role = Role.Button,
                             onClick = { confirmDelete = true }).heightIn(min = 72.dp)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -310,7 +316,7 @@ private fun NotificationPatternEditor(
         }
     }
     if (confirmDelete && onDelete != null) {
-        AlertDialog(onDismissRequest = { confirmDelete = false },
+        AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground, onDismissRequest = { confirmDelete = false },
             title = { Text("Delete settings?") },
             text = { Text("Restore the default animation settings for this notification channel?") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) {
@@ -324,8 +330,8 @@ private fun NotificationEditorMasterSwitch(title: String, enabled: Boolean, chec
     onCheckedChange: (Boolean) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp),
-        color = if (checked && enabled) colors.primaryContainer else colors.surfaceContainerHigh,
-        contentColor = if (checked && enabled) colors.onPrimaryContainer else colors.onSurface) {
+        color = if (checked && enabled) colors.settingsMasterOn else colors.settingsMasterOff,
+        contentColor = if (checked && enabled) colors.settingsMasterOnContent else colors.settingsMasterOffContent) {
         Row(Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled,
             role = Role.Switch, onValueChange = onCheckedChange).heightIn(min = 68.dp)
             .padding(horizontal = 20.dp, vertical = 8.dp),
@@ -344,7 +350,7 @@ private fun NotificationConfigSplitRow(title: String, summary: String, checked: 
     index: Int = 0, count: Int = 1) {
     val colors = MaterialTheme.colorScheme
     val alpha = if (enabled) 1f else .38f
-    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count), color = colors.surfaceContainerHigh) {
+    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count), color = colors.settingsPreferenceBackground) {
         Row(Modifier.fillMaxWidth().heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),

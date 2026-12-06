@@ -23,6 +23,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
+import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
+import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
 
 // Fictional contacts only. Replace with a real contacts repository in the functionality phase.
 private data class DemoCallContact(val name: String)
@@ -104,7 +108,7 @@ fun ContactCallSettingsScreen(
             onBack = { closeEditor() }
         )
         if (confirmDelete) {
-            AlertDialog(
+            AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
                 onDismissRequest = { confirmDelete = false },
                 title = { Text("Delete settings?") },
                 text = { Text("${contact.name} will use the global call animation again.") },
@@ -220,7 +224,7 @@ private fun ContactAnimationEditor(
                 }
                 if (configured) {
                     Surface(modifier = Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),
-                        color = colors.surfaceContainerHigh, contentColor = colors.error) {
+                        color = colors.settingsPreferenceBackground, contentColor = colors.error) {
                         Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onDelete)
                             .heightIn(min = 64.dp).padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -235,7 +239,7 @@ private fun ContactAnimationEditor(
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 12.dp))
             }
-            Surface(color = colors.surface, tonalElevation = 0.dp) {
+            Surface(color = colors.settingsPageBackground, tonalElevation = 0.dp) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Cancel") }
@@ -256,7 +260,7 @@ private fun ContactPickerRow(
     val colors = MaterialTheme.colorScheme
     val alpha = if (enabled) 1f else .38f
     Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count),
-        color = colors.surfaceContainerHigh) {
+        color = colors.settingsPreferenceBackground) {
         Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -303,8 +307,8 @@ private fun ContactSearchBar(query: String, onQueryChange: (String) -> Unit) {
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = colors.surfaceContainerHigh,
-            unfocusedContainerColor = colors.surfaceContainerHigh,
+            focusedContainerColor = colors.settingsSearchBackground,
+            unfocusedContainerColor = colors.settingsSearchBackground,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
             disabledIndicatorColor = Color.Transparent,

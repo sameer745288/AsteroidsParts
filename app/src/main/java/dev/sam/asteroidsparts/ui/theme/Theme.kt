@@ -2,6 +2,9 @@
 package dev.sam.asteroidsparts.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -21,7 +24,13 @@ fun AsteroidsPartsTheme(
     }
 
     MaterialExpressiveTheme(
-        colorScheme = colors,
-        content = content
-    )
+        colorScheme = colors
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = colors.settingsPageBackground,
+            contentColor = colors.onSurface,
+            content = content
+        )
+    }
 }
