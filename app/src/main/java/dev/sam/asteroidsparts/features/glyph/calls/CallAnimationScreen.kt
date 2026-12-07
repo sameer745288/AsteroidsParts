@@ -103,6 +103,8 @@ fun CallAnimationScreen(
             brightness = brightness,
             selectedPattern = selectedPattern,
             bundledPatterns = patterns,
+            assetCategory = "call",
+            reversePreview = reversed,
             onApply = { name ->
                 onPatternChange(name)
                 navigation.close()

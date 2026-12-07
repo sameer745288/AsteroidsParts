@@ -89,6 +89,8 @@ fun NotificationAnimationScreen(
             brightness = brightness,
             selectedPattern = selectedPattern,
             bundledPatterns = patterns,
+            assetCategory = "notification",
+            reversePreview = reversed,
             onApply = { name ->
                 onPatternChange(name)
                 navigation.close()

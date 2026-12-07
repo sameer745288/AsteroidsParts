@@ -31,7 +31,20 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import dev.sam.asteroidsparts.features.glyph.components.GlyphPreviewLevels
+import dev.sam.asteroidsparts.features.glyph.engine.playGlyphPreview
+import dev.sam.asteroidsparts.features.glyph.engine.previewStrips
+import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
@@ -40,7 +53,7 @@ import dev.sam.asteroidsparts.ui.components.SettingsBackButton
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
-/** UI-only reusable picker. No CSV parsing, audio, hardware or ROM writes. */
+/** Shared CSV picker with lifecycle-bound real animation previews. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GlyphAnimationPickerScreen(
@@ -51,12 +64,23 @@ fun GlyphAnimationPickerScreen(
     bundledPatterns: List<String>,
     onApply: (String) -> Unit,
     onBack: () -> Unit,
+    assetCategory: String,
+    reversePreview: Boolean = false,
+    notificationPattern: String = "Sharp",
     customPatterns: List<String> = emptyList()
 ) {
     var draft by rememberSaveable(selectedPattern) { mutableStateOf(selectedPattern) }
     var query by rememberSaveable { mutableStateOf("") }
     var previewPattern by remember { mutableStateOf<String?>(null) }
-    var pulseOn by remember { mutableStateOf(false) }
+    var requestId by remember { mutableIntStateOf(0) }
+    var previewStatus by remember { mutableStateOf<String?>(null) }
+    val activeJob = remember { arrayOfNulls<Job>(1) }
+    val context = LocalContext.current
+    val activity = remember(context) { context.previewActivity() }
+    val frames = remember(requestId) { MutableStateFlow(GlyphFrame.Off) }
+    val frame by frames.collectAsState()
+    val strips = frame.previewStrips(brightness)
+    val levels = GlyphPreviewLevels(strips.upperLeft, strips.right, strips.lowerLeft)
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val bundled = remember(bundledPatterns) {
@@ -70,27 +94,66 @@ fun GlyphAnimationPickerScreen(
     val filteredBundled = bundled.filter { it.contains(query.trim(), ignoreCase = true) }
     val filteredCustom = custom.filter { it.contains(query.trim(), ignoreCase = true) }
 
-    fun playOrStop(pattern: String) {
-        if (!glyphEnabled || pattern !in allPatterns) return
-        previewPattern = if (previewPattern == pattern) null else pattern
-        pulseOn = false
+    fun stopPreview() {
+        requestId++
+        activeJob[0]?.cancel()
+        previewPattern = null
+        previewStatus = null
     }
 
-    // Intentionally identical visual pulse for every pattern in the UI phase.
-    // Actual per-pattern animation will be supplied by the playback engine later.
-    LaunchedEffect(previewPattern, glyphEnabled) {
-        if (previewPattern == null || !glyphEnabled) {
-            pulseOn = false
-            previewPattern = null
-            return@LaunchedEffect
+    fun startPreview(pattern: String) {
+        requestId++
+        activeJob[0]?.cancel()
+        previewStatus = null
+        previewPattern = if (glyphEnabled && pattern in bundled &&
+            activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) pattern else null
+    }
+
+    fun playOrStop(pattern: String) {
+        if (previewPattern == pattern) stopPreview() else startPreview(pattern)
+    }
+
+    // Do not continue physical previews while the activity loses the foreground.
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_DESTROY) stopPreview()
         }
-        repeat(3) {
-            pulseOn = true
-            delay(280)
-            pulseOn = false
-            delay(220)
+        activity?.lifecycle?.addObserver(observer)
+        onDispose {
+            activeJob[0]?.cancel()
+            activity?.lifecycle?.removeObserver(observer)
         }
-        previewPattern = null
+    }
+
+    LaunchedEffect(requestId, previewPattern, glyphEnabled) {
+        val pattern = previewPattern ?: return@LaunchedEffect
+        if (!glyphEnabled) { stopPreview(); return@LaunchedEffect }
+        val request = requestId
+        val job = currentCoroutineContext()[Job]
+        activeJob[0] = job
+        val forwardReverse = assetCategory == "flip" && pattern == "Use notification animation (forwards-reverse)"
+        val path = when {
+            forwardReverse -> "glyph/notification/$notificationPattern.csv"
+            assetCategory == "flip" && pattern == "Default" -> "glyph/flip.csv"
+            assetCategory == "flip" -> "glyph/notification/$pattern.csv"
+            else -> "glyph/$assetCategory/$pattern.csv"
+        }
+        try {
+            previewStatus = "Loading pattern…"
+            playGlyphPreview(context, path, brightness, reversePreview, forwardReverse,
+                onTransport = { physical ->
+                    if (requestId == request) previewStatus = if (physical) "Glyph preview" else "On-screen preview · hardware unavailable"
+                },
+                onFrame = { frames.value = it })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (requestId == request) previewStatus = "Preview failed: ${e.message ?: e.javaClass.simpleName}"
+        } finally {
+            frames.value = GlyphFrame.Off
+            if (activeJob[0] === job) activeJob[0] = null
+            if (requestId == request && previewPattern == pattern) previewPattern = null
+        }
     }
 
     val listState = rememberLazyListState()
@@ -111,7 +174,7 @@ fun GlyphAnimationPickerScreen(
             LargeTopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    SettingsBackButton(onClick = onBack)
+                    SettingsBackButton(onClick = { stopPreview(); onBack() })
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = colors.settingsPageBackground,
@@ -136,10 +199,11 @@ fun GlyphAnimationPickerScreen(
                 // Temporarily reserve the space for search results when typing.
                 if (!imeVisible) {
                     GlyphOptionPreviewCard(
-                        illuminated = glyphEnabled && (if (previewPattern != null) pulseOn else draft in allPatterns),
+                        illuminated = glyphEnabled && draft in allPatterns,
                         brightness = brightness,
                         playing = previewPattern != null,
-                        previewEnabled = glyphEnabled && (draft in allPatterns || previewPattern != null),
+                        previewEnabled = glyphEnabled && (draft in bundled || previewPattern != null),
+                        levels = if (previewPattern != null) levels else null,
                         onPreview = {
                             val playing = previewPattern
                             if (playing != null) playOrStop(playing) else playOrStop(draft)
@@ -148,7 +212,7 @@ fun GlyphAnimationPickerScreen(
                     Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(previewPattern?.let { "Previewing $it" } ?: draft,
                             style = MaterialTheme.typography.titleLarge)
-                        Text("Visual demo · actual pattern playback will be added later",
+                        Text(previewStatus ?: "Play to preview the Glyph animation",
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }
@@ -220,8 +284,7 @@ fun GlyphAnimationPickerScreen(
                                 index = index, count = filteredBundled.size,
                                 onSelect = {
                                     draft = name
-                                    previewPattern = null
-                                    pulseOn = false
+                                    startPreview(name)
                                 })
                         }
                     }
@@ -239,8 +302,7 @@ fun GlyphAnimationPickerScreen(
                                 index = index, count = filteredCustom.size,
                                 onSelect = {
                                     draft = name
-                                    previewPattern = null
-                                    pulseOn = false
+                                    startPreview(name)
                                 })
                         }
                     }
@@ -278,8 +340,8 @@ fun GlyphAnimationPickerScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                    Button(onClick = { onApply(draft) }, enabled = draft in allPatterns,
+                    OutlinedButton(onClick = { stopPreview(); onBack() }, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    Button(onClick = { stopPreview(); onApply(draft) }, enabled = draft in allPatterns,
                         modifier = Modifier.weight(1f)) { Text("Apply") }
                 }
             }
@@ -313,4 +375,10 @@ private fun GlyphPatternRow(
             Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         }
     }
+}
+
+private tailrec fun Context.previewActivity(): ComponentActivity? = when (this) {
+    is ComponentActivity -> this
+    is ContextWrapper -> if (baseContext === this) null else baseContext.previewActivity()
+    else -> null
 }

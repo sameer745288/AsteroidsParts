@@ -29,6 +29,7 @@ import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
 import dev.sam.asteroidsparts.features.glyph.components.GlyphDevicePreview
+import dev.sam.asteroidsparts.features.glyph.components.GlyphPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
 import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
@@ -73,12 +74,15 @@ fun FlipToGlyphScreen(
     val availablePatterns = remember(assets) { discoverFlipPatterns(assets) }
 
     if (showAnimationPicker) {
+        val notificationPattern by rememberGlyphState("CallsNotificationsScreen/notificationPattern") { mutableStateOf("Sharp") }
         GlyphAnimationPickerScreen(
             title = "Flip to Glyph animation",
             glyphEnabled = glyphEnabled,
             brightness = brightness,
             selectedPattern = animation,
             bundledPatterns = availablePatterns,
+            assetCategory = "flip",
+            notificationPattern = notificationPattern,
             onApply = { selected ->
                 animation = selected
                 navigation.close()
@@ -353,7 +357,8 @@ fun GlyphOptionPreviewCard(
     brightness: Float,
     playing: Boolean,
     previewEnabled: Boolean,
-    onPreview: () -> Unit
+    onPreview: () -> Unit,
+    levels: GlyphPreviewLevels? = null
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -372,6 +377,7 @@ fun GlyphOptionPreviewCard(
                 enabled = illuminated,
                 brightness = brightness,
                 previewHeight = phoneHeight,
+                levels = levels,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 32.dp)

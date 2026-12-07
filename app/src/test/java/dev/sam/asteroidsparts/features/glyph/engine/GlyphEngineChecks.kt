@@ -62,6 +62,22 @@ internal object GlyphEngineChecks {
         job.cancelAndJoin()
         check(fake.output == listOf(1) && fake.cleared == 1)
     }
+    fun previewFrames() = runBlocking {
+        val clock = Clock(); val fake = Fake(); val observed = mutableListOf<Int>()
+        fake.afterRender = { if (fake.output.size == 1) clock.now += 35_000_000L }
+        clock.engine(fake).play(animation(), 4, onFrame = { observed += it.copyChannels()[0] })
+        check(observed == fake.output && observed == listOf(1, 3))
+        check(fake.cleared == 1)
+    }
+    fun stripProjection() {
+        val values = IntArray(36)
+        values[10] = 4095; values[30] = 2048; values[31] = 1024
+        val levels = GlyphFrame.of(values).previewStrips(1f)
+        check(kotlin.math.abs(levels.upperLeft - 1f) < 0.0001f)
+        check(kotlin.math.abs(levels.right - 2048f / 4095f) < 0.0001f)
+        check(kotlin.math.abs(levels.lowerLeft - 1024f / 4095f) < 0.0001f)
+        check(GlyphFrame.Off.previewStrips(1f) == GlyphStripIntensities(0f, 0f, 0f))
+    }
     fun assets(root: File) {
         val files = root.walkTopDown().filter { it.isFile && it.extension == "csv" }.toList()
         check(files.isNotEmpty())

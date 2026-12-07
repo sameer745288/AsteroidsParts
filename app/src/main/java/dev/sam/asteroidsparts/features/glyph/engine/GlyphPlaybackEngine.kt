@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.engine
 
+import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphHardware
 import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
 import kotlinx.coroutines.CoroutineDispatcher
@@ -29,6 +30,7 @@ internal class GlyphPlaybackEngine(
         brightnessLevel: Int,
         repeatCount: Int = 1,
         reverse: Boolean = false,
+        onFrame: (GlyphFrame) -> Unit = {},
     ) {
         Phone3aGlyphProfile.driverBrightness(brightnessLevel)
         require(repeatCount in 1..10)
@@ -50,7 +52,9 @@ internal class GlyphPlaybackEngine(
                             continue
                         }
                         val index = (due % animation.frameCount).toInt()
-                        hardware.render(animation[if (reverse) animation.frameCount - 1 - index else index], brightnessLevel)
+                        val frame = animation[if (reverse) animation.frameCount - 1 - index else index]
+                        hardware.render(frame, brightnessLevel)
+                        onFrame(frame)
                         next = due + 1
                     }
                     // Keep the final frame visible for its remaining scheduled interval.

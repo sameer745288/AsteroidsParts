@@ -92,6 +92,8 @@ fun ContactCallSettingsScreen(
                 brightness = brightness,
                 selectedPattern = draftPattern,
                 bundledPatterns = bundledPatterns,
+                assetCategory = "call",
+                reversePreview = draftReverse,
                 onApply = { draftPattern = it; navigation.close() },
                 onBack = { navigation.close() }
             )

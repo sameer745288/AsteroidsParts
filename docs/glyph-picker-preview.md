@@ -1,0 +1,9 @@
+# Real animation picker preview
+
+The reusable picker now reads bundled CSVs using the existing Kotlin parser and playback engine. Its frame callback publishes the same rendered frame to a conflated state flow for the three-strip Compose artwork. The projection uses the Phone (3a) reference preview zones (0–10 upper left, 11–30 right, 31–35 lower left), not a physically verified segment map. The UI uses the existing visual brightness response; the debug transport is also limited by the ROM brightness setting.
+
+Selecting a bundled pattern starts a one-shot preview. Stop, Cancel, Apply, activity pause, and composition disposal request cancellation. The engine clears its output before the transport releases the binding. Picker previews and diagnostic tests share a process-local mutex. Calls/notifications use explicit asset directories; Flip Default uses flip.csv and the notification option plays the current bundled notification pattern forwards then backwards. Existing reverse settings are respected in call/notification pickers.
+
+Debug builds bind the existing GlyphAdapter for development only, falling back to visual-only playback when binding is unavailable. Release builds use the visual-only transport until native sysfs permissions and ROM integration are complete. This does not activate any replacement background services, save persistent settings, implement custom imports, play audio, or change the parent settings-page demo previews. Disable Essential Notifications and avoid other Glyph activity during testing; this mutex does not arbitrate other applications or ROM services. Real hardware cleanup cannot be guaranteed if the Binder service dies or a driver write fails.
+
+Verification: standalone JVM engine checks cover parsing, repeat/reverse, frame skipping, cancellation/failure cleanup, rendered-frame callback parity and zone projection. Android Gradle builds and on-device picker checks remain necessary.

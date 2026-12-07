@@ -103,6 +103,8 @@ internal fun ThirdPartyCallAppScreen(
     if (showPatterns) {
         GlyphAnimationPickerScreen(title = "Pattern", glyphEnabled = glyphEnabled,
             brightness = brightness, selectedPattern = pattern, bundledPatterns = bundledPatterns,
+            assetCategory = "call",
+            reversePreview = reversed,
             onApply = { onPatternChange(it); navigation.close() },
             onBack = { navigation.close() })
         return

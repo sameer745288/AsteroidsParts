@@ -20,6 +20,8 @@ import dev.sam.asteroidsparts.features.glyph.engine.GlyphAnimation
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphPlaybackEngine
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.withLock
+import dev.sam.asteroidsparts.features.glyph.engine.glyphPreviewLock
 
 /** Debug-only compatibility probe. Does not exercise direct sysfs access. */
 class GlyphDiagnosticsActivity : Activity() {
@@ -184,7 +186,9 @@ class GlyphDiagnosticsActivity : Activity() {
         playback = scope.launch(start = CoroutineStart.LAZY) {
             var result = "Playback complete. Did the physical LEDs react?"
             try {
-                action(GlyphPlaybackEngine(GlyphAdapterHardware(service, packageName)))
+                glyphPreviewLock.withLock {
+                    action(GlyphPlaybackEngine(GlyphAdapterHardware(service, packageName)))
+                }
             } catch (e: CancellationException) {
                 result = if (e.suppressed.isEmpty()) "Playback stopped" else "Stopped; LED cleanup failed"
                 throw e

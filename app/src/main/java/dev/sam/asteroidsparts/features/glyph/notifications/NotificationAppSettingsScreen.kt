@@ -255,6 +255,8 @@ private fun NotificationPatternEditor(
     if (showPatterns) {
         GlyphAnimationPickerScreen(title = "Pattern", glyphEnabled = glyphEnabled,
             brightness = brightness, selectedPattern = pattern, bundledPatterns = bundledPatterns,
+            assetCategory = "notification",
+            reversePreview = reversed,
             onApply = { onPatternChange(it); navigation.close() },
             onBack = { navigation.close() })
         return
