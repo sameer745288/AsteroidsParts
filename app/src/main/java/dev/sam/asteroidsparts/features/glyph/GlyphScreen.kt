@@ -59,12 +59,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
-import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
+import dev.sam.asteroidsparts.ui.theme.settingsSheetPreferenceBackground
 import dev.sam.asteroidsparts.ui.theme.settingsSheetBackground
 import dev.sam.asteroidsparts.R
 import dev.sam.asteroidsparts.features.glyph.alerts.AlertCategory
@@ -576,7 +575,7 @@ private fun GlyphOverview(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .clip(RoundedCornerShape(28.dp))
-                                                    .background(MaterialTheme.colorScheme.settingsPreferenceBackground)
+                                                    .background(MaterialTheme.colorScheme.settingsSheetPreferenceBackground)
                                                     .toggleable(
                                                         value = batterySaver,
                                                         role = Role.Switch,
@@ -731,7 +730,7 @@ private fun GlyphQuickControls(
     onBrightnessChange: (Int) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val masterColor = if (enabled) colors.settingsMasterOn else colors.settingsMasterOff
+    val masterColor = if (enabled) colors.settingsMasterOn else colors.settingsSheetPreferenceBackground
     val masterContentColor = if (enabled) colors.settingsMasterOnContent else colors.settingsMasterOffContent
 
     Column(
@@ -781,7 +780,7 @@ private fun GlyphQuickControls(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
-            color = colors.settingsPreferenceBackground
+            color = colors.settingsSheetPreferenceBackground
         ) {
 
             Column(
@@ -846,7 +845,7 @@ private fun GlyphCategoryRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(preferenceShape(index, count))
-            .background(colors.settingsPreferenceBackground)
+            .background(colors.settingsSheetPreferenceBackground)
             .clickable(onClick = onClick)
             .heightIn(min = 76.dp)
             .padding(
