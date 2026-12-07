@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="com.nothing.thirdparty" />
+    </queries>
+    <application>
+        <activity android:name=".debug.GlyphDiagnosticsActivity"
+            android:exported="true"
+            android:label="Glyph diagnostics" />
+    </application>
+</manifest>

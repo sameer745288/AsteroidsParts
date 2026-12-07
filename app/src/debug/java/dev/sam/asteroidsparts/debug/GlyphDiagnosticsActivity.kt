@@ -1,0 +1,227 @@
+package dev.sam.asteroidsparts.debug
+
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.IBinder
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import com.nothing.thirdparty.IGlyphService
+import android.widget.ArrayAdapter
+import android.widget.Spinner
+import android.widget.CheckBox
+import android.widget.ScrollView
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphAnimation
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphPlaybackEngine
+import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
+import kotlinx.coroutines.*
+
+/** Debug-only compatibility probe. Does not exercise direct sysfs access. */
+class GlyphDiagnosticsActivity : Activity() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var playback: Job? = null
+    private lateinit var playButton: Button
+    private lateinit var stopButton: Button
+    private lateinit var patternPicker: Spinner
+    private lateinit var reverse: CheckBox
+    private lateinit var repeat: CheckBox
+    private var intensity = 4
+    private var patterns = emptyList<String>()
+    private var remote: IGlyphService? = null
+    private var bound = false
+    private var started = false
+    private var busy = false
+    private var channel = 0
+    private lateinit var status: TextView
+    private lateinit var channelLabel: TextView
+    private lateinit var allButton: Button
+    private lateinit var channelButton: Button
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            if (!started) return
+            remote = IGlyphService.Stub.asInterface(binder)
+            status.text = "Adapter connected. Ready to test."
+            updateButtons()
+        }
+        override fun onServiceDisconnected(name: ComponentName) = disconnected("Adapter disconnected")
+        override fun onBindingDied(name: ComponentName) = disconnected("Binding died. Reopen diagnostics.")
+        override fun onNullBinding(name: ComponentName) = disconnected("Adapter returned no binder")
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val padding = (24 * resources.displayMetrics.density).toInt()
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padding, padding * 2, padding, padding)
+        }
+        fun label(value: String) = TextView(this).apply {
+            text = value
+            textSize = 18f
+            layout.addView(this)
+        }
+        fun button(value: String, action: () -> Unit) = Button(this).apply {
+            text = value
+            setOnClickListener { action() }
+            layout.addView(this)
+        }
+        label("Glyph hardware diagnostics")
+        label("Short pulses through the existing GlyphAdapter. Enable Glyph and disable Essential Notifications before testing.")
+        status = label("Connecting…")
+        allButton = button("Pulse all 36 LEDs") { pulse(null) }
+        channelLabel = label("Channel 0 / 35")
+        layout.addView(SeekBar(this).apply {
+            max = 35
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    channel = progress
+                    channelLabel.text = "Channel $progress / 35"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        })
+        channelButton = button("Pulse selected channel") { pulse(channel) }
+        label("Real CSV animation playback")
+        patterns = listOf("glyph/flip.csv") + listOf("call", "notification").flatMap { group ->
+            assets.list("glyph/$group").orEmpty().filter { it.endsWith(".csv") }
+                .sorted().map { "glyph/$group/$it" }
+        }
+        patternPicker = Spinner(this).apply {
+            adapter = ArrayAdapter(this@GlyphDiagnosticsActivity, android.R.layout.simple_spinner_dropdown_item,
+                patterns.map { it.removePrefix("glyph/").removeSuffix(".csv") })
+        }
+        layout.addView(patternPicker)
+        val intensityLabel = label("Relative intensity: 4 / 8 (ROM limit still applies)")
+        layout.addView(SeekBar(this).apply {
+            max = 7
+            progress = intensity - 1
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    intensity = progress + 1
+                    intensityLabel.text = "Relative intensity: $intensity / 8 (ROM limit still applies)"
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        })
+        reverse = CheckBox(this).apply { text = "Reverse frame order"; layout.addView(this) }
+        repeat = CheckBox(this).apply { text = "Play twice"; layout.addView(this) }
+        playButton = button("Play selected CSV") {
+            val path = patterns.getOrNull(patternPicker.selectedItemPosition) ?: return@button
+            val level = intensity
+            val reversed = reverse.isChecked
+            val count = if (repeat.isChecked) 2 else 1
+            runTest("Playing ${path.substringAfterLast('/')}…") { engine ->
+                val animation = withContext(Dispatchers.IO) {
+                    assets.open(path).reader().use { GlyphAnimation.parseCsv(it) }
+                }
+                // The existing service has a 60-second wake-lock timeout.
+                require(animation.frameCount.toLong() * count <= 30L * GlyphAnimation.FPS) {
+                    "Diagnostic playback is limited to 30 seconds"
+                }
+                engine.play(animation, level, count, reversed)
+            }
+        }
+        stopButton = button("Stop playback") { playback?.cancel() }
+        button("Close diagnostics") { finish() }
+        setContentView(ScrollView(this).apply { addView(layout) })
+        updateButtons()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        started = true
+        if (bound) {
+            updateButtons()
+            return
+        }
+        status.text = "Connecting…"
+        try {
+            bound = bindService(Intent("com.nothing.thirdparty.IGlyphService").apply {
+                component = ComponentName("com.nothing.thirdparty", "com.nothing.thirdparty.GlyphService")
+            }, connection, Context.BIND_AUTO_CREATE)
+            if (!bound) disconnected("Could not bind to GlyphAdapter")
+        } catch (e: SecurityException) {
+            disconnected("Access denied: ${e.message}")
+        }
+    }
+
+    private fun disconnected(message: String) {
+        remote = null
+        playback?.cancel()
+        status.text = message
+        updateButtons()
+    }
+
+    private fun updateButtons() {
+        val ready = started && remote != null && !busy
+        allButton.isEnabled = ready
+        channelButton.isEnabled = ready
+        playButton.isEnabled = ready
+        stopButton.isEnabled = started && busy
+    }
+
+    private fun pulse(selected: Int?) {
+        val frame = GlyphFrame.of(IntArray(36) { if (selected == null || it == selected) 1024 else 0 })
+        runTest("Sending test pulse…") { engine ->
+            engine.play(GlyphAnimation(List(45) { frame }), brightnessLevel = 8)
+        }
+    }
+
+    private fun runTest(message: String, action: suspend (GlyphPlaybackEngine) -> Unit) {
+        val service = remote ?: return
+        if (busy || !started) return
+        busy = true
+        updateButtons()
+        status.text = message
+        // Lazy start ensures the job reference is installed before its finally block can run.
+        playback = scope.launch(start = CoroutineStart.LAZY) {
+            var result = "Playback complete. Did the physical LEDs react?"
+            try {
+                action(GlyphPlaybackEngine(GlyphAdapterHardware(service, packageName)))
+            } catch (e: CancellationException) {
+                result = if (e.suppressed.isEmpty()) "Playback stopped" else "Stopped; LED cleanup failed"
+                throw e
+            } catch (e: Exception) {
+                result = "Test failed: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                playback = null
+                busy = false
+                if (started) {
+                    status.text = result
+                    updateButtons()
+                } else releaseBinding()
+            }
+        }
+        playback?.start()
+    }
+
+    private fun releaseBinding() {
+        remote = null
+        if (bound) {
+            unbindService(connection)
+            bound = false
+        }
+    }
+
+    override fun onStop() {
+        started = false
+        playback?.cancel()
+        updateButtons()
+        // Hold the binding until the playback engine has cleared and closed its session.
+        if (!busy) releaseBinding()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        if (!busy) releaseBinding()
+        super.onDestroy()
+    }
+}
