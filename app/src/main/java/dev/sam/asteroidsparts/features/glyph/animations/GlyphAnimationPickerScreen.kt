@@ -37,10 +37,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import dev.sam.asteroidsparts.features.glyph.components.GlyphPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphPreviewSource
 import dev.sam.asteroidsparts.features.glyph.engine.playGlyphPreview
-import dev.sam.asteroidsparts.features.glyph.engine.previewStrips
+import dev.sam.asteroidsparts.features.glyph.engine.toPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -80,8 +79,7 @@ fun GlyphAnimationPickerScreen(
     val activity = remember(context) { context.previewActivity() }
     val frames = remember(requestId) { MutableStateFlow(GlyphFrame.Off) }
     val frame by frames.collectAsState()
-    val strips = frame.previewStrips(brightness)
-    val levels = GlyphPreviewLevels(strips.upperLeft, strips.right, strips.lowerLeft)
+    val levels = frame.toPreviewLevels(brightness)
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val bundled = remember(bundledPatterns) {

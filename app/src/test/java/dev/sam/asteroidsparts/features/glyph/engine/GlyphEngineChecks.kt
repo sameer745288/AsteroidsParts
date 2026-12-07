@@ -71,7 +71,7 @@ internal object GlyphEngineChecks {
     }
     fun stripProjection() {
         val values = IntArray(36)
-        values[10] = 4095; values[30] = 2048; values[31] = 1024
+        values[19] = 4095; values[20] = 2048; values[31] = 1024
         val levels = GlyphFrame.of(values).previewStrips(1f)
         check(kotlin.math.abs(levels.upperLeft - 1f) < 0.0001f)
         check(kotlin.math.abs(levels.right - 2048f / 4095f) < 0.0001f)

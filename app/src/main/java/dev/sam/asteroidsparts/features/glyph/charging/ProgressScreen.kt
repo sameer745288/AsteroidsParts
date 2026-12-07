@@ -25,7 +25,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
+import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
+import dev.sam.asteroidsparts.features.glyph.engine.indicatorPreviewLevels
+import dev.sam.asteroidsparts.ui.components.SettingsPreference
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
@@ -40,7 +44,7 @@ import dev.sam.asteroidsparts.ui.components.preferenceShape
 // UI samples only. Actual media app discovery will be added during ROM integration.
 private val progressDemoApps = listOf("Apple Music", "Pocket Casts", "Spotify", "VLC", "YouTube", "YouTube Music")
 
-/** Phone (3a) progress and volume indicators. UI-only; no hardware writes. */
+/** Foreground progress and volume demonstrations; no background monitoring yet. */
 @Composable
 fun ProgressScreen(
     glyphEnabled: Boolean,
@@ -56,21 +60,16 @@ fun ProgressScreen(
     var draftApps by rememberGlyphState("ProgressScreen/draftApps") { mutableStateOf(arrayListOf<String>()) }
     var query by rememberGlyphState("ProgressScreen/query") { mutableStateOf("") }
     var playing by remember { mutableStateOf(false) }
-    var demoLevel by remember { mutableIntStateOf(60) }
-    val colors = MaterialTheme.colorScheme
-
-    LaunchedEffect(playing, glyphEnabled, pickingApps) {
-        if (!playing || !glyphEnabled || pickingApps) {
-            playing = false
-            return@LaunchedEffect
-        }
-        // Simulated progress display. This is not a physical LED-zone animation.
-        for (step in 0..10) {
-            demoLevel = step * 10
-            delay(240)
-        }
+    var previewVolume by remember { mutableStateOf(false) }
+    val strip = GlyphStrip.RIGHT
+    val animation = remember(previewVolume) {
+        if (previewVolume) GlyphGeneratedPatterns.volume(strip) else GlyphGeneratedPatterns.progress(strip)
+    }
+    val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled && !pickingApps, brightness, animation) {
         playing = false
     }
+    val idleFrame = GlyphGeneratedPatterns.level(strip, if (glyphEnabled && (glyphProgress || volumeIndicator)) 0.6f else 0f)
+    val colors = MaterialTheme.colorScheme
 
     if (pickingApps) {
         ProgressMediaAppPicker(
@@ -97,11 +96,14 @@ fun ProgressScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             GlyphOptionPreviewCard(
-                illuminated = glyphEnabled && (if (playing) demoLevel > 0 else glyphProgress || volumeIndicator),
+                illuminated = glyphEnabled && (playing || glyphProgress || volumeIndicator),
                 brightness = brightness,
                 playing = playing,
                 previewEnabled = glyphEnabled,
-                onPreview = { playing = !playing }
+                onPreview = {
+                    if (playing) playing = false else { previewVolume = false; playing = true }
+                },
+                levels = (frame ?: idleFrame).indicatorPreviewLevels(brightness)
             )
 
             SettingsGroup(title = "Progress") {
@@ -142,7 +144,17 @@ fun ProgressScreen(
                     summary = "Show volume level when adjusting",
                     checked = volumeIndicator,
                     enabled = glyphEnabled,
+                    index = 0, count = 2,
                     onCheckedChange = { volumeIndicator = it }
+                )
+                SettingsPreference(
+                    title = "Preview volume indicator",
+                    summary = if (playing && previewVolume) "Tap to stop" else "Play a rising and falling LED level",
+                    index = 1, count = 2, enabled = glyphEnabled,
+                    onClick = {
+                        if (playing && previewVolume) playing = false
+                        else { previewVolume = true; playing = true }
+                    }
                 )
             }
             Text(when {

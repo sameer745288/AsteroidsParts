@@ -2,6 +2,10 @@ package dev.sam.asteroidsparts.features.glyph.components
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -26,6 +30,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.cos
 import kotlin.math.sin
 import dev.sam.asteroidsparts.R
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
+import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
 
 /**
  * Draws the original Clover body and a true circular camera-ring boundary
@@ -127,6 +133,10 @@ private class ScaledGlyphPreview(context: Context) : View(context) {
     private var upperLeftColor = 0
     private var rightColor = 0
     private var lowerLeftColor = 0
+    private var channelColors: IntArray? = null
+    private var upperShader: Shader? = null
+    private var rightShader: Shader? = null
+    private var lowerShader: Shader? = null
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -172,12 +182,15 @@ private class ScaledGlyphPreview(context: Context) : View(context) {
 
     private fun drawGlyphs(canvas: Canvas) {
         ledPaint.color = upperLeftColor
+        ledPaint.shader = upperShader
         canvas.drawArc(ledCircle, A1_START, A1_SWEEP, false, ledPaint)
 
         ledPaint.color = rightColor
+        ledPaint.shader = rightShader
         canvas.drawArc(ledCircle, B1_START, B1_SWEEP, false, ledPaint)
 
         ledPaint.color = lowerLeftColor
+        ledPaint.shader = lowerShader
         canvas.drawLine(
             a2MiddleX - a2HalfX,
             a2MiddleY - a2HalfY,
@@ -185,6 +198,53 @@ private class ScaledGlyphPreview(context: Context) : View(context) {
             a2MiddleY + a2HalfY,
             ledPaint
         )
+        ledPaint.shader = null
+    }
+
+    /** Duplicate stops give each channel its own constant-color segment. */
+    private fun channelStops(colors: IntArray, start: Float, span: Float): Pair<IntArray, FloatArray> {
+        val stops = IntArray(colors.size * 2)
+        val positions = FloatArray(stops.size)
+        for (i in colors.indices) {
+            stops[2 * i] = colors[i]
+            stops[2 * i + 1] = colors[i]
+            positions[2 * i] = if (i == 0) 0f else start + span * i / colors.size
+            positions[2 * i + 1] = if (i == colors.lastIndex) 1f else start + span * (i + 1) / colors.size
+        }
+        return stops to positions
+    }
+
+    private fun arcShader(colors: IntArray, start: Float, sweep: Float): Shader? {
+        if (colors.all { it == colors[0] }) return null
+        // Keep the gradient seam well outside the visible arc, including its round caps.
+        val (stops, positions) = channelStops(colors, 0.25f, sweep / 360f)
+        return SweepGradient(CENTER_X, CENTER_Y, stops, positions).apply {
+            setLocalMatrix(Matrix().apply { setRotate(start - 90f, CENTER_X, CENTER_Y) })
+        }
+    }
+
+    private fun lineShader(colors: IntArray): Shader? {
+        if (colors.all { it == colors[0] }) return null
+        val (stops, positions) = channelStops(colors, 0f, 1f)
+        return LinearGradient(a2MiddleX - a2HalfX, a2MiddleY - a2HalfY,
+            a2MiddleX + a2HalfX, a2MiddleY + a2HalfY, stops, positions, Shader.TileMode.CLAMP)
+    }
+
+    fun setChannelColors(colors: IntArray) {
+        require(colors.size == Phone3aGlyphProfile.CHANNEL_COUNT)
+        if (channelColors?.contentEquals(colors) == true) return
+        channelColors = colors.copyOf()
+        fun zone(strip: GlyphStrip): IntArray = strip.channels.map { colors[it] }.toIntArray()
+        val upper = zone(GlyphStrip.UPPER_LEFT)
+        val right = zone(GlyphStrip.RIGHT)
+        val lower = zone(GlyphStrip.LOWER_LEFT)
+        upperLeftColor = upper[0]
+        rightColor = right[0]
+        lowerLeftColor = lower[0]
+        upperShader = arcShader(upper, A1_START, A1_SWEEP)
+        rightShader = arcShader(right, B1_START, B1_SWEEP)
+        lowerShader = lineShader(lower)
+        invalidate()
     }
 
     private fun drawGapGuides(canvas: Canvas, start: Float, sweep: Float) {
@@ -212,10 +272,14 @@ private class ScaledGlyphPreview(context: Context) : View(context) {
     }
 
     fun setGlyphColors(upperLeft: Int, right: Int, lowerLeft: Int) {
-        if (upperLeftColor == upperLeft && rightColor == right &&
+        if (channelColors == null && upperLeftColor == upperLeft && rightColor == right &&
             lowerLeftColor == lowerLeft
         ) return
 
+        channelColors = null
+        upperShader = null
+        rightShader = null
+        lowerShader = null
         upperLeftColor = upperLeft
         rightColor = right
         lowerLeftColor = lowerLeft
@@ -230,11 +294,12 @@ internal fun glyphPreviewIntensity(enabled: Boolean, brightness: Float): Float {
     return .25f + brightness.coerceIn(0f, 1f) * .75f
 }
 
-/** Three independent UI brightness values, unrelated to hardware brightness. */
+/** Whole-strip levels for idle UI; real playback also carries all 36 channels. */
 data class GlyphPreviewLevels(
     val upperLeft: Float,
     val right: Float,
-    val lowerLeft: Float
+    val lowerLeft: Float,
+    val channels: List<Float>? = null
 )
 
 @Composable
@@ -288,6 +353,8 @@ fun GlyphDevicePreview(
                 update = { view ->
                     if (levels == null) {
                         view.setGlyphColor(glyphColor)
+                    } else if (levels.channels != null) {
+                        view.setChannelColors(levels.channels.map { tint(it) }.toIntArray())
                     } else {
                         view.setGlyphColors(
                             tint(levels.upperLeft),

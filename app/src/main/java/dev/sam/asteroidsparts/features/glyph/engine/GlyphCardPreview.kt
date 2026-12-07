@@ -28,13 +28,50 @@ internal fun glyphCardPreviewLevels(
     notificationPattern: String = "Sharp",
     onFinished: () -> Unit,
 ): GlyphPreviewLevels? {
+    val request = remember(category, pattern, reverse, notificationPattern) {
+        listOf(category, pattern, reverse, notificationPattern)
+    }
+    val frame = glyphPreviewFrame(playing, enabled, brightness, request, onFinished) { context, onFrame ->
+        val source = GlyphPreviewSource.resolve(category, pattern, notificationPattern)
+        playGlyphPreview(context, source.path, brightness, reverse, source.forwardReverse,
+            onTransport = { physical ->
+                if (!physical) Log.d("GlyphCardPreview", "Visual-only preview")
+            }, onFrame = onFrame)
+    }
+    return frame?.toPreviewLevels(brightness)
+}
+
+internal fun GlyphFrame.toPreviewLevels(brightness: Float): GlyphPreviewLevels {
+    val strips = previewStrips(brightness)
+    return GlyphPreviewLevels(strips.upperLeft, strips.right, strips.lowerLeft, previewChannels(brightness))
+}
+
+/** Generated previews reuse the exact same lifecycle and exclusive playback path as CSV cards. */
+@Composable
+internal fun glyphGeneratedPreviewFrame(
+    playing: Boolean,
+    enabled: Boolean,
+    brightness: Float,
+    animation: GlyphAnimation,
+    onFinished: () -> Unit,
+): GlyphFrame? = glyphPreviewFrame(playing, enabled, brightness, animation, onFinished) { context, onFrame ->
+    playGeneratedGlyphPreview(context, animation, brightness, onFrame = onFrame)
+}
+
+@Composable
+private fun glyphPreviewFrame(
+    playing: Boolean,
+    enabled: Boolean,
+    brightness: Float,
+    request: Any,
+    onFinished: () -> Unit,
+    play: suspend (Context, (GlyphFrame) -> Unit) -> Unit,
+): GlyphFrame? {
     val context = LocalContext.current
     val activity = remember(context) { context.cardPreviewActivity() }
     val latestFinished by rememberUpdatedState(onFinished)
     val activeJob = remember { arrayOfNulls<Job>(1) }
-    val frames = remember(playing, enabled, brightness, category, pattern, reverse, notificationPattern) {
-        MutableStateFlow(GlyphFrame.Off)
-    }
+    val frames = remember(playing, enabled, brightness, request) { MutableStateFlow(GlyphFrame.Off) }
     val frame by frames.collectAsState()
 
     DisposableEffect(activity) {
@@ -48,10 +85,8 @@ internal fun glyphCardPreviewLevels(
         onDispose {
             activeJob[0]?.cancel()
             activity?.lifecycle?.removeObserver(observer)
-            latestFinished()
         }
     }
-
     LaunchedEffect(frames, activity) {
         if (!playing) return@LaunchedEffect
         if (!enabled || activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true) {
@@ -61,12 +96,7 @@ internal fun glyphCardPreviewLevels(
         val job = currentCoroutineContext()[Job]
         activeJob[0] = job
         try {
-            val source = GlyphPreviewSource.resolve(category, pattern, notificationPattern)
-            playGlyphPreview(context, source.path, brightness, reverse, source.forwardReverse,
-                onTransport = { physical ->
-                    if (!physical) Log.d("GlyphCardPreview", "Visual-only preview")
-                },
-                onFrame = { frames.value = it })
+            play(context) { frames.value = it }
             latestFinished()
         } catch (e: CancellationException) {
             throw e
@@ -79,9 +109,7 @@ internal fun glyphCardPreviewLevels(
             if (activeJob[0] === job) activeJob[0] = null
         }
     }
-    if (!playing || !enabled) return null
-    val strips = frame.previewStrips(brightness)
-    return GlyphPreviewLevels(strips.upperLeft, strips.right, strips.lowerLeft)
+    return if (playing && enabled) frame else null
 }
 
 private tailrec fun Context.cardPreviewActivity(): ComponentActivity? = when (this) {
@@ -89,3 +117,8 @@ private tailrec fun Context.cardPreviewActivity(): ComponentActivity? = when (th
     is ContextWrapper -> if (baseContext === this) null else baseContext.cardPreviewActivity()
     else -> null
 }
+
+
+/** Indicator and CSV previews use exactly the same channel projection. */
+internal fun GlyphFrame.indicatorPreviewLevels(brightness: Float): GlyphPreviewLevels =
+    toPreviewLevels(brightness)

@@ -27,19 +27,31 @@ internal suspend fun playGlyphPreview(
     forwardReverse: Boolean,
     onTransport: (Boolean) -> Unit,
     onFrame: (GlyphFrame) -> Unit,
-) = glyphPreviewLock.withLock {
+) {
     val animation = withContext(Dispatchers.IO) {
         val original = context.assets.open(path).reader().use { GlyphAnimation.parseCsv(it) }
         if (forwardReverse) GlyphAnimation(List(original.frameCount * 2) { i ->
             original[if (i < original.frameCount) i else original.frameCount * 2 - 1 - i]
         }) else original
     }
+    playGeneratedGlyphPreview(context, animation, brightness, reverse && !forwardReverse, onTransport, onFrame)
+}
+
+/** Generated and CSV previews share the same exclusive hardware session. */
+internal suspend fun playGeneratedGlyphPreview(
+    context: Context,
+    animation: GlyphAnimation,
+    brightness: Float,
+    reverse: Boolean = false,
+    onTransport: (Boolean) -> Unit = {},
+    onFrame: (GlyphFrame) -> Unit,
+) = glyphPreviewLock.withLock {
     require(animation.frameCount <= 30 * GlyphAnimation.FPS) { "Preview exceeds 30 seconds" }
     val level = (1..Phone3aGlyphProfile.BRIGHTNESS_LEVEL_COUNT).minBy { level ->
         abs(Phone3aGlyphProfile.driverBrightness(level) / 255f - brightness)
     }
     withGlyphPreviewHardware(context.applicationContext) { hardware, physical ->
         onTransport(physical)
-        GlyphPlaybackEngine(hardware).play(animation, level, reverse = reverse && !forwardReverse, onFrame = onFrame)
+        GlyphPlaybackEngine(hardware).play(animation, level, reverse = reverse, onFrame = onFrame)
     }
 }

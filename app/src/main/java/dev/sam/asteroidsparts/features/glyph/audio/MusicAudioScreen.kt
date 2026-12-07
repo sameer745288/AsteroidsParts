@@ -20,10 +20,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.sin
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
+import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
+import dev.sam.asteroidsparts.features.glyph.engine.toPreviewLevels
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
@@ -40,7 +39,7 @@ private val visualizerModes = listOf(
     "Band intensity (inverted)"
 )
 
-/** UI prototype: no microphone, audio capture, service or physical Glyph access. */
+/** Synthetic waveform preview; no microphone, audio capture or background service. */
 @Composable
 fun MusicAudioScreen(
     glyphEnabled: Boolean,
@@ -52,45 +51,15 @@ fun MusicAudioScreen(
     var mode by rememberGlyphState("MusicAudioScreen/mode") { mutableIntStateOf(0) }
     var choosingMode by rememberSaveable { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
-    var frame by remember { mutableIntStateOf(0) }
     val colors = MaterialTheme.colorScheme
     val modeAvailable = glyphEnabled && visualizerEnabled
 
-    LaunchedEffect(playing, glyphEnabled, mode) {
-        frame = 0
-        if (!playing || !glyphEnabled) {
-            playing = false
-            return@LaunchedEffect
-        }
-        // Deterministic, silent demo. These values are not audio samples.
-        repeat(120) {
-            frame = it
-            delay(70)
-        }
-        playing = false
-    }
+    val animation = remember(mode) { GlyphGeneratedPatterns.audio(mode) }
+    val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled, brightness, animation) { playing = false }
     LaunchedEffect(modeAvailable) {
         if (!modeAvailable) choosingMode = false
     }
-
-    val bands = remember(frame, mode, playing) {
-        List(15) { index ->
-            if (!playing) {
-                0.12f + 0.20f * abs(sin(index * 0.74)).toFloat()
-            } else {
-                val wave = (0.5 + 0.5 * sin(frame * 0.31 + index * 0.53)).toFloat()
-                val envelope = (0.5 + 0.5 * sin(frame * 0.17 + index * 0.98)).toFloat()
-                val beat = (0.5 + 0.5 * sin(frame * PI / 5.0)).toFloat()
-                when (mode) {
-                    0 -> 0.13f + 0.87f * beat * beat * (0.45f + 0.55f * wave)
-                    1 -> 0.10f + 0.90f * wave * envelope
-                    else -> 0.10f + 0.90f * (1f - wave * envelope)
-                }.coerceIn(0f, 1f)
-            }
-        }
-    }
-    val energy = bands.average().toFloat().coerceIn(0f, 1f)
-    val demoBrightness = (brightness * energy).coerceIn(0f, 1f)
+    val bands = remember(frame) { frame?.let(GlyphGeneratedPatterns::audioBands) ?: GlyphGeneratedPatterns.idleBands() }
 
     SettingsPage(title = "Music & audio", onBack = onBack) { padding ->
         Column(
@@ -101,11 +70,12 @@ fun MusicAudioScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlyphOptionPreviewCard(
-                    illuminated = glyphEnabled && if (playing) energy > 0.26f else visualizerEnabled,
-                    brightness = if (playing) demoBrightness else brightness,
+                    illuminated = glyphEnabled && (playing || visualizerEnabled),
+                    brightness = brightness,
                     playing = playing,
                     previewEnabled = glyphEnabled,
-                    onPreview = { playing = !playing }
+                    onPreview = { playing = !playing },
+                    levels = frame?.toPreviewLevels(brightness)
                 )
 
                 Surface(

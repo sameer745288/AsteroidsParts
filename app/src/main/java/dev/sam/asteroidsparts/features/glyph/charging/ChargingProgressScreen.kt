@@ -25,7 +25,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
+import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
+import dev.sam.asteroidsparts.features.glyph.engine.indicatorPreviewLevels
+import kotlin.math.roundToInt
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
@@ -40,7 +43,7 @@ import dev.sam.asteroidsparts.ui.components.preferenceShape
 // UI samples only. Actual media app discovery will be added during ROM integration.
 private val progressDemoApps = listOf("Apple Music", "Pocket Casts", "Spotify", "VLC", "YouTube", "YouTube Music")
 
-/** Phone (3a) charging and progress preferences. No hardware or system settings are written. */
+/** Legacy combined route; foreground charging preview only. */
 @Composable
 fun ChargingProgressScreen(
     glyphEnabled: Boolean,
@@ -56,21 +59,12 @@ fun ChargingProgressScreen(
     var draftApps by rememberGlyphState("ChargingProgressScreen/draftApps") { mutableStateOf(arrayListOf<String>()) }
     var query by rememberGlyphState("ChargingProgressScreen/query") { mutableStateOf("") }
     var playing by remember { mutableStateOf(false) }
-    var demoLevel by remember { mutableIntStateOf(60) }
+    var strip by rememberChargingStrip()
+    val animation = remember(strip) { GlyphGeneratedPatterns.progress(strip) }
+    val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled && !pickingApps, brightness, animation) { playing = false }
+    val idleFrame = GlyphGeneratedPatterns.level(strip, if (glyphEnabled && (batteryLevel || glyphProgress)) 0.6f else 0f)
+    val demoLevel = ((frame ?: idleFrame).let { strip.fraction(it) } * 100).roundToInt()
     val colors = MaterialTheme.colorScheme
-
-    LaunchedEffect(playing, glyphEnabled, pickingApps) {
-        if (!playing || !glyphEnabled || pickingApps) {
-            playing = false
-            return@LaunchedEffect
-        }
-        // Simulated progress display. This is not a physical LED-zone animation.
-        for (step in 0..10) {
-            demoLevel = step * 10
-            delay(240)
-        }
-        playing = false
-    }
 
     if (pickingApps) {
         ProgressMediaAppPicker(
@@ -98,11 +92,12 @@ fun ChargingProgressScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 GlyphOptionPreviewCard(
-                    illuminated = glyphEnabled && (if (playing) demoLevel > 0 else batteryLevel || glyphProgress),
+                    illuminated = glyphEnabled && (playing || batteryLevel || glyphProgress),
                     brightness = brightness,
                     playing = playing,
                     previewEnabled = glyphEnabled,
-                    onPreview = { playing = !playing }
+                    onPreview = { playing = !playing },
+                    levels = (frame ?: idleFrame).indicatorPreviewLevels(brightness)
                 )
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -114,7 +109,7 @@ fun ChargingProgressScreen(
                     }
                     LinearProgressIndicator(progress = { demoLevel / 100f },
                         modifier = Modifier.fillMaxWidth())
-                    Text("Visual demo only", style = MaterialTheme.typography.bodySmall,
+                    Text("Sample battery level", style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
                 }
             }
@@ -123,7 +118,8 @@ fun ChargingProgressScreen(
                 SwitchPreference(title = "Battery level",
                     summary = "Show battery level when plugging in",
                     checked = batteryLevel, enabled = glyphEnabled,
-                    onCheckedChange = { batteryLevel = it })
+                    index = 0, count = 2, onCheckedChange = { batteryLevel = it })
+                ChargingStripPreference(strip, glyphEnabled) { selected -> strip = selected; playing = true }
             }
             SettingsGroup(title = "Progress") {
                 SwitchPreference(title = "Glyph progress",
