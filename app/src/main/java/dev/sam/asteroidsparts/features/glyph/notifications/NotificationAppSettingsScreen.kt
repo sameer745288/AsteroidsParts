@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.notifications
 
+import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,7 +16,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
@@ -251,7 +251,6 @@ private fun NotificationPatternEditor(
     val showPatterns = navigation.has("notification-editor-pattern")
     var confirmDelete by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
-    var pulseOn by remember { mutableStateOf(false) }
     if (showPatterns) {
         GlyphAnimationPickerScreen(title = "Pattern", glyphEnabled = glyphEnabled,
             brightness = brightness, selectedPattern = pattern, bundledPatterns = bundledPatterns,
@@ -261,20 +260,10 @@ private fun NotificationPatternEditor(
             onBack = { navigation.close() })
         return
     }
-    LaunchedEffect(playing, glyphEnabled) {
-        if (!playing || !glyphEnabled) {
-            pulseOn = false
-            playing = false
-            return@LaunchedEffect
-        }
-        repeat(3) {
-            pulseOn = true
-            delay(280)
-            pulseOn = false
-            delay(220)
-        }
-        playing = false
-    }
+    val previewLevels = glyphCardPreviewLevels(
+        playing, glyphEnabled, brightness, category = "notification", pattern = pattern, reverse = reversed,
+        onFinished = { playing = false }
+    )
 
     SettingsPage(title = title, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
@@ -282,7 +271,8 @@ private fun NotificationPatternEditor(
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(subtitle, style = MaterialTheme.typography.bodyLarge,
                 color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
-            GlyphOptionPreviewCard(illuminated = glyphEnabled && (if (playing) pulseOn else channelEnabled != false),
+            GlyphOptionPreviewCard(illuminated = glyphEnabled && (playing || channelEnabled != false),
+                levels = previewLevels,
                 brightness = brightness, playing = playing, previewEnabled = glyphEnabled,
                 onPreview = { playing = !playing })
             if (channelEnabled != null && onChannelEnabledChange != null) {
@@ -293,11 +283,10 @@ private fun NotificationPatternEditor(
                 NotificationSettingRow(title = "Pattern", summary = pattern,
                     enabled = glyphEnabled, index = 0, count = 3, onClick = {
                         playing = false
-                        pulseOn = false
                         navigation.open("notification-editor-pattern")
                     })
-                NotificationSettingRow(title = "Live Preview", summary = "Physical Glyphs and sound · Not connected yet",
-                    enabled = false, index = 1, count = 3, onClick = {})
+                NotificationSettingRow(title = "Live Preview", summary = "Play the selected Glyph pattern · Sound not connected",
+                    enabled = glyphEnabled, index = 1, count = 3, onClick = { playing = !playing })
                 SwitchPreference(title = "Reverse animation", summary = "Play animation from end to beginning",
                     checked = reversed, enabled = glyphEnabled, onCheckedChange = onReverseChange,
                     index = 2, count = 3)
@@ -321,7 +310,7 @@ private fun NotificationPatternEditor(
                     }
                 }
             }
-            Text("Visual demo only. Actual animation playback and notification integration will be added later.",
+            Text("Pattern preview is available. Notification detection and sound synchronization will be connected later.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
         }

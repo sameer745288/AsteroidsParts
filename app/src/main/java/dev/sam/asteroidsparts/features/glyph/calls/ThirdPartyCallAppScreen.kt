@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -15,7 +16,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
@@ -98,7 +98,6 @@ internal fun ThirdPartyCallAppScreen(
     val showPatterns = navigation.has("call-app-pattern")
     var confirmDelete by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
-    var pulseOn by remember { mutableStateOf(false) }
 
     if (showPatterns) {
         GlyphAnimationPickerScreen(title = "Pattern", glyphEnabled = glyphEnabled,
@@ -109,27 +108,18 @@ internal fun ThirdPartyCallAppScreen(
             onBack = { navigation.close() })
         return
     }
-    LaunchedEffect(playing, glyphEnabled) {
-        if (!playing || !glyphEnabled) {
-            pulseOn = false
-            playing = false
-            return@LaunchedEffect
-        }
-        repeat(3) {
-            pulseOn = true
-            delay(280)
-            pulseOn = false
-            delay(220)
-        }
-        playing = false
-    }
+    val previewLevels = glyphCardPreviewLevels(
+        playing, glyphEnabled, brightness, category = "call", pattern = pattern, reverse = reversed,
+        onFinished = { playing = false }
+    )
 
     SettingsPage(title = app, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             GlyphOptionPreviewCard(
-                illuminated = glyphEnabled && (if (playing) pulseOn else enabled),
+                illuminated = glyphEnabled && (playing || enabled),
+                levels = previewLevels,
                 brightness = brightness, playing = playing,
                 previewEnabled = glyphEnabled, onPreview = { playing = !playing })
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp),
@@ -150,11 +140,10 @@ internal fun ThirdPartyCallAppScreen(
             SettingsGroup(title = "Animation") {
                 AppCallPreference("Pattern", pattern, glyphEnabled, 0, 3) {
                     playing = false
-                    pulseOn = false
                     navigation.open("call-app-pattern")
                 }
-                AppCallPreference("Live Preview", "Physical Glyphs and sound · Not connected yet",
-                    false, 1, 3) {}
+                AppCallPreference("Live Preview", "Play the selected Glyph pattern · Sound not connected",
+                    glyphEnabled, 1, 3) { playing = !playing }
                 SwitchPreference(title = "Reverse animation",
                     summary = "Play animation from end to beginning", checked = reversed,
                     enabled = glyphEnabled, onCheckedChange = onReverseChange, index = 2, count = 3)
@@ -176,7 +165,7 @@ internal fun ThirdPartyCallAppScreen(
                     }
                 }
             }
-            Text("Sample app · UI prototype. Actual calling app discovery, playback and hardware control are not connected.",
+            Text("Sample app · Pattern preview is available. Calling app discovery and call detection are not connected yet.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
         }

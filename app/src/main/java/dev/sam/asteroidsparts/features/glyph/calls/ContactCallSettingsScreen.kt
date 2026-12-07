@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,7 +23,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
@@ -196,21 +196,10 @@ private fun ContactAnimationEditor(
 ) {
     val colors = MaterialTheme.colorScheme
     var playing by remember { mutableStateOf(false) }
-    var pulseOn by remember { mutableStateOf(false) }
-    LaunchedEffect(playing, glyphEnabled) {
-        if (!playing || !glyphEnabled) {
-            pulseOn = false
-            playing = false
-            return@LaunchedEffect
-        }
-        repeat(3) {
-            pulseOn = true
-            delay(280)
-            pulseOn = false
-            delay(220)
-        }
-        playing = false
-    }
+    val previewLevels = glyphCardPreviewLevels(
+        playing, glyphEnabled, brightness, category = "call", pattern = pattern, reverse = reversed,
+        onFinished = { playing = false }
+    )
 
     SettingsPage(title = name, onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -220,15 +209,16 @@ private fun ContactAnimationEditor(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 GlyphOptionPreviewCard(
-                    illuminated = glyphEnabled && (if (playing) pulseOn else true),
+                    illuminated = glyphEnabled,
+                    levels = previewLevels,
                     brightness = brightness, playing = playing,
                     previewEnabled = glyphEnabled, onPreview = { playing = !playing }
                 )
                 SettingsGroup(title = "Animation") {
                     ContactPickerRow(name = "Pattern", summary = pattern, index = 0, count = 3,
                         avatar = false, enabled = glyphEnabled, onClick = onPattern)
-                    ContactPickerRow(name = "Live Preview", summary = "Physical Glyphs and sound · Not connected yet",
-                        index = 1, count = 3, avatar = false, enabled = false, onClick = {})
+                    ContactPickerRow(name = "Live Preview", summary = "Play the selected Glyph pattern · Sound not connected",
+                        index = 1, count = 3, avatar = false, enabled = glyphEnabled, onClick = { playing = !playing })
                     SwitchPreference(title = "Reverse animation", summary = "Play animation from end to beginning",
                         checked = reversed, enabled = glyphEnabled, onCheckedChange = onReverse,
                         index = 2, count = 3)
@@ -246,7 +236,7 @@ private fun ContactAnimationEditor(
                         }
                     }
                 }
-                Text("This pattern overrides the global call animation for $name. Preview is a visual demo only.",
+                Text("This pattern overrides the global call animation for $name. Call detection and ringtone synchronization are not connected yet.",
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 12.dp))
             }

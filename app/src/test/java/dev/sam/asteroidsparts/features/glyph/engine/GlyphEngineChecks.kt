@@ -78,6 +78,16 @@ internal object GlyphEngineChecks {
         check(kotlin.math.abs(levels.lowerLeft - 1024f / 4095f) < 0.0001f)
         check(GlyphFrame.Off.previewStrips(1f) == GlyphStripIntensities(0f, 0f, 0f))
     }
+    fun previewSources() {
+        check(GlyphPreviewSource.resolve("call", "Dolphin") == GlyphPreviewSource("glyph/call/Dolphin.csv"))
+        check(GlyphPreviewSource.resolve("notification", "Bulb One").path == "glyph/notification/Bulb One.csv")
+        check(GlyphPreviewSource.resolve("flip", "Default").path == "glyph/flip.csv")
+        check(GlyphPreviewSource.resolve("flip", "Sharp").path == "glyph/notification/Sharp.csv")
+        check(GlyphPreviewSource.resolve("flip", "Use notification animation (forwards-reverse)", "Hum") ==
+            GlyphPreviewSource("glyph/notification/Hum.csv", true))
+        check(runCatching { GlyphPreviewSource.resolve("call", "../flip") }.isFailure)
+        check(runCatching { GlyphPreviewSource.resolve("invalid", "Sharp") }.isFailure)
+    }
     fun assets(root: File) {
         val files = root.walkTopDown().filter { it.isFile && it.extension == "csv" }.toList()
         check(files.isNotEmpty())

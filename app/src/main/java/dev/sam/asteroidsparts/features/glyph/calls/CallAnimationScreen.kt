@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import android.content.res.AssetManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -14,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.features.glyph.alerts.CallsNotificationsScreen
 import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
@@ -51,7 +51,6 @@ fun CallAnimationScreen(
     var appReversed by rememberGlyphState("CallAnimationScreen/appReversed") { mutableStateOf(ArrayList(List(demoCallingApps.size) { false })) }
     var appConfigured by rememberGlyphState("CallAnimationScreen/appConfigured") { mutableStateOf(ArrayList(List(demoCallingApps.size) { false })) }
     var playing by remember { mutableStateOf(false) }
-    var pulseOn by remember { mutableStateOf(false) }
     val assets = LocalContext.current.assets
     val patterns = remember(assets) { discoverCallPatterns(assets) }
     val colors = MaterialTheme.colorScheme
@@ -114,21 +113,10 @@ fun CallAnimationScreen(
         return
     }
 
-    // Temporary demonstration only, not CSV playback or ringtone synchronization.
-    LaunchedEffect(playing, glyphEnabled, selectedPattern, reversed) {
-        if (!playing || !glyphEnabled) {
-            pulseOn = false
-            playing = false
-            return@LaunchedEffect
-        }
-        repeat(3) {
-            pulseOn = true
-            delay(280)
-            pulseOn = false
-            delay(220)
-        }
-        playing = false
-    }
+    val previewLevels = glyphCardPreviewLevels(
+        playing, glyphEnabled, brightness, category = "call", pattern = selectedPattern, reverse = reversed,
+        onFinished = { playing = false }
+    )
 
     SettingsPage(title = "Calls", onBack = onBack) { padding ->
         Column(
@@ -138,7 +126,8 @@ fun CallAnimationScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             GlyphOptionPreviewCard(
-                illuminated = glyphEnabled && if (playing) pulseOn else enabled,
+                illuminated = glyphEnabled && (playing || enabled),
+                levels = previewLevels,
                 brightness = brightness,
                 playing = playing,
                 previewEnabled = glyphEnabled,
@@ -180,14 +169,13 @@ fun CallAnimationScreen(
                     enabled = glyphEnabled, index = 1, count = 4,
                     onClick = {
                         playing = false
-                        pulseOn = false
                         navigation.open("call-pattern")
                     }
                 )
                 CallSettingRow(
                     title = "Live Preview",
-                    summary = "Preview on the physical Glyph lights with sound — ROM integration pending",
-                    enabled = false, index = 2, count = 4, onClick = {}
+                    summary = "Play the selected Glyph pattern · Sound not connected",
+                    enabled = glyphEnabled, index = 2, count = 4, onClick = { playing = !playing }
                 )
                 SwitchPreference(
                     title = "Reverse animation",
@@ -204,7 +192,6 @@ fun CallAnimationScreen(
                     summary = "Choose a contact to set options for",
                     enabled = glyphEnabled, onClick = {
                         playing = false
-                        pulseOn = false
                         navigation.open("contacts")
                     })
             }
@@ -220,7 +207,6 @@ fun CallAnimationScreen(
                         },
                         onClick = {
                             playing = false
-                            pulseOn = false
                             navigation.open("call-app", index)
                         }
                     )
@@ -229,7 +215,7 @@ fun CallAnimationScreen(
             Text("Sample calling apps for UI testing; installed app discovery will be added later.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
-            Text(if (glyphEnabled) "The play button currently demonstrates the preview interface. Selected CSV playback, ringtone synchronization and hardware control are not connected yet."
+            Text(if (glyphEnabled) "Preview the selected pattern. Ringtone synchronization and call detection will be connected later."
                 else "Turn on Glyph lights to use these settings.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))

@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import dev.sam.asteroidsparts.features.glyph.components.GlyphPreviewLevels
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphPreviewSource
 import dev.sam.asteroidsparts.features.glyph.engine.playGlyphPreview
 import dev.sam.asteroidsparts.features.glyph.engine.previewStrips
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
@@ -131,16 +132,10 @@ fun GlyphAnimationPickerScreen(
         val request = requestId
         val job = currentCoroutineContext()[Job]
         activeJob[0] = job
-        val forwardReverse = assetCategory == "flip" && pattern == "Use notification animation (forwards-reverse)"
-        val path = when {
-            forwardReverse -> "glyph/notification/$notificationPattern.csv"
-            assetCategory == "flip" && pattern == "Default" -> "glyph/flip.csv"
-            assetCategory == "flip" -> "glyph/notification/$pattern.csv"
-            else -> "glyph/$assetCategory/$pattern.csv"
-        }
         try {
+            val source = GlyphPreviewSource.resolve(assetCategory, pattern, notificationPattern)
             previewStatus = "Loading pattern…"
-            playGlyphPreview(context, path, brightness, reversePreview, forwardReverse,
+            playGlyphPreview(context, source.path, brightness, reversePreview, source.forwardReverse,
                 onTransport = { physical ->
                     if (requestId == request) previewStatus = if (physical) "Glyph preview" else "On-screen preview · hardware unavailable"
                 },

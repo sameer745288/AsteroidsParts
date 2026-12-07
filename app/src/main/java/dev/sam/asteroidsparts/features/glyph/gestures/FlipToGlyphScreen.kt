@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.gestures
 
+import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import android.content.res.AssetManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -24,7 +25,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
@@ -73,8 +73,8 @@ fun FlipToGlyphScreen(
     val assets = LocalContext.current.assets
     val availablePatterns = remember(assets) { discoverFlipPatterns(assets) }
 
+    val notificationPattern by rememberGlyphState("CallsNotificationsScreen/notificationPattern") { mutableStateOf("Sharp") }
     if (showAnimationPicker) {
-        val notificationPattern by rememberGlyphState("CallsNotificationsScreen/notificationPattern") { mutableStateOf("Sharp") }
         GlyphAnimationPickerScreen(
             title = "Flip to Glyph animation",
             glyphEnabled = glyphEnabled,
@@ -93,24 +93,11 @@ fun FlipToGlyphScreen(
     }
 
     var playing by remember { mutableStateOf(false) }
-    var pulseOn by remember { mutableStateOf(false) }
 
-    // Temporary visual-only pulse: deliberately does not access the hardware.
-    LaunchedEffect(playing, glyphEnabled) {
-        if (!playing || !glyphEnabled) {
-            pulseOn = false
-            playing = false
-            return@LaunchedEffect
-        }
-        repeat(2) {
-            pulseOn = true
-            delay(450)
-            pulseOn = false
-            delay(350)
-        }
-        playing = false
-    }
-
+    val previewLevels = glyphCardPreviewLevels(
+        playing, glyphEnabled, brightness, category = "flip", pattern = animation, notificationPattern = notificationPattern,
+        onFinished = { playing = false }
+    )
 
     val featuresEnabled = glyphEnabled && enabled
 
@@ -126,8 +113,8 @@ fun FlipToGlyphScreen(
         ) {
             // Keep the approved cropped-phone component and its dimensions.
             GlyphOptionPreviewCard(
-                illuminated = glyphEnabled &&
-                    (if (playing) pulseOn else enabled),
+                illuminated = glyphEnabled && (playing || enabled),
+                levels = previewLevels,
                 brightness = brightness,
                 playing = playing,
                 previewEnabled = glyphEnabled,
@@ -186,8 +173,7 @@ fun FlipToGlyphScreen(
             }
 
             Text(
-                text = "These controls are a UI prototype. The preview does not " +
-                    "control hardware or change your actual ringer mode.",
+                text = "Preview the selected pattern. Flip detection and ringer mode changes will be connected later.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -208,7 +194,7 @@ fun FlipToGlyphScreen(
 
 /**
  * Collect the same notification animations used by Clover for Flip to Glyph.
- * The user-facing names are UI-only until CSV playback is connected.
+ * The user-facing names match the bundled CSV assets.
  */
 private fun discoverFlipPatterns(assets: AssetManager): List<String> {
     fun walk(directory: String, depth: Int = 0): List<String> {
