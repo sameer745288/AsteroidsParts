@@ -223,6 +223,13 @@ private class ScaledGlyphPreview(context: Context) : View(context) {
     }
 }
 
+/** Visual-only brightness target shared by the overview and option previews. */
+internal fun glyphPreviewIntensity(enabled: Boolean, brightness: Float): Float {
+    if (!enabled) return 0f
+    // Both themes use the original night-mode brightness response.
+    return .25f + brightness.coerceIn(0f, 1f) * .75f
+}
+
 /** Three independent UI brightness values, unrelated to hardware brightness. */
 data class GlyphPreviewLevels(
     val upperLeft: Float,
@@ -241,11 +248,7 @@ fun GlyphDevicePreview(
     val darkTheme = isSystemInDarkTheme()
 
     val lightIntensity by animateFloatAsState(
-        targetValue = if (enabled) {
-            0.25f + brightness.coerceIn(0f, 1f) * 0.75f
-        } else {
-            0f
-        },
+        targetValue = glyphPreviewIntensity(enabled, brightness),
         animationSpec = tween(250),
         label = "Glyph brightness"
     )
@@ -257,15 +260,15 @@ fun GlyphDevicePreview(
     val inactiveColor = colorResource(R.color.preview_glyph_inactive)
     val activeColor = colorResource(R.color.preview_glyph_active)
 
-    // Light surfaces need a brighter response at low LED levels to read as lit.
-    // Keep zero fully off and preserve the original dark-theme response.
+    // Keep the unlit diffuser visible against the body without a dark outline.
+    // The light-mode resource is accent1_100; retain most of its contrast.
+    // Night mode already has a suitable inactive tone (accent1_600).
+    val offColor = if (darkTheme) inactiveColor else lerp(bodyColor, inactiveColor, .75f)
+
+    // Interpolate once from the unlit diffuser to white, including animated levels.
     fun tint(level: Float): Int {
         val intensity = level.coerceIn(0f, 1f)
-        val remaining = 1f - intensity
-        val visualIntensity = if (darkTheme) intensity else {
-            1f - remaining * remaining * remaining
-        }
-        return lerp(inactiveColor, activeColor, visualIntensity).toArgb()
+        return lerp(offColor, activeColor, intensity).toArgb()
     }
 
     val glyphColor = tint(lightIntensity)

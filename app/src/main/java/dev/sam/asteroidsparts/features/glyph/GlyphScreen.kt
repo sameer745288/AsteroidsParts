@@ -76,6 +76,7 @@ import dev.sam.asteroidsparts.features.glyph.charging.ChargingScreen
 import dev.sam.asteroidsparts.features.glyph.charging.ProgressScreen
 import dev.sam.asteroidsparts.features.glyph.components.GlyphDevicePreview
 import dev.sam.asteroidsparts.features.glyph.components.GlyphPreviewLevels
+import dev.sam.asteroidsparts.features.glyph.components.glyphPreviewIntensity
 import dev.sam.asteroidsparts.features.glyph.gestures.FlipToGlyphScreen
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
 import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
@@ -254,11 +255,7 @@ private fun GlyphOverview(
         ) > 0f
     }
     val animateEntrance = playEntrance && animationsEnabled
-    val settledBrightness = if (glyphEnabled) {
-        0.25f + brightness.coerceIn(0f, 1f) * 0.75f
-    } else {
-        0f
-    }
+    val settledBrightness = glyphPreviewIntensity(glyphEnabled, brightness)
 
     val phoneOpacity = remember { Animatable(if (animateEntrance) 0f else 1f) }
     val upperLeft = remember { Animatable(if (animateEntrance) 0f else settledBrightness) }
