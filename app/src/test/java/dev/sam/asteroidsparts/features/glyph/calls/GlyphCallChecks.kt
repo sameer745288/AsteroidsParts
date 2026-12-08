@@ -34,13 +34,13 @@ internal object GlyphCallChecks {
         check(CallPlaybackConfig.resolve(true, settings, policy, "a") == CallPlaybackConfig("Ripple", false, 3))
         check(CallPlaybackConfig.resolve(true, settings, policy, "b") == CallPlaybackConfig("Anna", true, 3))
         for (key in listOf(null, "unknown")) {
-            check(CallPlaybackConfig.resolve(true, settings, policy, key) == CallPlaybackConfig("Dolphin", true, 3))
+            check(CallPlaybackConfig.resolve(true, settings, policy, key) == CallPlaybackConfig("Dolphin", true, 3, sync = true, contactKey = key))
         }
         check(CallPlaybackConfig.resolve(false, settings, policy, "a") == null)
         check(CallPlaybackConfig.resolve(true, settings.copy(callEnabled = false), policy, "a") == null)
         check(CallPlaybackConfig.resolve(true, settings, GlyphRuntimePolicy.Blocked.POWER_SAVE, "a") == null)
         val removed = settings.copy(contactCalls = settings.contactCalls - "a")
-        check(CallPlaybackConfig.resolve(true, removed, policy, "a") == CallPlaybackConfig("Dolphin", true, 3))
+        check(CallPlaybackConfig.resolve(true, removed, policy, "a") == CallPlaybackConfig("Dolphin", true, 3, sync = true, contactKey = "a"))
     }
 
     fun duplicateCallerEvents() {
@@ -76,10 +76,10 @@ internal object GlyphCallChecks {
     fun savedPatternAndBrightness() {
         val settings = GlyphSettings(callEnabled = true, callPattern = "Ripple", callReversed = true, brightnessLevel = 8)
         val policy = GlyphRuntimePolicy.evaluate(settings, false)
-        check(CallPlaybackConfig.resolve(true, settings, policy) == CallPlaybackConfig("Ripple", true, 8))
+        check(CallPlaybackConfig.resolve(true, settings, policy) == CallPlaybackConfig("Ripple", true, 8, sync = true))
         check(CallPlaybackConfig.resolve(false, settings, policy) == null)
         check(CallPlaybackConfig.resolve(true, settings.copy(callSync = false), policy) ==
-            CallPlaybackConfig.resolve(true, settings, policy)) // fallback until ringtone sync is implemented
+            CallPlaybackConfig("Ripple", true, 8, sync = false))
         check(!GlyphSettings().callEnabled)
     }
 }

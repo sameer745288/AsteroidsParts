@@ -159,7 +159,7 @@ fun CallAnimationScreen(
             SettingsGroup(title = "Animation") {
                 SwitchPreference(
                     title = "Sync with ringtone",
-                    summary = "Ringtone sync pending · fallback pattern used",
+                    summary = "Use embedded Glyph animation when supported",
                     checked = syncWithRingtone, enabled = glyphEnabled,
                     onCheckedChange = onSyncChange, index = 0, count = 4
                 )
@@ -215,7 +215,7 @@ fun CallAnimationScreen(
             Text("Sample calling apps for UI testing; installed app discovery will be added later.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
-            Text(if (glyphEnabled) "Preview the selected pattern. Ringtone synchronization and call detection will be connected later."
+            Text(if (glyphEnabled) "Incoming calls use embedded ringtone animations when available, or the selected fallback. Live Preview plays the fallback pattern."
                 else "Turn on Glyph lights to use these settings.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))

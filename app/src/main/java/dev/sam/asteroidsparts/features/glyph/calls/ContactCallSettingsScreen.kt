@@ -303,7 +303,7 @@ private fun ContactAnimationEditor(
                         }
                     }
                 }
-                Text("This pattern overrides the global call animation for $name. Uses this pattern when caller identification is available. Ringtone synchronization is not connected yet.",
+                Text("This pattern overrides the global call animation for $name. Uses this pattern when caller identification is available. Contact-specific patterns take priority over embedded ringtone animations.",
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 12.dp))
             }

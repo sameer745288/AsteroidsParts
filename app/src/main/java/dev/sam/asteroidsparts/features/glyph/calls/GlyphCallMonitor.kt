@@ -162,19 +162,23 @@ internal class GlyphCallMonitor(
 
     private suspend fun play(config: CallPlaybackConfig) {
         try {
-            Log.d(TAG, "Playing configured call animation: ${config.pattern}, reverse=${config.reverse}")
-            val path = GlyphPreviewSource.resolve("call", config.pattern).path
-            val animation = withContext(Dispatchers.IO) {
+            // Public APIs do not identify the actual audio stream or per-SIM ringtone reliably.
+            // Until native Telecom integration, use embedded data only for confirmed single-SIM calls.
+            val embedded = if (config.sync && singleSimConfirmed) CallRingtoneSource.load(app, config.contactKey) else null
+            val animation = embedded ?: withContext(Dispatchers.IO) {
+                val path = GlyphPreviewSource.resolve("call", config.pattern).path
                 app.assets.open(path).reader().use { GlyphAnimation.parseCsv(it) }
             }
+            if (embedded != null) Log.d(TAG, "Playing embedded ringtone animation: frames=${animation.frameCount}, reverse=${config.reverse}")
+            else Log.d(TAG, "Playing configured call animation: ${config.pattern}, reverse=${config.reverse}")
             // Bound each session; re-open between cycles so the adapter can release its wake lock.
-            require(animation.frameCount <= 30 * GlyphAnimation.FPS)
+            require(animation.frameCount <= GlyphAnimation.MAX_FRAMES)
             while (currentCoroutineContext().isActive) {
                 val wake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AsteroidsParts:CallPulse")
                 val result = try {
-                    wake.acquire(35_000L)
+                    wake.acquire(65_000L)
                     // Preempt ordinary playback, then wait for its cleanup.
-                    withTimeoutOrNull(32_000L) {
+                    withTimeoutOrNull(62_000L) {
                         controller.playCall { level ->
                             withHardware { hardware, physical ->
                                 check(physical) { "Physical Glyph transport unavailable" }
