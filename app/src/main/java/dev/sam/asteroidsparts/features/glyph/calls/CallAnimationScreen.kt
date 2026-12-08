@@ -20,7 +20,9 @@ import dev.sam.asteroidsparts.features.glyph.alerts.CallsNotificationsScreen
 import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
-import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
+import dev.sam.asteroidsparts.features.glyph.data.AppCallRule
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
@@ -45,40 +47,42 @@ fun CallAnimationScreen(
     val navigation = LocalGlyphNavigation.current
     val showPatterns = navigation.has("call-pattern")
     val showContacts = navigation.has("contacts")
-    val activeApp = navigation.index("call-app", -1)
-    var appEnabled by rememberGlyphState("CallAnimationScreen/appEnabled") { mutableStateOf(ArrayList(List(demoCallingApps.size) { true })) }
-    var appPatterns by rememberGlyphState("CallAnimationScreen/appPatterns") { mutableStateOf(ArrayList(List(demoCallingApps.size) { "Dolphin" })) }
-    var appReversed by rememberGlyphState("CallAnimationScreen/appReversed") { mutableStateOf(ArrayList(List(demoCallingApps.size) { false })) }
-    var appConfigured by rememberGlyphState("CallAnimationScreen/appConfigured") { mutableStateOf(ArrayList(List(demoCallingApps.size) { false })) }
+    val context = LocalContext.current
+    val repository = remember(context) { GlyphSettingsRepository.get(context) }
+    val saved by repository.state.collectAsState()
+    val rules = (saved as? GlyphSettingsState.Ready)?.settings?.appCalls.orEmpty()
+    val ready = saved is GlyphSettingsState.Ready
+    var installed by remember { mutableStateOf<List<InstalledCallingApp>>(emptyList()) }
+    var appsLoaded by remember { mutableStateOf(false) }
+    var showAll by remember { mutableStateOf(false) }
+    var appSearch by remember { mutableStateOf("") }
+    LaunchedEffect(context) {
+        installed = InstalledCallingApps.list(context)
+        appsLoaded = true
+    }
+    val activePackage = navigation.value("call-app")?.takeIf { it.startsWith("pkg:") }?.removePrefix("pkg:")
+    fun changeRule(pkg: String, change: (AppCallRule) -> AppCallRule) {
+        repository.submit { settings -> settings.copy(appCalls = settings.appCalls +
+            (pkg to change(settings.appCalls[pkg] ?: AppCallRule()))) }
+    }
     var playing by remember { mutableStateOf(false) }
     val assets = LocalContext.current.assets
     val patterns = remember(assets) { discoverCallPatterns(assets) }
     val colors = MaterialTheme.colorScheme
 
-    if (activeApp in demoCallingApps.indices) {
-        val index = activeApp
+    if (activePackage != null) {
+        val app = installed.firstOrNull { it.packageName == activePackage }
+        val rule = rules[activePackage] ?: AppCallRule()
         ThirdPartyCallAppScreen(
-            app = demoCallingApps[index], glyphEnabled = glyphEnabled,
-            brightness = brightness, enabled = appEnabled[index],
-            pattern = appPatterns[index], reversed = appReversed[index],
-            configured = appConfigured[index], bundledPatterns = patterns,
-            onEnabledChange = { value ->
-                appEnabled = ArrayList(appEnabled).apply { set(index, value) }
-                appConfigured = ArrayList(appConfigured).apply { set(index, true) }
-            },
-            onPatternChange = { value ->
-                appPatterns = ArrayList(appPatterns).apply { set(index, value) }
-                appConfigured = ArrayList(appConfigured).apply { set(index, true) }
-            },
-            onReverseChange = { value ->
-                appReversed = ArrayList(appReversed).apply { set(index, value) }
-                appConfigured = ArrayList(appConfigured).apply { set(index, true) }
-            },
+            app = app?.label ?: activePackage, glyphEnabled = glyphEnabled && ready && app != null,
+            brightness = brightness, enabled = rule.enabled,
+            pattern = rule.pattern, reversed = rule.reverse,
+            configured = activePackage in rules, bundledPatterns = patterns,
+            onEnabledChange = { value -> changeRule(activePackage) { it.copy(enabled = value) } },
+            onPatternChange = { value -> changeRule(activePackage) { it.copy(pattern = value) } },
+            onReverseChange = { value -> changeRule(activePackage) { it.copy(reverse = value) } },
             onDelete = {
-                appEnabled = ArrayList(appEnabled).apply { set(index, true) }
-                appPatterns = ArrayList(appPatterns).apply { set(index, "Dolphin") }
-                appReversed = ArrayList(appReversed).apply { set(index, false) }
-                appConfigured = ArrayList(appConfigured).apply { set(index, false) }
+                repository.submit { it.copy(appCalls = it.appCalls - activePackage) }
                 navigation.close()
             },
             onBack = { navigation.close() }
@@ -196,23 +200,29 @@ fun CallAnimationScreen(
                     })
             }
             SettingsGroup(title = "Third-party apps") {
-                demoCallingApps.forEachIndexed { index, app ->
+                val visible = installed.filter { app ->
+                    (showAll || app.packageName in InstalledCallingApps.suggested || app.packageName in rules) &&
+                        (app.label.contains(appSearch, ignoreCase = true) || app.packageName.contains(appSearch, ignoreCase = true))
+                }
+                visible.forEachIndexed { index, app ->
+                    val rule = rules[app.packageName] ?: AppCallRule()
                     ThirdPartyCallAppRow(
-                        app = app, checked = appEnabled[index],
-                        pattern = appPatterns[index], reversed = appReversed[index],
-                        glyphEnabled = glyphEnabled, index = index, count = demoCallingApps.size,
-                        onCheckedChange = { value ->
-                            appEnabled = ArrayList(appEnabled).apply { set(index, value) }
-                            appConfigured = ArrayList(appConfigured).apply { set(index, true) }
-                        },
-                        onClick = {
-                            playing = false
-                            navigation.open("call-app", index)
-                        }
+                        app = app.label, packageName = app.packageName,
+                        checked = rule.enabled, pattern = rule.pattern, reversed = rule.reverse,
+                        glyphEnabled = glyphEnabled && ready, index = index, count = visible.size,
+                        onCheckedChange = { value -> changeRule(app.packageName) { it.copy(enabled = value) } },
+                        onClick = { playing = false; navigation.open("call-app", "pkg:${app.packageName}") }
                     )
                 }
+                if (visible.isEmpty()) Text(if (appsLoaded) "No matching apps" else "Loading apps…",
+                    modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             }
-            Text("Sample calling apps for UI testing; installed app discovery will be added later.",
+            TextButton(onClick = { showAll = !showAll; appSearch = "" }) {
+                Text(if (showAll) "Show suggested apps" else "Show all installed apps")
+            }
+            if (showAll) OutlinedTextField(value = appSearch, onValueChange = { appSearch = it },
+                label = { Text("Search apps") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("Enable individual apps to use their incoming call notifications. Notification access is required; app compatibility varies.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
             Text(if (glyphEnabled) "Incoming calls use embedded ringtone animations when available, or the selected fallback. Live Preview plays the fallback pattern."

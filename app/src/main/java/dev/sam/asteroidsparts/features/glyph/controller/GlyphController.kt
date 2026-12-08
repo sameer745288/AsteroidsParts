@@ -44,6 +44,10 @@ internal class GlyphController private constructor(context: Context) {
     }.stateIn(scope, SharingStarted.Eagerly,
         GlyphRuntimePolicy.evaluate((settings.state.value as? GlyphSettingsState.Ready)?.settings, powerSave.value))
 
+    private val cellularState = MutableStateFlow(false)
+    val cellularRinging: StateFlow<Boolean> = cellularState
+    fun setCellularRinging(ringing: Boolean) { cellularState.value = ringing }
+
     private val coordinator = GlyphPlaybackCoordinator(policy, outputLock)
 
     suspend fun play(action: suspend (Int) -> Unit): GlyphPlaybackResult = coordinator.play(action)

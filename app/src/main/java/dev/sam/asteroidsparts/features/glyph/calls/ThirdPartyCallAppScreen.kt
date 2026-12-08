@@ -1,6 +1,8 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
+import android.content.pm.PackageManager
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -12,6 +14,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -31,12 +40,10 @@ import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.SwitchPreference
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
-// Illustrative entries only. These do not represent discovered installed apps.
-internal val demoCallingApps = listOf("Signal", "Telegram", "WhatsApp")
 
 @Composable
 internal fun ThirdPartyCallAppRow(
-    app: String, checked: Boolean, pattern: String, reversed: Boolean,
+    app: String, packageName: String, checked: Boolean, pattern: String, reversed: Boolean,
     glyphEnabled: Boolean, index: Int, count: Int,
     onCheckedChange: (Boolean) -> Unit, onClick: () -> Unit
 ) {
@@ -51,7 +58,7 @@ internal fun ThirdPartyCallAppRow(
                 .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                DemoAppIcon(app)
+                InstalledAppIcon(packageName, app)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(app, style = MaterialTheme.typography.titleMedium,
                         color = colors.onSurface.copy(alpha = alpha))
@@ -73,8 +80,36 @@ internal fun ThirdPartyCallAppRow(
     }
 }
 
+/** Render the installed application's own icon, without Monet tint or a forced circular mask. */
 @Composable
-private fun DemoAppIcon(app: String) {
+private fun InstalledAppIcon(packageName: String, app: String) {
+    val context = LocalContext.current.applicationContext
+    val sizePx = with(LocalDensity.current) { 40.dp.roundToPx().coerceAtLeast(1) }
+    key(context, packageName, sizePx) {
+        val bitmap by produceState<ImageBitmap?>(initialValue = null) {
+            value = withContext(Dispatchers.IO) {
+                try {
+                    context.packageManager.getApplicationIcon(packageName)
+                        .toBitmap(width = sizePx, height = sizePx)
+                        .asImageBitmap()
+                } catch (_: PackageManager.NameNotFoundException) {
+                    null
+                } catch (_: RuntimeException) {
+                    null
+                }
+            }
+        }
+        val icon = bitmap
+        if (icon != null) {
+            Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(40.dp))
+        } else {
+            AppInitialIcon(app)
+        }
+    }
+}
+
+@Composable
+private fun AppInitialIcon(app: String) {
     Surface(Modifier.size(40.dp), shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
@@ -84,7 +119,7 @@ private fun DemoAppIcon(app: String) {
     }
 }
 
-/** App-specific configuration. CallAnimationScreen owns all prototype settings. */
+/** App-specific configuration. CallAnimationScreen persists app rules by package name. */
 @Composable
 internal fun ThirdPartyCallAppScreen(
     app: String, glyphEnabled: Boolean, brightness: Float,
@@ -158,14 +193,14 @@ internal fun ThirdPartyCallAppScreen(
                         Column(Modifier.weight(1f)) {
                             Text("Delete settings", style = MaterialTheme.typography.titleMedium,
                                 color = colors.error.copy(alpha = if (configured) 1f else .38f))
-                            Text("Restore default app configuration", style = MaterialTheme.typography.bodyMedium,
+                            Text("Remove this app’s custom rule and disable call animations", style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant.copy(alpha = if (configured) 1f else .38f))
                         }
                         if (configured) SettingsArrow()
                     }
                 }
             }
-            Text("Sample app · Pattern preview is available. Calling app discovery and call detection are not connected yet.",
+            Text("Incoming call notifications from this app can trigger the selected pattern when notification access is enabled.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
         }
@@ -173,7 +208,7 @@ internal fun ThirdPartyCallAppScreen(
     if (confirmDelete) {
         AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground, onDismissRequest = { confirmDelete = false },
             title = { Text("Delete settings?") },
-            text = { Text("Restore the default call animation settings for $app?") },
+            text = { Text("Remove the custom call animation settings and disable Glyph calls for $app?") },
             confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) {
                 Text("Delete", color = colors.error) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })

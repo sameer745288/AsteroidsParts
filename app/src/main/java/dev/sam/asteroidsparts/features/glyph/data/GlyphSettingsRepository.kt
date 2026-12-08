@@ -58,6 +58,7 @@ internal class GlyphSettingsRepository(
         val callPattern = stringPreferencesKey("call_pattern")
         val callReversed = booleanPreferencesKey("call_reversed")
         val callSync = booleanPreferencesKey("call_sync")
+        val appCalls = stringPreferencesKey("app_call_rules")
         val contactCalls = stringPreferencesKey("contact_call_rules")
         val notificationPattern = stringPreferencesKey("notification_pattern")
         val charging = booleanPreferencesKey("charging_enabled")
@@ -81,6 +82,7 @@ internal class GlyphSettingsRepository(
         callPattern = prefs[Keys.callPattern] ?: "Dolphin",
         callReversed = prefs[Keys.callReversed] ?: false,
         callSync = prefs[Keys.callSync] ?: true,
+        appCalls = decodeAppCalls(prefs[Keys.appCalls]),
         contactCalls = decodeContactCalls(prefs[Keys.contactCalls]),
         notificationPattern = prefs[Keys.notificationPattern] ?: "Sharp",
         chargingEnabled = prefs[Keys.charging] ?: false,
@@ -91,6 +93,25 @@ internal class GlyphSettingsRepository(
         mediaProgressEnabled = prefs[Keys.mediaProgress] ?: false,
         volumeIndicatorEnabled = prefs[Keys.volume] ?: false,
     )
+
+    private fun decodeAppCalls(raw: String?): Map<String, AppCallRule> {
+        val json = runCatching { JSONObject(raw ?: "{}") }.getOrNull() ?: return emptyMap()
+        return buildMap {
+            for (key in json.keys()) {
+                val item = json.optJSONObject(key) ?: continue
+                val pattern = item.optString("pattern")
+                if (key.isNotBlank() && pattern.isNotBlank()) {
+                    put(key, AppCallRule(item.optBoolean("enabled"), pattern, item.optBoolean("reverse")))
+                }
+            }
+        }
+    }
+
+    private fun encodeAppCalls(rules: Map<String, AppCallRule>): String = JSONObject().apply {
+        for ((key, rule) in rules) {
+            put(key, JSONObject().put("enabled", rule.enabled).put("pattern", rule.pattern).put("reverse", rule.reverse))
+        }
+    }.toString()
 
     private fun decodeContactCalls(raw: String?): Map<String, ContactCallRule> {
         val json = runCatching { JSONObject(raw ?: "{}") }.getOrNull() ?: return emptyMap()
@@ -158,6 +179,7 @@ internal class GlyphSettingsRepository(
             prefs[Keys.callPattern] = next.callPattern
             prefs[Keys.callReversed] = next.callReversed
             prefs[Keys.callSync] = next.callSync
+            prefs[Keys.appCalls] = encodeAppCalls(next.appCalls)
             prefs[Keys.contactCalls] = encodeContactCalls(next.contactCalls)
             prefs[Keys.notificationPattern] = next.notificationPattern
             prefs[Keys.charging] = next.chargingEnabled

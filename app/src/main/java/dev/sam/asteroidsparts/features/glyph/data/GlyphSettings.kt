@@ -17,6 +17,7 @@ internal data class GlyphSettings(
     val callPattern: String = "Dolphin",
     val callReversed: Boolean = false,
     val callSync: Boolean = true,
+    val appCalls: Map<String, AppCallRule> = emptyMap(),
     val contactCalls: Map<String, ContactCallRule> = emptyMap(),
     val notificationPattern: String = "Sharp",
     val chargingEnabled: Boolean = false,

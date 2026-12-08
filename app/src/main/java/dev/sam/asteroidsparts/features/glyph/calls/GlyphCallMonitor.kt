@@ -124,6 +124,11 @@ internal class GlyphCallMonitor(
             } catch (error: Exception) { Log.w(TAG, "Caller identity receiver unavailable: ${error.javaClass.simpleName}") }
         }
         scope.launch {
+            calls.map { it.selected() != null }.distinctUntilChanged().collect { ringing ->
+                controller.setCellularRinging(ringing)
+            }
+        }
+        scope.launch {
             // Briefly wait for the optional identity broadcast before starting a fallback pattern.
             val resolved = calls.map { it.selected() }.distinctUntilChanged()
                 .transformLatest<Pair<Int, IncomingCallerState>?, Pair<Boolean, String?>> { selected ->
@@ -200,6 +205,7 @@ internal class GlyphCallMonitor(
 
     fun close() {
         started = false
+        controller.setCellularRinging(false)
         if (identityReceiverRegistered) {
             runCatching { app.unregisterReceiver(identityReceiver) }
             identityReceiverRegistered = false

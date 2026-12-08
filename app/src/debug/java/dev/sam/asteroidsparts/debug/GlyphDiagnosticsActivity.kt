@@ -178,6 +178,11 @@ class GlyphDiagnosticsActivity : Activity() {
             stopService(Intent(this, GlyphCallTestService::class.java))
             Toast.makeText(this, "Call monitor stopped", Toast.LENGTH_SHORT).show()
         }
+        label("Third-party calls test (debug only)")
+        label("Enable an app under Calls, then grant notification access. Revoke access to stop the listener.")
+        button("Manage third-party call notification access") {
+            startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
         button("Close diagnostics") { finish() }
         setContentView(ScrollView(this).apply { addView(layout) })
         updateButtons()

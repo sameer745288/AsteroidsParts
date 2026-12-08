@@ -37,6 +37,7 @@ class GlyphSettingsRepositoryTest {
             flipToGlyphEnabled = true, flipAnimationEnabled = true,
             flipPattern = "Default", flipRingerMode = FlipRingerMode.VIBRATE,
             callEnabled = true, callPattern = "Ripple", callReversed = true, callSync = false,
+            appCalls = mapOf("com.whatsapp" to AppCallRule(true, "Anna", true)),
             contactCalls = mapOf("test-lookup-key" to ContactCallRule("Dolphin", true)),
             notificationPattern = "Sharp", chargingEnabled = true, chargingStrip = GlyphStrip.RIGHT,
             chargingDirection = GlyphFillDirection.REVERSE,
@@ -70,6 +71,7 @@ class GlyphSettingsRepositoryTest {
                 repo.submit { it.copy(flipAnimationEnabled = true) }
                 repo.submit { it.copy(flipPattern = "Default", flipRingerMode = FlipRingerMode.VIBRATE, notificationPattern = "Sharp") }
                 repo.submit { it.copy(callEnabled = true, callPattern = "Ripple", callReversed = true, callSync = false) }
+                repo.submit { it.copy(appCalls = it.appCalls + ("com.whatsapp" to AppCallRule(true, "Anna", true))) }
                 repo.submit { it.copy(contactCalls = it.contactCalls + ("test-lookup-key" to ContactCallRule("Dolphin", true))) }
                 repo.submit { it.copy(chargingEnabled = true) }
                 repo.submit { it.copy(chargingDirection = GlyphFillDirection.REVERSE) }

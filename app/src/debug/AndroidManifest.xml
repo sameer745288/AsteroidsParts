@@ -32,6 +32,14 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Opt-in developer diagnostics for cellular call Glyph playback" />
         </service>
+        <service android:name=".debug.GlyphVoipNotificationService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:label="AsteroidsParts call diagnostics">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
         <activity android:name=".debug.GlyphDiagnosticsActivity"
             android:exported="true"
             android:label="Glyph diagnostics" />
