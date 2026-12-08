@@ -5,6 +5,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <queries>
         <package android:name="com.nothing.thirdparty" />
     </queries>
@@ -22,6 +23,13 @@
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Opt-in developer hardware diagnostics for face-down Glyph gestures" />
+        </service>
+        <service android:name=".debug.GlyphCallTestService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Opt-in developer diagnostics for cellular call Glyph playback" />
         </service>
         <activity android:name=".debug.GlyphDiagnosticsActivity"
             android:exported="true"

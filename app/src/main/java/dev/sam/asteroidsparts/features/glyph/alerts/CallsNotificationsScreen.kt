@@ -21,17 +21,14 @@ fun CallsNotificationsScreen(
     onBack: () -> Unit
 ) {
     val navigation = LocalGlyphNavigation.current
-    var callEnabled by rememberGlyphState("CallsNotificationsScreen/callEnabled") { mutableStateOf(false) }
     var notificationEnabled by rememberGlyphState("CallsNotificationsScreen/notificationEnabled") { mutableStateOf(false) }
     // Global call configuration, shared by the overview and editor.
-    var callSync by rememberGlyphState("CallsNotificationsScreen/callSync") { mutableStateOf(true) }
-    var callPattern by rememberGlyphState("CallsNotificationsScreen/callPattern") { mutableStateOf("Dolphin") }
-    var callReversed by rememberGlyphState("CallsNotificationsScreen/callReversed") { mutableStateOf(false) }
     // Global notification configuration, shared by overview and editor.
     var notificationSync by rememberGlyphState("CallsNotificationsScreen/notificationSync") { mutableStateOf(true) }
     val context = LocalContext.current
     val repository = remember(context.applicationContext) { GlyphSettingsRepository.get(context) }
     val saved by repository.state.collectAsState()
+    val callSettings = (saved as? GlyphSettingsState.Ready)?.settings
     val notificationPattern = (saved as? GlyphSettingsState.Ready)?.settings?.notificationPattern ?: "Sharp"
     var notificationReversed by rememberGlyphState("CallsNotificationsScreen/notificationReversed") { mutableStateOf(false) }
     if (category == AlertCategory.Notifications && navigation.has("essential")) {
@@ -43,14 +40,14 @@ fun CallsNotificationsScreen(
         CallAnimationScreen(
             glyphEnabled = glyphEnabled,
             brightness = brightness,
-            enabled = callEnabled,
-            onEnabledChange = { callEnabled = it },
-            syncWithRingtone = callSync,
-            onSyncChange = { callSync = it },
-            selectedPattern = callPattern,
-            onPatternChange = { callPattern = it },
-            reversed = callReversed,
-            onReverseChange = { callReversed = it },
+            enabled = callSettings?.callEnabled ?: false,
+            onEnabledChange = { value -> repository.submit { it.copy(callEnabled = value) } },
+            syncWithRingtone = callSettings?.callSync ?: true,
+            onSyncChange = { value -> repository.submit { it.copy(callSync = value) } },
+            selectedPattern = callSettings?.callPattern ?: "Dolphin",
+            onPatternChange = { value -> repository.submit { it.copy(callPattern = value) } },
+            reversed = callSettings?.callReversed ?: false,
+            onReverseChange = { value -> repository.submit { it.copy(callReversed = value) } },
             onBack = onBack
         )
     } else {

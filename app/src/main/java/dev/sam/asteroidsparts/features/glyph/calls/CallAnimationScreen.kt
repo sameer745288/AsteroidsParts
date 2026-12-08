@@ -159,7 +159,7 @@ fun CallAnimationScreen(
             SettingsGroup(title = "Animation") {
                 SwitchPreference(
                     title = "Sync with ringtone",
-                    summary = "Use animation from ringtone (when available)",
+                    summary = "Ringtone sync pending · fallback pattern used",
                     checked = syncWithRingtone, enabled = glyphEnabled,
                     onCheckedChange = onSyncChange, index = 0, count = 4
                 )

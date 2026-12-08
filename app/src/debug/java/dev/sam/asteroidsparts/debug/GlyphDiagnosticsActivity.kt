@@ -159,6 +159,18 @@ class GlyphDiagnosticsActivity : Activity() {
             stopService(Intent(this, GlyphFlipTestService::class.java))
             Toast.makeText(this, "Flip monitor stopped", Toast.LENGTH_SHORT).show()
         }
+        label("Incoming calls test (debug only)")
+        label("Disable Clover calls, enable AsteroidsParts calls, then start monitoring the default voice SIM.")
+        button("Start call monitor") {
+            val needed = listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.POST_NOTIFICATIONS)
+                .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), 603)
+            else startCallMonitor()
+        }
+        button("Stop call monitor") {
+            stopService(Intent(this, GlyphCallTestService::class.java))
+            Toast.makeText(this, "Call monitor stopped", Toast.LENGTH_SHORT).show()
+        }
         button("Close diagnostics") { finish() }
         setContentView(ScrollView(this).apply { addView(layout) })
         updateButtons()
@@ -182,10 +194,24 @@ class GlyphDiagnosticsActivity : Activity() {
         }
     }
 
+    private fun startCallMonitor() {
+        if (checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Phone permission required", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            startForegroundService(Intent(this, GlyphCallTestService::class.java))
+            Toast.makeText(this, "Call monitor requested", Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Could not start call monitor: ${error.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 601 && !isFinishing) startChargingMonitor()
         if (requestCode == 602 && !isFinishing) startFlipMonitor()
+        if (requestCode == 603 && !isFinishing) startCallMonitor()
     }
 
     override fun onStart() {

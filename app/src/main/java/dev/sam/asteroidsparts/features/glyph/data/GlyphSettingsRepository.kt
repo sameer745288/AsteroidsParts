@@ -53,6 +53,10 @@ internal class GlyphSettingsRepository(
         val flipAnimation = booleanPreferencesKey("flip_animation_enabled")
         val flipPattern = stringPreferencesKey("flip_pattern")
         val flipRinger = stringPreferencesKey("flip_ringer_mode")
+        val callEnabled = booleanPreferencesKey("call_enabled")
+        val callPattern = stringPreferencesKey("call_pattern")
+        val callReversed = booleanPreferencesKey("call_reversed")
+        val callSync = booleanPreferencesKey("call_sync")
         val notificationPattern = stringPreferencesKey("notification_pattern")
         val charging = booleanPreferencesKey("charging_enabled")
         val strip = stringPreferencesKey("charging_strip")
@@ -71,6 +75,10 @@ internal class GlyphSettingsRepository(
         flipAnimationEnabled = prefs[Keys.flipAnimation] ?: false,
         flipPattern = prefs[Keys.flipPattern] ?: "Use notification animation (forwards-reverse)",
         flipRingerMode = FlipRingerMode.restore(prefs[Keys.flipRinger]),
+        callEnabled = prefs[Keys.callEnabled] ?: false,
+        callPattern = prefs[Keys.callPattern] ?: "Dolphin",
+        callReversed = prefs[Keys.callReversed] ?: false,
+        callSync = prefs[Keys.callSync] ?: true,
         notificationPattern = prefs[Keys.notificationPattern] ?: "Sharp",
         chargingEnabled = prefs[Keys.charging] ?: false,
         chargingStrip = GlyphSettings.restoreStrip(prefs[Keys.strip]),
@@ -124,6 +132,10 @@ internal class GlyphSettingsRepository(
             prefs[Keys.flipAnimation] = next.flipAnimationEnabled
             prefs[Keys.flipPattern] = next.flipPattern
             prefs[Keys.flipRinger] = next.flipRingerMode.name
+            prefs[Keys.callEnabled] = next.callEnabled
+            prefs[Keys.callPattern] = next.callPattern
+            prefs[Keys.callReversed] = next.callReversed
+            prefs[Keys.callSync] = next.callSync
             prefs[Keys.notificationPattern] = next.notificationPattern
             prefs[Keys.charging] = next.chargingEnabled
             prefs[Keys.strip] = next.chargingStrip.name

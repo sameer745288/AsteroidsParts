@@ -36,6 +36,7 @@ class GlyphSettingsRepositoryTest {
             enabled = false, brightnessLevel = 8, batterySaver = true,
             flipToGlyphEnabled = true, flipAnimationEnabled = true,
             flipPattern = "Default", flipRingerMode = FlipRingerMode.VIBRATE,
+            callEnabled = true, callPattern = "Ripple", callReversed = true, callSync = false,
             notificationPattern = "Sharp", chargingEnabled = true, chargingStrip = GlyphStrip.RIGHT,
             chargingDirection = GlyphFillDirection.REVERSE,
             progressDirection = GlyphFillDirection.FORWARD,
@@ -67,6 +68,7 @@ class GlyphSettingsRepositoryTest {
                 repo.submit { it.copy(flipToGlyphEnabled = true) }
                 repo.submit { it.copy(flipAnimationEnabled = true) }
                 repo.submit { it.copy(flipPattern = "Default", flipRingerMode = FlipRingerMode.VIBRATE, notificationPattern = "Sharp") }
+                repo.submit { it.copy(callEnabled = true, callPattern = "Ripple", callReversed = true, callSync = false) }
                 repo.submit { it.copy(chargingEnabled = true) }
                 repo.submit { it.copy(chargingDirection = GlyphFillDirection.REVERSE) }
                 repo.submit { it.copy(progressDirection = GlyphFillDirection.REVERSE) }
