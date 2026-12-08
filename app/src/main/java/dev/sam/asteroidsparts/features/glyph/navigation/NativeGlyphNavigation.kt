@@ -199,6 +199,9 @@ private val LocalGlyphSession = staticCompositionLocalOf<GlyphSession> {
 }
 
 @Composable
+internal fun currentGlyphSession(): GlyphSession = LocalGlyphSession.current
+
+@Composable
 internal fun <T> rememberGlyphState(key: String, initial: () -> MutableState<T>): MutableState<T> {
     val session = LocalGlyphSession.current
     return remember(session, key) { session.state(key, initial) }

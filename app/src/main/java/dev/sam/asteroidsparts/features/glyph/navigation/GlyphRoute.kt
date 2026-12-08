@@ -30,7 +30,8 @@ internal data class GlyphRoute private constructor(val segments: List<String>) {
                         else -> return null
                     }
                     "contacts" -> if (value == "1") setOf("contact") else return null
-                    "contact" -> if (index != null && index >= 0) setOf("contact-pattern") else return null
+                    "contact" -> if ((index != null && index >= 0) ||
+                        (value.startsWith("key:") && value.length in 5..4096)) setOf("contact-pattern") else return null
                     "call-app" -> if (index != null && index >= 0) setOf("call-app-pattern") else return null
                     "notification-app" -> if (index != null && index >= 0) setOf("notification-editor") else return null
                     "notification-editor" -> if (index == -2 || (index != null && index >= 0))

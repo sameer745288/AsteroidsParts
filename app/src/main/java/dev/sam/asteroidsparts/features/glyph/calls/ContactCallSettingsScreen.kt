@@ -1,6 +1,17 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
+import dev.sam.asteroidsparts.features.glyph.data.ContactCallRule
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
+import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,6 +41,7 @@ import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
 import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
+import dev.sam.asteroidsparts.features.glyph.navigation.currentGlyphSession
 import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
@@ -37,12 +49,7 @@ import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.SwitchPreference
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
-// Fictional contacts only. Replace with a real contacts repository in the functionality phase.
-private data class DemoCallContact(val name: String)
-private val demoCallContacts = listOf("Alex", "Jamie", "Jordan", "Morgan", "Taylor", "Casey")
-    .sorted().map(::DemoCallContact)
-
-/** UI-only contact picker and editor. No ContactsContract access or hardware writes. */
+/** Real contacts, durable per-contact rules and the original native editor. */
 @Composable
 fun ContactCallSettingsScreen(
     glyphEnabled: Boolean,
@@ -51,19 +58,44 @@ fun ContactCallSettingsScreen(
     defaultPattern: String,
     onBack: () -> Unit
 ) {
-    // Saveable arrays keep the prototype's settings independent for each sample contact.
-    // Empty pattern = no override; use global call settings.
-    var savedPatterns by rememberGlyphState("ContactCallSettingsScreen/savedPatterns") {
-        mutableStateOf(ArrayList(List(demoCallContacts.size) { "" }))
+    val context = LocalContext.current
+    val repository = remember(context) { GlyphSettingsRepository.get(context) }
+    val state by repository.state.collectAsState()
+    val settings = (state as? GlyphSettingsState.Ready)?.settings
+    val rules = settings?.contactCalls.orEmpty()
+    var granted by remember { mutableStateOf(CallContacts.allowed(context)) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val lifecycle = (context as? LifecycleOwner)?.lifecycle
+    DisposableEffect(lifecycle, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                granted = CallContacts.allowed(context)
+                refresh++
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
     }
-    var savedReversed by rememberGlyphState("ContactCallSettingsScreen/savedReversed") {
-        mutableStateOf(ArrayList(List(demoCallContacts.size) { false }))
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        refresh++
+    }
+    var contacts by remember { mutableStateOf<List<CallContact>?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(granted, refresh) {
+        loadFailed = false
+        if (!granted) { contacts = null; return@LaunchedEffect }
+        try { contacts = CallContacts.list(context) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { contacts = null; loadFailed = true }
     }
     var query by rememberGlyphState("ContactCallSettingsScreen/query") { mutableStateOf("") }
     val navigation = LocalGlyphNavigation.current
-    val activeIndex = navigation.index("contact", -1)
-    var draftPattern by rememberGlyphState("ContactCallSettingsScreen/draftPattern") { mutableStateOf("") }
-    var draftReverse by rememberGlyphState("ContactCallSettingsScreen/draftReverse") { mutableStateOf(false) }
+    val session = currentGlyphSession()
+    val activeKey = navigation.value("contact")?.takeIf { it.startsWith("key:") }?.removePrefix("key:")
+    val draftKey = "ContactCallSettingsScreen/draft/${activeKey.orEmpty()}"
+    var draftPattern by rememberGlyphState("$draftKey/pattern") { mutableStateOf("") }
+    var draftReverse by rememberGlyphState("$draftKey/reverse") { mutableStateOf(false) }
     val showPatterns = navigation.has("contact-pattern")
     var confirmDelete by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -73,18 +105,41 @@ fun ContactCallSettingsScreen(
         navigation.close()
     }
 
-    fun openEditor(index: Int) {
-        draftPattern = savedPatterns[index].ifEmpty {
-            defaultPattern.takeIf { it in bundledPatterns }
+    fun openEditor(contact: CallContact) {
+        val key = "ContactCallSettingsScreen/draft/${contact.key}"
+        val rule = rules[contact.key]
+        session.state("$key/pattern") { mutableStateOf("") }.value =
+            rule?.pattern?.takeIf { it in bundledPatterns } ?: defaultPattern.takeIf { it in bundledPatterns }
                 ?: bundledPatterns.firstOrNull() ?: defaultPattern
-        }
-        draftReverse = savedReversed[index]
-        navigation.open("contact", index)
+        session.state("$key/reverse") { mutableStateOf(false) }.value = rule?.reverse ?: false
+        navigation.open("contact", "key:${contact.key}")
     }
 
-    if (activeIndex in demoCallContacts.indices) {
-        val index = activeIndex
-        val contact = demoCallContacts[index]
+    if (activeKey != null && granted && settings != null && contacts != null) {
+        val contact = contacts?.firstOrNull { it.key == activeKey }
+        if (contact == null) {
+            SettingsPage(title = "Contact unavailable", onBack = onBack) { padding ->
+                Column(Modifier.padding(padding).padding(16.dp)) {
+                    Text("This contact is no longer available.")
+                    if (activeKey in rules) TextButton(onClick = {
+                        repository.submit { it.copy(contactCalls = it.contactCalls - activeKey) }
+                        closeEditor()
+                    }) { Text("Delete saved settings") }
+                }
+            }
+            return
+        }
+        if (draftPattern.isEmpty()) {
+            val rule = rules[activeKey]
+            val initial = rule?.pattern?.takeIf { it in bundledPatterns }
+                ?: defaultPattern.takeIf { it in bundledPatterns }
+                ?: bundledPatterns.firstOrNull() ?: defaultPattern
+            LaunchedEffect(activeKey) { draftPattern = initial; draftReverse = rule?.reverse ?: false }
+            SettingsPage(title = "Contact", onBack = onBack) { padding ->
+                Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            return
+        }
         if (showPatterns) {
             GlyphAnimationPickerScreen(
                 title = "Pattern",
@@ -106,13 +161,13 @@ fun ContactCallSettingsScreen(
             brightness = brightness,
             pattern = draftPattern,
             reversed = draftReverse,
-            configured = savedPatterns[index].isNotEmpty(),
+            configured = activeKey in rules,
             canSave = glyphEnabled && draftPattern in bundledPatterns,
             onPattern = { navigation.open("contact-pattern") },
             onReverse = { draftReverse = it },
             onSave = {
-                savedPatterns = ArrayList(savedPatterns).apply { set(index, draftPattern) }
-                savedReversed = ArrayList(savedReversed).apply { set(index, draftReverse) }
+                val rule = ContactCallRule(draftPattern, draftReverse)
+                repository.submit { it.copy(contactCalls = it.contactCalls + (activeKey to rule)) }
                 closeEditor()
             },
             onDelete = { confirmDelete = true },
@@ -125,8 +180,7 @@ fun ContactCallSettingsScreen(
                 text = { Text("${contact.name} will use the global call animation again.") },
                 confirmButton = {
                     TextButton(onClick = {
-                        savedPatterns = ArrayList(savedPatterns).apply { set(index, "") }
-                        savedReversed = ArrayList(savedReversed).apply { set(index, false) }
+                        repository.submit { it.copy(contactCalls = it.contactCalls - activeKey) }
                         closeEditor()
                     }) { Text("Delete", color = colors.error) }
                 },
@@ -136,11 +190,15 @@ fun ContactCallSettingsScreen(
         return
     }
 
-    val matching = demoCallContacts.indices.filter {
-        demoCallContacts[it].name.contains(query.trim(), ignoreCase = true)
+    if (navigation.has("contact") && activeKey == null) {
+        SettingsPage(title = "Contact unavailable", onBack = onBack) { padding ->
+            Text("Open the contact again from the contact list.", modifier = Modifier.padding(padding).padding(16.dp))
+        }
+        return
     }
-    val configured = matching.filter { savedPatterns[it].isNotEmpty() }
-    val other = matching.filter { savedPatterns[it].isEmpty() }
+    val matching = contacts.orEmpty().filter { it.name.contains(query.trim(), ignoreCase = true) }
+    val configured = matching.filter { it.key in rules }
+    val other = matching.filter { it.key !in rules }
 
     SettingsPage(title = "Contacts", onBack = onBack) { padding ->
         Column(
@@ -148,35 +206,44 @@ fun ContactCallSettingsScreen(
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            ContactSearchBar(query = query, onQueryChange = { query = it })
-            Text("Sample contacts · UI preview", style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
-            if (configured.isNotEmpty()) {
-                SettingsGroup(title = "Configured contacts") {
-                    configured.forEachIndexed { row, index ->
-                        ContactPickerRow(
-                            name = demoCallContacts[index].name,
-                            summary = savedPatterns[index] + if (savedReversed[index]) " · Reversed" else "",
-                            index = row, count = configured.size,
-                            onClick = { openEditor(index) }
-                        )
-                    }
+            when {
+                !granted -> {
+                    Text("Allow Contacts access to choose contact-specific Glyph animations.")
+                    Button(onClick = { permission.launch(Manifest.permission.READ_CONTACTS) }) { Text("Allow contacts access") }
                 }
-            }
-            if (other.isNotEmpty()) {
-                SettingsGroup(title = if (configured.isEmpty()) "All contacts" else "All other contacts") {
-                    other.forEachIndexed { row, index ->
-                        ContactPickerRow(name = demoCallContacts[index].name, summary = "Default",
-                            index = row, count = other.size, onClick = { openEditor(index) })
-                    }
+                loadFailed -> {
+                    Text("Unable to load contacts.")
+                    TextButton(onClick = { refresh++ }) { Text("Retry") }
                 }
-            }
-            if (matching.isEmpty()) {
-                Text("No matching contacts", color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp))
+                state is GlyphSettingsState.Unavailable -> Text("Glyph settings unavailable. Please try again.")
+                contacts == null || settings == null -> CircularProgressIndicator()
+                else -> {
+                    ContactSearchBar(query = query, onQueryChange = { query = it })
+                    if (configured.isNotEmpty()) {
+                        SettingsGroup(title = "Configured contacts") {
+                            configured.forEachIndexed { row, contact ->
+                                val rule = rules.getValue(contact.key)
+                                ContactPickerRow(name = contact.name,
+                                    summary = rule.pattern + if (rule.reverse) " · Reversed" else "",
+                                    index = row, count = configured.size, onClick = { openEditor(contact) })
+                            }
+                        }
+                    }
+                    if (other.isNotEmpty()) {
+                        SettingsGroup(title = if (configured.isEmpty()) "All contacts" else "All other contacts") {
+                            other.forEachIndexed { row, contact ->
+                                ContactPickerRow(name = contact.name, summary = "Default",
+                                    index = row, count = other.size, onClick = { openEditor(contact) })
+                            }
+                        }
+                    }
+                    if (matching.isEmpty()) Text("No matching contacts", color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp))
+                }
             }
         }
     }
+
 }
 
 @Composable
@@ -236,7 +303,7 @@ private fun ContactAnimationEditor(
                         }
                     }
                 }
-                Text("This pattern overrides the global call animation for $name. Call detection and ringtone synchronization are not connected yet.",
+                Text("This pattern overrides the global call animation for $name. Uses this pattern when caller identification is available. Ringtone synchronization is not connected yet.",
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 12.dp))
             }

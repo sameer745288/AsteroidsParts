@@ -161,6 +161,13 @@ class GlyphDiagnosticsActivity : Activity() {
         }
         label("Incoming calls test (debug only)")
         label("Disable Clover calls, enable AsteroidsParts calls, then start monitoring the default voice SIM.")
+        label("Optional: caller identification requires Contacts and Call logs access. Single active SIM only. Stop and restart the monitor after granting access.")
+        button("Grant contact identification access") {
+            val needed = listOf(Manifest.permission.READ_CONTACTS, Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.READ_CALL_LOG).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), 604)
+            else Toast.makeText(this, "Contact identification permissions granted", Toast.LENGTH_SHORT).show()
+        }
         button("Start call monitor") {
             val needed = listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.POST_NOTIFICATIONS)
                 .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
