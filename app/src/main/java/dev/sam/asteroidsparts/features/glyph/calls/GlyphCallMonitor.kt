@@ -22,7 +22,7 @@ import dev.sam.asteroidsparts.features.glyph.hardware.GlyphHardware
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-/** Public telephony event source for the current default voice subscription. Main-thread lifecycle. */
+/** Per-subscription cellular events, with optional caller identity broadcasts. Main-thread lifecycle. */
 internal class GlyphCallMonitor(
     context: Context,
     private val withHardware: suspend (suspend (GlyphHardware, Boolean) -> Unit) -> Unit,
@@ -32,80 +32,106 @@ internal class GlyphCallMonitor(
     private val controller = GlyphController.get(app)
     private val power = requireNotNull(app.getSystemService(PowerManager::class.java))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val caller = MutableStateFlow(IncomingCallerState())
+    private val calls = MutableStateFlow(SimCallState())
+    private val subscriptions = app.getSystemService(SubscriptionManager::class.java)
+    private val managers = linkedMapOf<Int, Pair<TelephonyManager, TelephonyCallback>>()
+    private var singleSimConfirmed = false
+    private var started = false
+    private var subscriptionListenerRegistered = false
     private var identityReceiverRegistered = false
-    private var receivedIdentityEvent = false
-    private fun activeSimCount(): Int? = runCatching {
-        app.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoCount
-    }.getOrNull()
-
     private fun canIdentify(): Boolean = CallContacts.allowed(app) &&
         app.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED &&
-        app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED &&
-        activeSimCount() == 1
+        app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
 
     private val identityReceiver = object : BroadcastReceiver() {
         @Suppress("DEPRECATION")
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED || !canIdentify()) return
+            if (!started || !canIdentify()) return
+            if (intent.action != TelephonyManager.ACTION_PHONE_STATE_CHANGED && intent.action != SUBSCRIPTION_PHONE_STATE) return
             val state = intent.getStringExtra(TelephonyManager.EXTRA_STATE) ?: return
+            val tagged = intent.getIntExtra(SubscriptionManager.EXTRA_SUBSCRIPTION_INDEX,
+                SubscriptionManager.INVALID_SUBSCRIPTION_ID).takeIf { SubscriptionManager.isValidSubscriptionId(it) }
+            val sub = resolveBroadcastSubscription(tagged, managers.keys, singleSimConfirmed)
+            if (sub == null) {
+                Log.d(TAG, "Identity broadcast ignored: subscription unavailable or ambiguous")
+                return
+            }
             when (state) {
                 TelephonyManager.EXTRA_STATE_RINGING -> {
-                    receivedIdentityEvent = true
                     val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
-                    Log.d(TAG, "Identity ringing broadcast: numberPresent=${!number.isNullOrBlank()}")
-                    caller.value = caller.value.event(true, number)
+                    Log.d(TAG, "Identity ringing broadcast: sub=$sub, numberPresent=${!number.isNullOrBlank()}")
+                    calls.value = calls.value.event(sub, true, number)
                 }
                 TelephonyManager.EXTRA_STATE_IDLE, TelephonyManager.EXTRA_STATE_OFFHOOK -> {
-                    receivedIdentityEvent = true
-                    caller.value = IncomingCallerState()
+                    calls.value = calls.value.event(sub, false)
                 }
             }
         }
     }
-    private var telephony: TelephonyManager? = null
-    private val callback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
-        override fun onCallStateChanged(state: Int) {
-            if (telephony == null) return
-            Log.d(TAG, "Call state=$state")
-            val isRinging = state == TelephonyManager.CALL_STATE_RINGING
-            // In single-SIM identity mode, one source owns call transitions once broadcasts arrive.
-            // The callback still supplies initial state and fallback when identification is unavailable.
-            if (identityReceiverRegistered && receivedIdentityEvent && canIdentify()) return
-            caller.value = IncomingCallerState(isRinging)
+
+    private val subscriptionListener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
+        override fun onSubscriptionsChanged() { if (started) refreshSubscriptions() }
+    }
+
+    private fun refreshSubscriptions() {
+        val base = app.getSystemService(TelephonyManager::class.java) ?: return
+        val active = runCatching { subscriptions?.activeSubscriptionInfoList?.map { it.subscriptionId }?.toSet() }.getOrNull()
+        val ids = active ?: setOf(SubscriptionManager.getDefaultVoiceSubscriptionId()).filter {
+            SubscriptionManager.isValidSubscriptionId(it)
+        }.toSet()
+        singleSimConfirmed = active?.size == 1
+        for (id in (managers.keys - ids).toList()) {
+            val (manager, callback) = managers.remove(id) ?: continue
+            runCatching { manager.unregisterTelephonyCallback(callback) }
         }
+        calls.value = calls.value.retain(ids)
+        for (id in ids - managers.keys) {
+            val manager = base.createForSubscriptionId(id)
+            val callback = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
+                override fun onCallStateChanged(state: Int) {
+                    if (!started || managers[id]?.second !== this) return
+                    Log.d(TAG, "Call state=$state, sub=$id")
+                    calls.value = calls.value.event(id, state == TelephonyManager.CALL_STATE_RINGING)
+                }
+            }
+            managers[id] = manager to callback
+            try { manager.registerTelephonyCallback(app.mainExecutor, callback) }
+            catch (error: Exception) {
+                managers.remove(id)
+                calls.value = calls.value.event(id, false)
+                Log.w(TAG, "Call registration failed: sub=$id", error)
+            }
+        }
+        Log.i(TAG, "Call subscriptions: active=${active?.size}, registered=${managers.size}")
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun start(): Boolean {
-        if (telephony != null) return true
-        val base = app.getSystemService(TelephonyManager::class.java) ?: return false
-        val sub = SubscriptionManager.getDefaultVoiceSubscriptionId()
-        val manager = if (SubscriptionManager.isValidSubscriptionId(sub)) base.createForSubscriptionId(sub) else base
-        telephony = manager
+        if (started) return true
+        if (app.getSystemService(TelephonyManager::class.java) == null) return false
+        started = true
+        refreshSubscriptions()
         try {
-            manager.registerTelephonyCallback(app.mainExecutor, callback)
-        } catch (error: Exception) {
-            telephony = null
-            Log.w(TAG, "Call registration failed", error)
-            return false
-        }
-        Log.d(TAG, "Identity prerequisites: activeSIMs=${activeSimCount()}, " +
-            "contacts=${CallContacts.allowed(app)}, " +
-            "callLog=${app.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED}, " +
-            "phoneState=${app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED}")
+            subscriptions?.addOnSubscriptionsChangedListener(app.mainExecutor, subscriptionListener)
+            subscriptionListenerRegistered = subscriptions != null
+        } catch (error: Exception) { Log.w(TAG, "Subscription listener unavailable", error) }
+        if (managers.isEmpty() && !subscriptionListenerRegistered) { started = false; return false }
         if (canIdentify()) {
             try {
-                app.registerReceiver(identityReceiver, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED),
-                    Context.RECEIVER_EXPORTED)
+                val filter = IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED).apply { addAction(SUBSCRIPTION_PHONE_STATE) }
+                app.registerReceiver(identityReceiver, filter, Context.RECEIVER_EXPORTED)
                 identityReceiverRegistered = true
             } catch (error: Exception) { Log.w(TAG, "Caller identity receiver unavailable: ${error.javaClass.simpleName}") }
         }
         scope.launch {
             // Briefly wait for the optional identity broadcast before starting a fallback pattern.
-            val resolved = caller.transformLatest<IncomingCallerState, Pair<Boolean, String?>> { event ->
-                if (!event.ringing) { emit(false to null); return@transformLatest }
-                if (identityReceiverRegistered && event.number == null) delay(350)
+            val resolved = calls.map { it.selected() }.distinctUntilChanged()
+                .transformLatest<Pair<Int, IncomingCallerState>?, Pair<Boolean, String?>> { selected ->
+                if (selected == null) { emit(false to null); return@transformLatest }
+                val (sub, event) = selected
+                // Stop an old selection immediately; never let a previous caller's pattern survive a handoff.
+                emit(false to null)
+                if (identityReceiverRegistered && event.number == null) delay(500)
                 val key = if (identityReceiverRegistered && canIdentify() && event.number != null) {
                     try { CallContacts.lookup(app, event.number) }
                     catch (e: CancellationException) { throw e }
@@ -115,7 +141,7 @@ internal class GlyphCallMonitor(
                     }
                 } else null
                 Log.d(TAG, "Identity resolution: receiver=$identityReceiverRegistered, " +
-                    "numberPresent=${!event.number.isNullOrBlank()}, contactResolved=${key != null}")
+                    "sub=$sub, numberPresent=${!event.number.isNullOrBlank()}, contactResolved=${key != null}")
                 emit(true to key)
             }
             combine(resolved, repository.state, controller.policy) { event, state, policy ->
@@ -127,10 +153,10 @@ internal class GlyphCallMonitor(
                 }
                 CallPlaybackConfig.resolve(event.first, settings, policy, event.second)
             }.distinctUntilChanged().collectLatest { config ->
-                if (config != null) play(config)
+                if (config != null) controller.withCallPriority { play(config) }
             }
         }
-        Log.i(TAG, "Call monitor registered (default voice subscription); contact identification=$identityReceiverRegistered")
+        Log.i(TAG, "Call monitor registered (per subscription); contact identification=$identityReceiverRegistered")
         return true
     }
 
@@ -147,9 +173,9 @@ internal class GlyphCallMonitor(
                 val wake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AsteroidsParts:CallPulse")
                 val result = try {
                     wake.acquire(35_000L)
-                    // Wait for the current owner, but cancel the wait as soon as ringing ends.
+                    // Preempt ordinary playback, then wait for its cleanup.
                     withTimeoutOrNull(32_000L) {
-                        controller.play { level ->
+                        controller.playCall { level ->
                             withHardware { hardware, physical ->
                                 check(physical) { "Physical Glyph transport unavailable" }
                                 GlyphPlaybackEngine(hardware).play(animation, level, reverse = config.reverse)
@@ -169,17 +195,25 @@ internal class GlyphCallMonitor(
     }
 
     fun close() {
-        val manager = telephony
-        telephony = null
+        started = false
         if (identityReceiverRegistered) {
             runCatching { app.unregisterReceiver(identityReceiver) }
             identityReceiverRegistered = false
-            receivedIdentityEvent = false
         }
-        caller.value = IncomingCallerState()
-        try { manager?.unregisterTelephonyCallback(callback) }
-        catch (error: Exception) { Log.w(TAG, "Call unregister failed", error) }
-        finally { scope.cancel() }
+        if (subscriptionListenerRegistered) {
+            runCatching { subscriptions?.removeOnSubscriptionsChangedListener(subscriptionListener) }
+            subscriptionListenerRegistered = false
+        }
+        calls.value = SimCallState()
+        managers.values.forEach { (manager, callback) ->
+            runCatching { manager.unregisterTelephonyCallback(callback) }
+        }
+        managers.clear()
+        scope.cancel()
     }
-    private companion object { const val TAG = "GlyphCalls" }
+    private companion object {
+        const val TAG = "GlyphCalls"
+        // AOSP uses this separate action for subscription-specific state changes.
+        const val SUBSCRIPTION_PHONE_STATE = "android.intent.action.SUBSCRIPTION_PHONE_STATE"
+    }
 }

@@ -5,6 +5,28 @@ import dev.sam.asteroidsparts.features.glyph.data.GlyphSettings
 import dev.sam.asteroidsparts.features.glyph.data.ContactCallRule
 
 internal object GlyphCallChecks {
+    fun perSimState() {
+        val idle = SimCallState()
+        val first = idle.event(1, true, "test-a")
+        val both = first.event(2, true, "test-b").event(1, true)
+        check(both.selected() == (1 to IncomingCallerState(true, "test-a")))
+        check(both.event(2, false).selected() == first.selected())
+        check(both.event(1, false).selected() == (2 to IncomingCallerState(true, "test-b")))
+        check(both.retain(setOf(2)).selected() == (2 to IncomingCallerState(true, "test-b")))
+        check(both.retain(emptySet()).selected() == null)
+        check(first.event(1, false).event(1, true).selected() == (1 to IncomingCallerState(true)))
+        check(idle.event(2, true).event(1, true).selected()?.first == 2)
+    }
+
+    fun safeSubscriptionResolution() {
+        check(resolveBroadcastSubscription(2, setOf(1, 2), false) == 2)
+        check(resolveBroadcastSubscription(null, setOf(1, 2), false) == null)
+        check(resolveBroadcastSubscription(3, setOf(1), true) == null)
+        check(resolveBroadcastSubscription(null, setOf(1), true) == 1)
+        check(resolveBroadcastSubscription(null, setOf(1), false) == null)
+        check(resolveBroadcastSubscription(null, emptySet(), true) == null)
+    }
+
     fun contactOverrides() {
         val settings = GlyphSettings(callEnabled = true, callPattern = "Dolphin", callReversed = true,
             contactCalls = mapOf("a" to ContactCallRule("Ripple", false), "b" to ContactCallRule("Anna", true)))

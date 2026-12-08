@@ -48,6 +48,10 @@ internal class GlyphController private constructor(context: Context) {
 
     suspend fun play(action: suspend (Int) -> Unit): GlyphPlaybackResult = coordinator.play(action)
 
+    suspend fun <T> withCallPriority(action: suspend () -> T): T = coordinator.withCallPriority(action)
+
+    suspend fun playCall(action: suspend (Int) -> Unit): GlyphPlaybackResult = coordinator.playCall(action)
+
     suspend fun tryPlay(action: suspend (Int) -> Unit): GlyphPlaybackResult? = coordinator.tryPlay(action)
 
     companion object {

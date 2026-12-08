@@ -13,13 +13,13 @@ runtime policy. No settings in Clover are changed.
   The caller can request a new preview; interrupted playback is not resumed.
 - A single mutex serializes output sessions until engine cleanup and transport
   unbinding complete. Queued requests recheck policy after acquiring it.
+- Incoming calls reserve output across repeated cycles, preempting lower-priority playback after identity resolution and runtime policy checks. Ordinary previews are rejected and automatic charging/flip requests are skipped while the reservation is active. Interrupted previews do not resume. The mutex remains held until cleanup finishes.
 - Debug diagnostics deliberately bypass policy to probe raw output, but share
   the same mutex. They are not part of release builds.
 
 The controller lives independently of individual Activity instances, but this
 is not a persistent Android service. Preview playback remains foreground-only;
-background event detection, priority/preemption, schedule restrictions, QS
-integration and privileged native transport are subsequent milestones. The
+background event monitors are hosted by debug services; more granular feature priorities, schedule restrictions, QS integration and privileged native transport remain subsequent milestones. The
 existing ROM's GlyphAdapter can impose its own additional brightness or policy
 restrictions in debug builds. Release previews remain visual-only until native
 ROM integration.

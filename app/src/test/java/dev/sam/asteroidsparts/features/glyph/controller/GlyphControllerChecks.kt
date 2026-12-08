@@ -14,6 +14,71 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 
 internal object GlyphControllerChecks {
+    fun callPreemptsAndReservesOutput() = runBlocking {
+        withTimeout(5_000) {
+            val state = MutableStateFlow<GlyphRuntimePolicy>(GlyphRuntimePolicy.Allowed(3))
+            val coordinator = GlyphPlaybackCoordinator(state)
+            val started = CompletableDeferred<Unit>()
+            val cleanup = CompletableDeferred<Unit>()
+            val releaseCleanup = CompletableDeferred<Unit>()
+            val reserved = CompletableDeferred<Unit>()
+            val releaseCall = CompletableDeferred<Unit>()
+            val low = async {
+                coordinator.play {
+                    try { started.complete(Unit); awaitCancellation() }
+                    finally { withContext(NonCancellable) { cleanup.complete(Unit); releaseCleanup.await() } }
+                }
+            }
+            started.await()
+            val high = launch {
+                coordinator.withCallPriority {
+                    check(coordinator.playCall { check(releaseCleanup.isCompleted) } == GlyphPlaybackResult.Completed)
+                    reserved.complete(Unit)
+                    releaseCall.await()
+                    check(coordinator.playCall {} == GlyphPlaybackResult.Completed)
+                }
+            }
+            cleanup.await()
+            check(!reserved.isCompleted)
+            check(coordinator.play { error("Preview cannot interrupt call") } == GlyphPlaybackResult.Preempted)
+            check(coordinator.tryPlay { error("Charging cannot interrupt call") } == null)
+            releaseCleanup.complete(Unit)
+            check(low.await() == GlyphPlaybackResult.Preempted)
+            reserved.await()
+            check(coordinator.play { error("Preview cannot enter between call cycles") } == GlyphPlaybackResult.Preempted)
+            check(coordinator.tryPlay { error("Charging cannot enter between cycles") } == null)
+            releaseCall.complete(Unit)
+            high.join()
+            check(coordinator.play {} == GlyphPlaybackResult.Completed)
+        }
+    }
+
+    fun cancelledCallReleasesReservation() = runBlocking {
+        withTimeout(5_000) {
+            val state = MutableStateFlow<GlyphRuntimePolicy>(GlyphRuntimePolicy.Allowed(3))
+            val coordinator = GlyphPlaybackCoordinator(state)
+            val started = CompletableDeferred<Unit>()
+            var cleared = false
+            val high = launch {
+                coordinator.withCallPriority {
+                    coordinator.playCall {
+                        try { started.complete(Unit); awaitCancellation() }
+                        finally { cleared = true }
+                    }
+                }
+            }
+            started.await()
+            high.cancelAndJoin()
+            check(cleared)
+            check(coordinator.play {} == GlyphPlaybackResult.Completed)
+            state.value = GlyphRuntimePolicy.Blocked.MASTER_DISABLED
+            coordinator.withCallPriority {
+                check(coordinator.playCall { error("Disabled call ran") } ==
+                    GlyphPlaybackResult.Blocked(GlyphRuntimePolicy.Blocked.MASTER_DISABLED))
+            }
+        }
+    }
+
     fun policy() {
         check(GlyphRuntimePolicy.evaluate(null, false) == GlyphRuntimePolicy.Blocked.SETTINGS_UNAVAILABLE)
         for (level in 1..8) for (enabled in listOf(false, true))

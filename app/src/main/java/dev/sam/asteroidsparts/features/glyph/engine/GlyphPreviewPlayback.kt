@@ -52,9 +52,9 @@ internal suspend fun playGeneratedGlyphPreview(
     val reason = when (result) {
         is GlyphPlaybackResult.Blocked -> result.reason
         GlyphPlaybackResult.PolicyChanged -> controller.policy.value as? GlyphRuntimePolicy.Blocked
-        GlyphPlaybackResult.Completed -> null
+        GlyphPlaybackResult.Completed, GlyphPlaybackResult.Preempted -> null
     }
-    val message = when (reason) {
+    val message = if (result == GlyphPlaybackResult.Preempted) "Glyph reserved for incoming call" else when (reason) {
         GlyphRuntimePolicy.Blocked.SETTINGS_UNAVAILABLE -> "Glyph settings are not ready"
         GlyphRuntimePolicy.Blocked.MASTER_DISABLED -> "Glyph interface is disabled"
         GlyphRuntimePolicy.Blocked.POWER_SAVE -> "Glyph paused by Battery Saver"
