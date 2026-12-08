@@ -50,6 +50,10 @@ internal class GlyphSettingsRepository(
         val brightness = intPreferencesKey("brightness_level")
         val batterySaver = booleanPreferencesKey("battery_saver")
         val flip = booleanPreferencesKey("flip_enabled")
+        val flipAnimation = booleanPreferencesKey("flip_animation_enabled")
+        val flipPattern = stringPreferencesKey("flip_pattern")
+        val flipRinger = stringPreferencesKey("flip_ringer_mode")
+        val notificationPattern = stringPreferencesKey("notification_pattern")
         val charging = booleanPreferencesKey("charging_enabled")
         val strip = stringPreferencesKey("charging_strip")
         val chargingDirection = stringPreferencesKey("charging_direction")
@@ -64,6 +68,10 @@ internal class GlyphSettingsRepository(
         brightnessLevel = GlyphSettings.restoreBrightness(prefs[Keys.brightness]),
         batterySaver = prefs[Keys.batterySaver] ?: false,
         flipToGlyphEnabled = prefs[Keys.flip] ?: false,
+        flipAnimationEnabled = prefs[Keys.flipAnimation] ?: false,
+        flipPattern = prefs[Keys.flipPattern] ?: "Use notification animation (forwards-reverse)",
+        flipRingerMode = FlipRingerMode.restore(prefs[Keys.flipRinger]),
+        notificationPattern = prefs[Keys.notificationPattern] ?: "Sharp",
         chargingEnabled = prefs[Keys.charging] ?: false,
         chargingStrip = GlyphSettings.restoreStrip(prefs[Keys.strip]),
         chargingDirection = GlyphFillDirection.restore(prefs[Keys.chargingDirection]),
@@ -113,6 +121,10 @@ internal class GlyphSettingsRepository(
             prefs[Keys.brightness] = next.brightnessLevel
             prefs[Keys.batterySaver] = next.batterySaver
             prefs[Keys.flip] = next.flipToGlyphEnabled
+            prefs[Keys.flipAnimation] = next.flipAnimationEnabled
+            prefs[Keys.flipPattern] = next.flipPattern
+            prefs[Keys.flipRinger] = next.flipRingerMode.name
+            prefs[Keys.notificationPattern] = next.notificationPattern
             prefs[Keys.charging] = next.chargingEnabled
             prefs[Keys.strip] = next.chargingStrip.name
             prefs[Keys.chargingDirection] = next.chargingDirection.name

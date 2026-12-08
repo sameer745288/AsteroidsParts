@@ -2,6 +2,9 @@ package dev.sam.asteroidsparts.features.glyph.gestures
 
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import android.content.res.AssetManager
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
+import dev.sam.asteroidsparts.features.glyph.data.FlipRingerMode
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +34,6 @@ import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScre
 import dev.sam.asteroidsparts.features.glyph.components.GlyphDevicePreview
 import dev.sam.asteroidsparts.features.glyph.components.GlyphPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
-import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
@@ -57,12 +59,13 @@ fun FlipToGlyphScreen(
     onEnabledChange: (Boolean) -> Unit,
     onBack: () -> Unit
 ) {
-    // UI-only settings for Phase 1. Clover settings/HAL wiring comes in Phase 2.
-    var playAnimation by rememberGlyphState("FlipToGlyphScreen/playAnimation") { mutableStateOf(false) }
-    var animation by rememberGlyphState("FlipToGlyphScreen/animation") {
-        mutableStateOf(FLIP_ANIMATION_NOTIFICATION)
-    }
-    var ringerMode by rememberGlyphState("FlipToGlyphScreen/ringerMode") { mutableStateOf("Follow system") }
+    val context = LocalContext.current
+    val repository = remember(context.applicationContext) { GlyphSettingsRepository.get(context) }
+    val saved by repository.state.collectAsState()
+    val config = (saved as? GlyphSettingsState.Ready)?.settings
+    val playAnimation = config?.flipAnimationEnabled ?: false
+    val animation = config?.flipPattern ?: FLIP_ANIMATION_NOTIFICATION
+    val ringerMode = config?.flipRingerMode?.label ?: "Follow system"
 
     val navigation = LocalGlyphNavigation.current
     val showAnimationPicker = navigation.has("flip-pattern")
@@ -73,7 +76,7 @@ fun FlipToGlyphScreen(
     val assets = LocalContext.current.assets
     val availablePatterns = remember(assets) { discoverFlipPatterns(assets) }
 
-    val notificationPattern by rememberGlyphState("CallsNotificationsScreen/notificationPattern") { mutableStateOf("Sharp") }
+    val notificationPattern = config?.notificationPattern ?: "Sharp"
     if (showAnimationPicker) {
         GlyphAnimationPickerScreen(
             title = "Flip to Glyph animation",
@@ -84,7 +87,7 @@ fun FlipToGlyphScreen(
             assetCategory = "flip",
             notificationPattern = notificationPattern,
             onApply = { selected ->
-                animation = selected
+                repository.submit { it.copy(flipPattern = selected) }
                 navigation.close()
             },
             onBack = { navigation.close() }
@@ -139,7 +142,7 @@ fun FlipToGlyphScreen(
                     enabled = featuresEnabled,
                     index = 0,
                     count = 2,
-                    onCheckedChange = { playAnimation = it }
+                    onCheckedChange = { value -> repository.submit { it.copy(flipAnimationEnabled = value) } }
                 )
 
                 FlipChoicePreference(
@@ -173,7 +176,7 @@ fun FlipToGlyphScreen(
             }
 
             Text(
-                text = "Preview the selected pattern. Flip detection and ringer mode changes will be connected later.",
+                text = "Flip detection runs when the Glyph monitoring service is active. Ringer changes require notification policy access.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)
@@ -186,7 +189,10 @@ fun FlipToGlyphScreen(
             title = "Ringer mode",
             options = flipRingerModes,
             selected = ringerMode,
-            onSelect = { ringerMode = it },
+            onSelect = { label ->
+                val mode = FlipRingerMode.entries.first { it.label == label }
+                repository.submit { it.copy(flipRingerMode = mode) }
+            },
             onDismiss = { showRingerModePicker = false }
         )
     }

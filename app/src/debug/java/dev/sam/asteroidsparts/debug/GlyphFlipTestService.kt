@@ -1,0 +1,62 @@
+package dev.sam.asteroidsparts.debug
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import dev.sam.asteroidsparts.features.glyph.gestures.GlyphFlipMonitor
+import dev.sam.asteroidsparts.features.glyph.engine.withGlyphPreviewHardware
+
+/** Temporary opt-in process host for the ordinary debug APK; not shipped in release. */
+class GlyphFlipTestService : Service() {
+    private var monitor: GlyphFlipMonitor? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val manager = requireNotNull(getSystemService(NotificationManager::class.java))
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Glyph flip diagnostics",
+            NotificationManager.IMPORTANCE_LOW))
+        val stop = PendingIntent.getService(this, 0,
+            Intent(this, GlyphFlipTestService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(this, 1,
+            Intent(this, GlyphDiagnosticsActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val notification = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Glyph flip test active")
+            .setContentText("Listening for face-down gestures")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .build()
+        startForeground(602, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        if (monitor == null) {
+            monitor = GlyphFlipMonitor(this) { action ->
+                withGlyphPreviewHardware(applicationContext, action)
+            }.also { it.start() }
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        monitor?.close()
+        monitor = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val CHANNEL = "glyph_flip_debug"
+        const val ACTION_STOP = "dev.sam.asteroidsparts.debug.STOP_FLIP_TEST"
+    }
+}

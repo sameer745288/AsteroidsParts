@@ -145,6 +145,20 @@ class GlyphDiagnosticsActivity : Activity() {
             stopService(Intent(this, GlyphChargingTestService::class.java))
             Toast.makeText(this, "Charging monitor stopped", Toast.LENGTH_SHORT).show()
         }
+        label("Flip to Glyph test (debug only)")
+        label("Disable Clover Flip to Glyph. Enable ours, choose animation and ringer mode. Stop the monitor before force-stopping the app.")
+        button("Grant notification policy access") {
+            startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+        }
+        button("Start flip monitor") {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 602)
+            } else startFlipMonitor()
+        }
+        button("Stop flip monitor") {
+            stopService(Intent(this, GlyphFlipTestService::class.java))
+            Toast.makeText(this, "Flip monitor stopped", Toast.LENGTH_SHORT).show()
+        }
         button("Close diagnostics") { finish() }
         setContentView(ScrollView(this).apply { addView(layout) })
         updateButtons()
@@ -159,9 +173,19 @@ class GlyphDiagnosticsActivity : Activity() {
         }
     }
 
+    private fun startFlipMonitor() {
+        try {
+            startForegroundService(Intent(this, GlyphFlipTestService::class.java))
+            Toast.makeText(this, "Flip monitor requested", Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Could not start flip monitor: ${error.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 601 && !isFinishing) startChargingMonitor()
+        if (requestCode == 602 && !isFinishing) startFlipMonitor()
     }
 
     override fun onStart() {

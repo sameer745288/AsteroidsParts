@@ -1,6 +1,9 @@
 package dev.sam.asteroidsparts.features.glyph.alerts
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import dev.sam.asteroidsparts.features.glyph.calls.CallAnimationScreen
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
 import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
@@ -26,7 +29,10 @@ fun CallsNotificationsScreen(
     var callReversed by rememberGlyphState("CallsNotificationsScreen/callReversed") { mutableStateOf(false) }
     // Global notification configuration, shared by overview and editor.
     var notificationSync by rememberGlyphState("CallsNotificationsScreen/notificationSync") { mutableStateOf(true) }
-    var notificationPattern by rememberGlyphState("CallsNotificationsScreen/notificationPattern") { mutableStateOf("Sharp") }
+    val context = LocalContext.current
+    val repository = remember(context.applicationContext) { GlyphSettingsRepository.get(context) }
+    val saved by repository.state.collectAsState()
+    val notificationPattern = (saved as? GlyphSettingsState.Ready)?.settings?.notificationPattern ?: "Sharp"
     var notificationReversed by rememberGlyphState("CallsNotificationsScreen/notificationReversed") { mutableStateOf(false) }
     if (category == AlertCategory.Notifications && navigation.has("essential")) {
         EssentialNotificationsScreen(onBack = onBack)
@@ -56,7 +62,7 @@ fun CallsNotificationsScreen(
             syncWithNotificationSound = notificationSync,
             onSyncChange = { notificationSync = it },
             selectedPattern = notificationPattern,
-            onPatternChange = { notificationPattern = it },
+            onPatternChange = { value -> repository.submit { it.copy(notificationPattern = value) } },
             reversed = notificationReversed,
             onReverseChange = { notificationReversed = it },
             onEssentialNotifications = { navigation.open("essential") },
