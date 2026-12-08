@@ -82,6 +82,7 @@ import dev.sam.asteroidsparts.features.glyph.engine.toPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.gestures.FlipToGlyphScreen
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettings
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import dev.sam.asteroidsparts.features.glyph.schedule.ScheduleGlyphScreen
@@ -148,6 +149,8 @@ fun GlyphScreen(onBack: () -> Unit) {
 
     val context = LocalContext.current.applicationContext
     val repository = remember(context) { GlyphSettingsRepository.get(context) }
+    // Start observing runtime policy before any preview can be requested.
+    remember(context) { GlyphController.get(context) }
     val state by repository.state.collectAsState()
 
     when (val loaded = state) {

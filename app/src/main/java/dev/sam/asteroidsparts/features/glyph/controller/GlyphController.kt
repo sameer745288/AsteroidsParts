@@ -1,0 +1,60 @@
+package dev.sam.asteroidsparts.features.glyph.controller
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.sync.Mutex
+
+/** Shared by every Glyph Activity and future event controllers, in the application process. */
+internal class GlyphController private constructor(context: Context) {
+    private val app = context.applicationContext
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val settings = GlyphSettingsRepository.get(app)
+    private val power = requireNotNull(app.getSystemService(PowerManager::class.java))
+    private val powerSave = MutableStateFlow(power.isPowerSaveMode)
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+                powerSave.value = power.isPowerSaveMode
+            }
+        }
+    }
+
+    init {
+        // Process-lifetime receiver. The system is authoritative; no broadcast extras are trusted.
+        app.registerReceiver(powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+            Context.RECEIVER_NOT_EXPORTED)
+        powerSave.value = power.isPowerSaveMode
+    }
+
+    val policy: StateFlow<GlyphRuntimePolicy> = combine(settings.state, powerSave) { state, saving ->
+        GlyphRuntimePolicy.evaluate((state as? GlyphSettingsState.Ready)?.settings, saving)
+    }.stateIn(scope, SharingStarted.Eagerly,
+        GlyphRuntimePolicy.evaluate((settings.state.value as? GlyphSettingsState.Ready)?.settings, powerSave.value))
+
+    private val coordinator = GlyphPlaybackCoordinator(policy, outputLock)
+
+    suspend fun play(action: suspend (Int) -> Unit): GlyphPlaybackResult = coordinator.play(action)
+
+    companion object {
+        /** Explicit debug diagnostics may use raw test intensities, but share output ownership. */
+        val outputLock = Mutex()
+        @Volatile private var instance: GlyphController? = null
+
+        fun get(context: Context): GlyphController = instance ?: synchronized(this) {
+            instance ?: GlyphController(context).also { instance = it }
+        }
+    }
+}

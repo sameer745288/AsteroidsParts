@@ -21,7 +21,7 @@ import dev.sam.asteroidsparts.features.glyph.engine.GlyphPlaybackEngine
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.withLock
-import dev.sam.asteroidsparts.features.glyph.engine.glyphPreviewLock
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 
 /** Debug-only compatibility probe. Does not exercise direct sysfs access. */
 class GlyphDiagnosticsActivity : Activity() {
@@ -73,7 +73,7 @@ class GlyphDiagnosticsActivity : Activity() {
             layout.addView(this)
         }
         label("Glyph hardware diagnostics")
-        label("Short pulses through the existing GlyphAdapter. Enable Glyph and disable Essential Notifications before testing.")
+        label("Short pulses through the existing GlyphAdapter. Raw diagnostic intensity bypasses AsteroidsParts playback policy. Enable ROM Glyph and disable Essential Notifications before testing.")
         status = label("Connecting…")
         allButton = button("Pulse all 36 LEDs") { pulse(null) }
         channelLabel = label("Channel 0 / 35")
@@ -186,7 +186,7 @@ class GlyphDiagnosticsActivity : Activity() {
         playback = scope.launch(start = CoroutineStart.LAZY) {
             var result = "Playback complete. Did the physical LEDs react?"
             try {
-                glyphPreviewLock.withLock {
+                GlyphController.outputLock.withLock {
                     action(GlyphPlaybackEngine(GlyphAdapterHardware(service, packageName)))
                 }
             } catch (e: CancellationException) {

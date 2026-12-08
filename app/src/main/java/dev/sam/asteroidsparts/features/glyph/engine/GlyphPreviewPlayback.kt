@@ -3,15 +3,12 @@ package dev.sam.asteroidsparts.features.glyph.engine
 import android.content.Context
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphHardware
-import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphPlaybackResult
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphRuntimePolicy
+import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
-
-/** A single preview owner across picker activities and debug diagnostics. */
-internal val glyphPreviewLock = Mutex()
 
 /** Release builds can render real frames without opening the hardware. */
 internal object VisualOnlyGlyphHardware : GlyphHardware {
@@ -22,7 +19,6 @@ internal object VisualOnlyGlyphHardware : GlyphHardware {
 internal suspend fun playGlyphPreview(
     context: Context,
     path: String,
-    brightness: Float,
     reverse: Boolean,
     forwardReverse: Boolean,
     onTransport: (Boolean) -> Unit,
@@ -34,24 +30,37 @@ internal suspend fun playGlyphPreview(
             original[if (i < original.frameCount) i else original.frameCount * 2 - 1 - i]
         }) else original
     }
-    playGeneratedGlyphPreview(context, animation, brightness, reverse && !forwardReverse, onTransport, onFrame)
+    playGeneratedGlyphPreview(context, animation, reverse && !forwardReverse, onTransport, onFrame)
 }
 
 /** Generated and CSV previews share the same exclusive hardware session. */
 internal suspend fun playGeneratedGlyphPreview(
     context: Context,
     animation: GlyphAnimation,
-    brightness: Float,
     reverse: Boolean = false,
     onTransport: (Boolean) -> Unit = {},
     onFrame: (GlyphFrame) -> Unit,
-) = glyphPreviewLock.withLock {
+) {
     require(animation.frameCount <= 30 * GlyphAnimation.FPS) { "Preview exceeds 30 seconds" }
-    val level = (1..Phone3aGlyphProfile.BRIGHTNESS_LEVEL_COUNT).minBy { level ->
-        abs(Phone3aGlyphProfile.driverBrightness(level) / 255f - brightness)
+    val controller = GlyphController.get(context)
+    val result = controller.play { level ->
+        withGlyphPreviewHardware(context.applicationContext) { hardware, physical ->
+            onTransport(physical)
+            GlyphPlaybackEngine(hardware).play(animation, level, reverse = reverse, onFrame = onFrame)
+        }
     }
-    withGlyphPreviewHardware(context.applicationContext) { hardware, physical ->
-        onTransport(physical)
-        GlyphPlaybackEngine(hardware).play(animation, level, reverse = reverse, onFrame = onFrame)
+    val reason = when (result) {
+        is GlyphPlaybackResult.Blocked -> result.reason
+        GlyphPlaybackResult.PolicyChanged -> controller.policy.value as? GlyphRuntimePolicy.Blocked
+        GlyphPlaybackResult.Completed -> null
+    }
+    val message = when (reason) {
+        GlyphRuntimePolicy.Blocked.SETTINGS_UNAVAILABLE -> "Glyph settings are not ready"
+        GlyphRuntimePolicy.Blocked.MASTER_DISABLED -> "Glyph interface is disabled"
+        GlyphRuntimePolicy.Blocked.POWER_SAVE -> "Glyph paused by Battery Saver"
+        null -> null
+    }
+    if (message != null) withContext(Dispatchers.Main.immediate) {
+        Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
     }
 }

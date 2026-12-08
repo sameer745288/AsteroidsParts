@@ -33,7 +33,7 @@ internal fun glyphCardPreviewLevels(
     }
     val frame = glyphPreviewFrame(playing, enabled, brightness, request, onFinished) { context, onFrame ->
         val source = GlyphPreviewSource.resolve(category, pattern, notificationPattern)
-        playGlyphPreview(context, source.path, brightness, reverse, source.forwardReverse,
+        playGlyphPreview(context, source.path, reverse, source.forwardReverse,
             onTransport = { physical ->
                 if (!physical) Log.d("GlyphCardPreview", "Visual-only preview")
             }, onFrame = onFrame)
@@ -55,7 +55,7 @@ internal fun glyphGeneratedPreviewFrame(
     animation: GlyphAnimation,
     onFinished: () -> Unit,
 ): GlyphFrame? = glyphPreviewFrame(playing, enabled, brightness, animation, onFinished) { context, onFrame ->
-    playGeneratedGlyphPreview(context, animation, brightness, onFrame = onFrame)
+    playGeneratedGlyphPreview(context, animation, onFrame = onFrame)
 }
 
 @Composable

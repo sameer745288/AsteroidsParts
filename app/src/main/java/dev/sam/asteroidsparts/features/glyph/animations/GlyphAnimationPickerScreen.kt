@@ -133,7 +133,7 @@ fun GlyphAnimationPickerScreen(
         try {
             val source = GlyphPreviewSource.resolve(assetCategory, pattern, notificationPattern)
             previewStatus = "Loading pattern…"
-            playGlyphPreview(context, source.path, brightness, reversePreview, source.forwardReverse,
+            playGlyphPreview(context, source.path, reversePreview, source.forwardReverse,
                 onTransport = { physical ->
                     if (requestId == request) previewStatus = if (physical) "Glyph preview" else "On-screen preview · hardware unavailable"
                 },
