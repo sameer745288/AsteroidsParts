@@ -47,6 +47,16 @@ class GlyphRouteTest {
         routes.forEach { assertEquals(it, GlyphRoute.from(it.segments)) }
     }
 
+    @Test fun notificationAppSpecificPagesRestore() {
+        val apps = category("Notifications").child("notification-apps", "1")
+        val app = apps.child("notification-app", "pkg:com.whatsapp")
+        val editor = app.child("notification-editor", "-2")
+        val picker = editor.child("notification-editor-pattern", "1")
+        listOf(apps, app, editor, picker).forEach { assertEquals(it, GlyphRoute.from(it.segments)) }
+        assertNull(GlyphRoute.from(listOf("category=Notifications", "notification-apps=0")))
+        assertNull(GlyphRoute.from(listOf("category=Notifications", "notification-apps=1", "essential=1")))
+    }
+
     @Test fun otherFullScreenPickersRestore() {
         val routes = listOf(
             category("Flip to Glyph").child("flip-pattern", "1"),

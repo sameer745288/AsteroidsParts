@@ -1,12 +1,16 @@
 package dev.sam.asteroidsparts.features.glyph.notifications
 
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
+import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApp
+import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApps
+import dev.sam.asteroidsparts.features.glyph.data.AppNotificationRule
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import android.content.res.AssetManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -15,15 +19,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
-import dev.sam.asteroidsparts.features.glyph.alerts.CallsNotificationsScreen
 import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
-import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
@@ -48,36 +48,51 @@ fun NotificationAnimationScreen(
 ) {
     val navigation = LocalGlyphNavigation.current
     val showPatterns = navigation.has("notification-pattern")
-    val activeApp = navigation.index("notification-app", -1)
-    var appEnabled by rememberGlyphState("NotificationAnimationScreen/appEnabled") {
-        mutableStateOf(ArrayList(List(demoNotificationApps.size) { true }))
+    val context = LocalContext.current
+    val repository = remember(context.applicationContext) { GlyphSettingsRepository.get(context) }
+    val saved by repository.state.collectAsState()
+    val settings = (saved as? GlyphSettingsState.Ready)?.settings
+    val rules = settings?.notificationApps.orEmpty()
+    fun updateRule(pkg: String, change: (AppNotificationRule) -> AppNotificationRule) {
+        repository.submit { old -> old.copy(notificationApps = old.notificationApps +
+            (pkg to change(old.notificationApps[pkg] ?: AppNotificationRule()))) }
     }
-    var appSummaries by rememberGlyphState("NotificationAnimationScreen/appSummaries") {
-        mutableStateOf(ArrayList(List(demoNotificationApps.size) { "Sharp" }))
-    }
-    var playing by remember { mutableStateOf(false) }
-    val assets = LocalContext.current.assets
-    val patterns = remember(assets) { discoverNotificationPatterns(assets) }
-    val colors = MaterialTheme.colorScheme
-
-    if (activeApp in demoNotificationApps.indices) {
-        val index = activeApp
-        NotificationAppSettingsScreen(
-            app = demoNotificationApps[index],
-            glyphEnabled = glyphEnabled,
-            brightness = brightness,
-            enabled = appEnabled[index],
-            onEnabledChange = { value ->
-                appEnabled = ArrayList(appEnabled).apply { set(index, value) }
-            },
-            bundledPatterns = patterns,
-            onSummaryChange = { summary ->
-                if (appSummaries[index] != summary) {
-                    appSummaries = ArrayList(appSummaries).apply { set(index, summary) }
-                }
-            },
+    if (navigation.has("notification-apps") && !navigation.has("notification-app")) {
+        NotificationAppsScreen(
+            rules = rules,
+            globalPattern = selectedPattern,
+            controlsEnabled = glyphEnabled && settings != null,
+            onRuleChange = { pkg, value -> updateRule(pkg) { it.copy(enabled = value) } },
+            onAppClick = { pkg -> navigation.open("notification-app", "pkg:$pkg") },
             onBack = { navigation.close() }
         )
+        return
+    }
+
+    val needsApps = navigation.has("notification-app")
+    val apps by produceState<List<InstalledCallingApp>?>(
+        if (needsApps) InstalledCallingApps.cached(context) else null,
+        context.applicationContext, needsApps
+    ) {
+        if (needsApps) value = InstalledCallingApps.list(context.applicationContext)
+    }
+    var playing by remember { mutableStateOf(false) }
+    val assets = context.assets
+    val patterns = remember(assets) { discoverNotificationPatterns(assets) }
+    val colors = MaterialTheme.colorScheme
+    val activeApp = navigation.value("notification-app")?.takeIf { it.startsWith("pkg:") }?.removePrefix("pkg:")
+    if (navigation.has("notification-app")) {
+        val app = apps?.firstOrNull { it.packageName == activeApp }
+        if (app == null || settings == null) {
+            SettingsPage(title = "Notification settings", onBack = { navigation.close() }) { padding ->
+                Text(if (apps == null || settings == null) "Loading…" else "Application unavailable",
+                    Modifier.padding(padding).padding(16.dp))
+            }
+        } else {
+            NotificationAppSettingsScreen(app.label, app.packageName, glyphEnabled, brightness,
+                rules[app.packageName] ?: AppNotificationRule(), selectedPattern, reversed, patterns,
+                onRuleChange = { change -> updateRule(app.packageName, change) }, onBack = { navigation.close() })
+        }
         return
     }
 
@@ -145,7 +160,7 @@ fun NotificationAnimationScreen(
             SettingsGroup(title = "Animation") {
                 SwitchPreference(
                     title = "Sync with notification sound",
-                    summary = "Use animation from notification sound (when available)",
+                    summary = "Saved preference · sound synchronization coming later",
                     checked = syncWithNotificationSound, enabled = glyphEnabled,
                     onCheckedChange = onSyncChange, index = 0, count = 4
                 )
@@ -170,9 +185,6 @@ fun NotificationAnimationScreen(
                     onCheckedChange = onReverseChange, index = 3, count = 4
                 )
             }
-            Text("Clover supports custom CSV animations in /sdcard/Glyph/Notifications. Custom imports are not connected in this prototype yet.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
             SettingsGroup(title = "Essential") {
                 NotificationSettingRow(
                     title = "Essential Notifications",
@@ -185,29 +197,17 @@ fun NotificationAnimationScreen(
                     }
                 )
             }
-            SettingsGroup(title = "Apps to allow") {
-                demoNotificationApps.forEachIndexed { index, app ->
-                    NotificationAppRow(
-                        app = app, checked = appEnabled[index], summary = appSummaries[index],
-                        glyphEnabled = glyphEnabled, index = index,
-                        count = demoNotificationApps.size,
-                        onCheckedChange = { value ->
-                            appEnabled = ArrayList(appEnabled).apply { set(index, value) }
-                        },
-                        onClick = {
-                            playing = false
-                            navigation.open("notification-app", index)
-                        }
-                    )
-                }
+            SettingsGroup(title = "Apps") {
+                NotificationSettingRow(
+                    title = "App-specific",
+                    summary = "Choose allowed apps and individual animations",
+                    enabled = glyphEnabled,
+                    onClick = {
+                        playing = false
+                        navigation.open("notification-apps")
+                    }
+                )
             }
-            Text("Sample apps for UI testing; installed app discovery will be added later.",
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp))
-            Text(if (glyphEnabled) "Preview the selected pattern. Sound synchronization and notification detection will be connected later."
-                else "Turn on Glyph lights to use these settings.",
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
 
@@ -258,51 +258,4 @@ private fun discoverNotificationPatterns(assets: AssetManager): List<String> {
         folders.any { "notif" in it }
     }.map { it.substringAfterLast('/').substringBeforeLast('.') }
         .distinct().sortedBy { it.lowercase() }
-}
-
-// Illustrative entries, not discovered installed applications.
-private val demoNotificationApps = listOf("Gmail", "Messages", "Signal", "Telegram", "WhatsApp")
-
-@Composable
-private fun NotificationAppRow(
-    app: String, checked: Boolean, summary: String, glyphEnabled: Boolean,
-    index: Int, count: Int, onCheckedChange: (Boolean) -> Unit, onClick: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val alpha = if (glyphEnabled) 1f else .38f
-    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count),
-        color = colors.settingsPreferenceBackground) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clickable(enabled = glyphEnabled,
-                role = Role.Button, onClick = onClick).heightIn(min = 76.dp)
-                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(Modifier.size(40.dp), shape = CircleShape,
-                    color = colors.secondaryContainer,
-                    contentColor = colors.onSecondaryContainer) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(app.take(1), style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(app, style = MaterialTheme.typography.titleMedium,
-                        color = colors.onSurface.copy(alpha = alpha))
-                    Text(if (checked) summary else "Off",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant.copy(alpha = alpha))
-                }
-                SettingsArrow()
-            }
-            VerticalDivider(Modifier.height(36.dp), color = colors.outlineVariant)
-            Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Switch(checked = checked, onCheckedChange = onCheckedChange,
-                    enabled = glyphEnabled,
-                    modifier = Modifier.semantics { contentDescription = "Allow $app notifications" },
-                    thumbContent = { Text(if (checked) "✓" else "×",
-                        style = MaterialTheme.typography.labelLarge) })
-            }
-        }
-    }
 }

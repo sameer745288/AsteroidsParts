@@ -6,13 +6,12 @@ import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import dev.sam.asteroidsparts.features.glyph.calls.CallAnimationScreen
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
-import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
 import dev.sam.asteroidsparts.features.glyph.notifications.EssentialNotificationsScreen
 import dev.sam.asteroidsparts.features.glyph.notifications.NotificationAnimationScreen
 
 enum class AlertCategory { Calls, Notifications }
 
-/** Shared prototype call/notification settings, independent of the current Activity. */
+/** Shared persistent call/notification settings, independent of the current Activity. */
 @Composable
 fun CallsNotificationsScreen(
     glyphEnabled: Boolean,
@@ -21,16 +20,11 @@ fun CallsNotificationsScreen(
     onBack: () -> Unit
 ) {
     val navigation = LocalGlyphNavigation.current
-    var notificationEnabled by rememberGlyphState("CallsNotificationsScreen/notificationEnabled") { mutableStateOf(false) }
-    // Global call configuration, shared by the overview and editor.
-    // Global notification configuration, shared by overview and editor.
-    var notificationSync by rememberGlyphState("CallsNotificationsScreen/notificationSync") { mutableStateOf(true) }
     val context = LocalContext.current
     val repository = remember(context.applicationContext) { GlyphSettingsRepository.get(context) }
     val saved by repository.state.collectAsState()
     val callSettings = (saved as? GlyphSettingsState.Ready)?.settings
     val notificationPattern = (saved as? GlyphSettingsState.Ready)?.settings?.notificationPattern ?: "Sharp"
-    var notificationReversed by rememberGlyphState("CallsNotificationsScreen/notificationReversed") { mutableStateOf(false) }
     if (category == AlertCategory.Notifications && navigation.has("essential")) {
         EssentialNotificationsScreen(onBack = onBack)
         return
@@ -54,14 +48,14 @@ fun CallsNotificationsScreen(
         NotificationAnimationScreen(
             glyphEnabled = glyphEnabled,
             brightness = brightness,
-            enabled = notificationEnabled,
-            onEnabledChange = { notificationEnabled = it },
-            syncWithNotificationSound = notificationSync,
-            onSyncChange = { notificationSync = it },
+            enabled = callSettings?.notificationEnabled ?: false,
+            onEnabledChange = { value -> repository.submit { it.copy(notificationEnabled = value) } },
+            syncWithNotificationSound = callSettings?.notificationSync ?: true,
+            onSyncChange = { value -> repository.submit { it.copy(notificationSync = value) } },
             selectedPattern = notificationPattern,
             onPatternChange = { value -> repository.submit { it.copy(notificationPattern = value) } },
-            reversed = notificationReversed,
-            onReverseChange = { notificationReversed = it },
+            reversed = callSettings?.notificationReversed ?: false,
+            onReverseChange = { value -> repository.submit { it.copy(notificationReversed = value) } },
             onEssentialNotifications = { navigation.open("essential") },
             onBack = onBack
         )

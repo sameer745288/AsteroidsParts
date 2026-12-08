@@ -1,7 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
-import android.content.pm.PackageManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,12 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.core.graphics.drawable.toBitmap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -82,22 +77,14 @@ internal fun ThirdPartyCallAppRow(
 
 /** Render the installed application's own icon, without Monet tint or a forced circular mask. */
 @Composable
-private fun InstalledAppIcon(packageName: String, app: String) {
+internal fun InstalledAppIcon(packageName: String, app: String) {
     val context = LocalContext.current.applicationContext
     val sizePx = with(LocalDensity.current) { 40.dp.roundToPx().coerceAtLeast(1) }
-    key(context, packageName, sizePx) {
-        val bitmap by produceState<ImageBitmap?>(initialValue = null) {
-            value = withContext(Dispatchers.IO) {
-                try {
-                    context.packageManager.getApplicationIcon(packageName)
-                        .toBitmap(width = sizePx, height = sizePx)
-                        .asImageBitmap()
-                } catch (_: PackageManager.NameNotFoundException) {
-                    null
-                } catch (_: RuntimeException) {
-                    null
-                }
-            }
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val iconKey = InstalledAppIcons.Key(packageName, sizePx, configuration.densityDpi, configuration.uiMode)
+    key(iconKey) {
+        val bitmap by produceState<ImageBitmap?>(initialValue = InstalledAppIcons.cached(iconKey)) {
+            value = InstalledAppIcons.load(context, iconKey)
         }
         val icon = bitmap
         if (icon != null) {

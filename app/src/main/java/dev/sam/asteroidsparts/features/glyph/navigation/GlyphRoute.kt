@@ -22,7 +22,7 @@ internal data class GlyphRoute private constructor(val segments: List<String>) {
                 allowed = when (slot) {
                     "category" -> when (value) {
                         "Calls" -> setOf("call-pattern", "contacts", "call-app")
-                        "Notifications" -> setOf("notification-pattern", "notification-app", "essential")
+                        "Notifications" -> setOf("notification-pattern", "notification-apps", "notification-app", "essential")
                         "Flip to Glyph" -> setOf("flip-pattern")
                         "Progress" -> setOf("media-apps")
                         "Charging & progress" -> setOf("legacy-media-apps")
@@ -35,7 +35,10 @@ internal data class GlyphRoute private constructor(val segments: List<String>) {
                     "call-app" -> if ((index != null && index >= 0) ||
                         (value.startsWith("pkg:") && value.length in 5..260 &&
                             value.removePrefix("pkg:").matches(Regex("[A-Za-z0-9_.]+")))) setOf("call-app-pattern") else return null
-                    "notification-app" -> if (index != null && index >= 0) setOf("notification-editor") else return null
+                    "notification-apps" -> if (value == "1") setOf("notification-app") else return null
+                    "notification-app" -> if ((index != null && index >= 0) ||
+                        (value.startsWith("pkg:") && value.length in 5..260 &&
+                            value.removePrefix("pkg:").matches(Regex("[A-Za-z0-9_.]+")))) setOf("notification-editor") else return null
                     "notification-editor" -> if (index == -2 || (index != null && index >= 0))
                         setOf("notification-editor-pattern") else return null
                     "essential" -> if (value == "1") setOf("essential-rule") else return null

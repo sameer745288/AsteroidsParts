@@ -39,6 +39,9 @@ class GlyphSettingsRepositoryTest {
             callEnabled = true, callPattern = "Ripple", callReversed = true, callSync = false,
             appCalls = mapOf("com.whatsapp" to AppCallRule(true, "Anna", true)),
             contactCalls = mapOf("test-lookup-key" to ContactCallRule("Dolphin", true)),
+            notificationEnabled = true, notificationSync = false, notificationReversed = true,
+            notificationApps = mapOf("org.example.messages" to AppNotificationRule(true, "Sharp", true),
+                "org.example.mail" to AppNotificationRule(true)),
             notificationPattern = "Sharp", chargingEnabled = true, chargingStrip = GlyphStrip.RIGHT,
             chargingDirection = GlyphFillDirection.REVERSE,
             progressDirection = GlyphFillDirection.FORWARD,
@@ -73,6 +76,9 @@ class GlyphSettingsRepositoryTest {
                 repo.submit { it.copy(callEnabled = true, callPattern = "Ripple", callReversed = true, callSync = false) }
                 repo.submit { it.copy(appCalls = it.appCalls + ("com.whatsapp" to AppCallRule(true, "Anna", true))) }
                 repo.submit { it.copy(contactCalls = it.contactCalls + ("test-lookup-key" to ContactCallRule("Dolphin", true))) }
+                repo.submit { it.copy(notificationEnabled = true, notificationSync = false, notificationReversed = true) }
+                repo.submit { it.copy(notificationApps = mapOf("org.example.messages" to AppNotificationRule(true, "Sharp", true),
+                    "org.example.mail" to AppNotificationRule(true))) }
                 repo.submit { it.copy(chargingEnabled = true) }
                 repo.submit { it.copy(chargingDirection = GlyphFillDirection.REVERSE) }
                 repo.submit { it.copy(progressDirection = GlyphFillDirection.REVERSE) }

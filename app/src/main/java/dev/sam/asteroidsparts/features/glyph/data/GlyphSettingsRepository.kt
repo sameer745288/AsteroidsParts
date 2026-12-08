@@ -60,6 +60,10 @@ internal class GlyphSettingsRepository(
         val callSync = booleanPreferencesKey("call_sync")
         val appCalls = stringPreferencesKey("app_call_rules")
         val contactCalls = stringPreferencesKey("contact_call_rules")
+        val notificationEnabled = booleanPreferencesKey("notification_enabled")
+        val notificationSync = booleanPreferencesKey("notification_sync")
+        val notificationReversed = booleanPreferencesKey("notification_reversed")
+        val notificationApps = stringPreferencesKey("notification_app_rules")
         val notificationPattern = stringPreferencesKey("notification_pattern")
         val charging = booleanPreferencesKey("charging_enabled")
         val strip = stringPreferencesKey("charging_strip")
@@ -84,6 +88,10 @@ internal class GlyphSettingsRepository(
         callSync = prefs[Keys.callSync] ?: true,
         appCalls = decodeAppCalls(prefs[Keys.appCalls]),
         contactCalls = decodeContactCalls(prefs[Keys.contactCalls]),
+        notificationEnabled = prefs[Keys.notificationEnabled] ?: false,
+        notificationSync = prefs[Keys.notificationSync] ?: true,
+        notificationReversed = prefs[Keys.notificationReversed] ?: false,
+        notificationApps = decodeNotificationApps(prefs[Keys.notificationApps]),
         notificationPattern = prefs[Keys.notificationPattern] ?: "Sharp",
         chargingEnabled = prefs[Keys.charging] ?: false,
         chargingStrip = GlyphSettings.restoreStrip(prefs[Keys.strip]),
@@ -93,6 +101,25 @@ internal class GlyphSettingsRepository(
         mediaProgressEnabled = prefs[Keys.mediaProgress] ?: false,
         volumeIndicatorEnabled = prefs[Keys.volume] ?: false,
     )
+
+    private fun decodeNotificationApps(raw: String?): Map<String, AppNotificationRule> {
+        val json = runCatching { JSONObject(raw ?: "{}") }.getOrNull() ?: return emptyMap()
+        return buildMap {
+            for (key in json.keys()) {
+                val item = json.optJSONObject(key) ?: continue
+                if (key.isBlank()) continue
+                val pattern = if (item.isNull("pattern")) null else item.optString("pattern").takeIf { it.isNotBlank() }
+                put(key, AppNotificationRule(item.optBoolean("enabled"), pattern, item.optBoolean("reverse")))
+            }
+        }
+    }
+
+    private fun encodeNotificationApps(rules: Map<String, AppNotificationRule>): String = JSONObject().apply {
+        for ((key, rule) in rules) {
+            put(key, JSONObject().put("enabled", rule.enabled).put("pattern", rule.pattern ?: JSONObject.NULL)
+                .put("reverse", rule.reverse))
+        }
+    }.toString()
 
     private fun decodeAppCalls(raw: String?): Map<String, AppCallRule> {
         val json = runCatching { JSONObject(raw ?: "{}") }.getOrNull() ?: return emptyMap()
@@ -181,6 +208,10 @@ internal class GlyphSettingsRepository(
             prefs[Keys.callSync] = next.callSync
             prefs[Keys.appCalls] = encodeAppCalls(next.appCalls)
             prefs[Keys.contactCalls] = encodeContactCalls(next.contactCalls)
+            prefs[Keys.notificationEnabled] = next.notificationEnabled
+            prefs[Keys.notificationSync] = next.notificationSync
+            prefs[Keys.notificationReversed] = next.notificationReversed
+            prefs[Keys.notificationApps] = encodeNotificationApps(next.notificationApps)
             prefs[Keys.notificationPattern] = next.notificationPattern
             prefs[Keys.charging] = next.chargingEnabled
             prefs[Keys.strip] = next.chargingStrip.name
