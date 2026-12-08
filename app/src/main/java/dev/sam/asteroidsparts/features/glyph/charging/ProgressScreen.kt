@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.charging
 
+import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -83,7 +84,10 @@ internal fun ProgressScreen(
     val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled && !pickingApps, brightness, animation) {
         playing = false
     }
-    val idleFrame = GlyphGeneratedPatterns.level(strip, if (glyphEnabled && (glyphProgress || volumeIndicator)) 0.6f else 0f, if (glyphProgress) direction else GlyphFillDirection.FORWARD)
+    val idleFraction = if (glyphEnabled && (glyphProgress || volumeIndicator)) 0.6f else 0f
+    val idleFrame = if (glyphProgress) GlyphGeneratedPatterns.indicatorLevel(strip, idleFraction, direction)
+        else GlyphGeneratedPatterns.level(strip, idleFraction)
+    val demoLevel = if (previewVolume) null else frame?.let { (strip.fraction(it) * 100).roundToInt() }
     val colors = MaterialTheme.colorScheme
 
     if (pickingApps) {
@@ -120,6 +124,11 @@ internal fun ProgressScreen(
                 },
                 levels = (frame ?: idleFrame).indicatorPreviewLevels(brightness)
             )
+
+            if (demoLevel != null) {
+                Text("$demoLevel% · Simulated LED fill", style = MaterialTheme.typography.labelLarge,
+                    color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
+            }
 
             SettingsGroup(title = "Progress") {
                 SwitchPreference(title = "Glyph progress",

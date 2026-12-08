@@ -1,8 +1,19 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries>
         <package android:name="com.nothing.thirdparty" />
     </queries>
     <application>
+        <service android:name=".debug.GlyphChargingTestService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Opt-in developer hardware diagnostics for charger-triggered Glyph LED playback" />
+        </service>
         <activity android:name=".debug.GlyphDiagnosticsActivity"
             android:exported="true"
             android:label="Glyph diagnostics" />

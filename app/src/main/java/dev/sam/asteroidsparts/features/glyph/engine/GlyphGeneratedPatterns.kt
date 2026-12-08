@@ -48,12 +48,28 @@ internal object GlyphGeneratedPatterns {
         return GlyphFrame.of(values)
     }
 
+    /** Spatial progress uses whole LEDs at uniform intensity. The nearest channel count
+     * minimizes error in represented length, rather than encoding a fractional LED as dim light.
+     */
+    fun indicatorLevel(
+        strip: GlyphStrip,
+        fraction: Float,
+        direction: GlyphFillDirection = GlyphFillDirection.FORWARD,
+    ): GlyphFrame {
+        require(fraction.isFinite() && fraction in 0f..1f)
+        val count = (fraction * strip.channels.count()).roundToInt()
+        val channels = if (direction == GlyphFillDirection.FORWARD) strip.channels else strip.channels.reversed()
+        val values = IntArray(Phone3aGlyphProfile.CHANNEL_COUNT)
+        channels.take(count).forEach { values[it] = Phone3aGlyphProfile.FRAME_MAX }
+        return GlyphFrame.of(values)
+    }
+
     /** Two-second fill, one-second hold, then the engine clears the LEDs. */
     fun progress(
         strip: GlyphStrip,
         direction: GlyphFillDirection = GlyphFillDirection.FORWARD,
     ): GlyphAnimation = GlyphAnimation(List(180) { index ->
-        level(strip, (index / 119f).coerceIn(0f, 1f), direction)
+        indicatorLevel(strip, (index / 119f).coerceIn(0f, 1f), direction)
     })
 
     /** A rising and falling indicator, not a reading of the current audio volume. */

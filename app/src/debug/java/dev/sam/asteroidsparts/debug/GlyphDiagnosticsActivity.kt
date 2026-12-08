@@ -1,6 +1,9 @@
 package dev.sam.asteroidsparts.debug
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.widget.Toast
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -131,9 +134,34 @@ class GlyphDiagnosticsActivity : Activity() {
             }
         }
         stopButton = button("Stop playback") { playback?.cancel() }
+        label("Automatic charging test (debug only)")
+        label("Enable Battery level in AsteroidsParts and disable Clover's own charging indicator. Start monitoring, then unplug and reconnect. Monitoring stays active when this screen closes.")
+        button("Start charging monitor") {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 601)
+            } else startChargingMonitor()
+        }
+        button("Stop charging monitor") {
+            stopService(Intent(this, GlyphChargingTestService::class.java))
+            Toast.makeText(this, "Charging monitor stopped", Toast.LENGTH_SHORT).show()
+        }
         button("Close diagnostics") { finish() }
         setContentView(ScrollView(this).apply { addView(layout) })
         updateButtons()
+    }
+
+    private fun startChargingMonitor() {
+        try {
+            startForegroundService(Intent(this, GlyphChargingTestService::class.java))
+            Toast.makeText(this, "Charging monitor requested", Toast.LENGTH_SHORT).show()
+        } catch (error: Exception) {
+            Toast.makeText(this, "Could not start monitor: ${error.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 601 && !isFinishing) startChargingMonitor()
     }
 
     override fun onStart() {

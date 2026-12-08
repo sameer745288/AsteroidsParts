@@ -26,25 +26,33 @@ internal class GlyphPlaybackCoordinator(
     private val outputLock: Mutex = Mutex(),
 ) {
     suspend fun play(action: suspend (brightnessLevel: Int) -> Unit): GlyphPlaybackResult =
-        outputLock.withLock {
-            val initial = policy.value
-            if (initial is GlyphRuntimePolicy.Blocked) return@withLock GlyphPlaybackResult.Blocked(initial)
-            initial as GlyphRuntimePolicy.Allowed
-            coroutineScope {
-                val change = async { policy.first { it != initial } }
-                val playback = async { action(initial.brightnessLevel) }
-                try {
-                    select<GlyphPlaybackResult> {
-                        change.onAwait { GlyphPlaybackResult.PolicyChanged }
-                        playback.onAwait { GlyphPlaybackResult.Completed }
-                    }
-                } finally {
-                    // Hold the shared output lock through engine cleanup and transport unbind.
-                    withContext(NonCancellable) {
-                        playback.cancelAndJoin()
-                        change.cancelAndJoin()
-                    }
+        outputLock.withLock { playOwned(action) }
+
+    /** Automatic events must not queue behind an unrelated preview. */
+    suspend fun tryPlay(action: suspend (Int) -> Unit): GlyphPlaybackResult? {
+        if (!outputLock.tryLock()) return null
+        return try { playOwned(action) } finally { outputLock.unlock() }
+    }
+
+    private suspend fun playOwned(action: suspend (Int) -> Unit): GlyphPlaybackResult {
+        val initial = policy.value
+        if (initial is GlyphRuntimePolicy.Blocked) return GlyphPlaybackResult.Blocked(initial)
+        initial as GlyphRuntimePolicy.Allowed
+        return coroutineScope {
+            val change = async { policy.first { it != initial } }
+            val playback = async { action(initial.brightnessLevel) }
+            try {
+                select<GlyphPlaybackResult> {
+                    change.onAwait { GlyphPlaybackResult.PolicyChanged }
+                    playback.onAwait { GlyphPlaybackResult.Completed }
+                }
+            } finally {
+                // Hold the shared output lock through engine cleanup and transport unbind.
+                withContext(NonCancellable) {
+                    playback.cancelAndJoin()
+                    change.cancelAndJoin()
                 }
             }
         }
+    }
 }

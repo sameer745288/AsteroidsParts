@@ -20,7 +20,7 @@ import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.SwitchPreference
 
-/** Foreground LED preview; background charging detection is not connected yet. */
+/** Charging preferences and foreground preview; the event monitor is hosted separately. */
 @Composable
 internal fun ChargingScreen(
     settings: GlyphSettings,
@@ -51,7 +51,7 @@ internal fun ChargingScreen(
     val animation = remember(strip, direction) { GlyphGeneratedPatterns.progress(strip, direction) }
     val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled, brightness, animation) { playing = false }
     val demoLevel = frame?.let { (strip.fraction(it) * 100).roundToInt() }
-    val idleFrame = GlyphGeneratedPatterns.level(strip, if (glyphEnabled && batteryLevel) 0.6f else 0f, direction)
+    val idleFrame = GlyphGeneratedPatterns.indicatorLevel(strip, if (glyphEnabled && batteryLevel) 0.6f else 0f, direction)
     val colors = MaterialTheme.colorScheme
 
     SettingsPage(title = "Charging", onBack = onBack) { padding ->
@@ -74,7 +74,7 @@ internal fun ChargingScreen(
             )
 
             if (demoLevel != null) {
-                Text("$demoLevel% · Charging preview", style = MaterialTheme.typography.labelLarge,
+                Text("$demoLevel% · Simulated LED fill", style = MaterialTheme.typography.labelLarge,
                     color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
             }
 
@@ -103,7 +103,7 @@ internal fun ChargingScreen(
 
             Text(
                 if (glyphEnabled) {
-                    "Preview fills only the selected strip. Automatic charging detection will be connected later."
+                    "Preview fills only the selected strip. Automatic playback uses the actual battery level when the charging monitor is active."
                 } else {
                     "Turn on Glyph lights to use the battery level indicator."
                 },

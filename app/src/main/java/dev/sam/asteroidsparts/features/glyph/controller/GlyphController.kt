@@ -48,6 +48,8 @@ internal class GlyphController private constructor(context: Context) {
 
     suspend fun play(action: suspend (Int) -> Unit): GlyphPlaybackResult = coordinator.play(action)
 
+    suspend fun tryPlay(action: suspend (Int) -> Unit): GlyphPlaybackResult? = coordinator.tryPlay(action)
+
     companion object {
         /** Explicit debug diagnostics may use raw test intensities, but share output ownership. */
         val outputLock = Mutex()

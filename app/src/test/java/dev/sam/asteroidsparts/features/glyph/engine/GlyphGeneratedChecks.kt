@@ -2,6 +2,7 @@ package dev.sam.asteroidsparts.features.glyph.engine
 
 import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal object GlyphGeneratedChecks {
     fun stripIsolation() {
@@ -53,6 +54,25 @@ internal object GlyphGeneratedChecks {
             check(animation[59].copyChannels()[strip.channels.first] == 0)
             for (i in 1 until animation.frameCount) {
                 check(strip.fraction(animation[i]) >= strip.fraction(animation[i - 1]))
+            }
+        }
+    }
+
+    fun indicatorLength() {
+        for (strip in GlyphStrip.entries) for (direction in GlyphFillDirection.entries) {
+            val order = if (direction == GlyphFillDirection.FORWARD) strip.channels.toList() else strip.channels.reversed().toList()
+            val n = order.size
+            for (pct in 0..100) {
+                val requested = pct / 100f
+                val frame = GlyphGeneratedPatterns.indicatorLevel(strip, requested, direction)
+                val values = frame.copyChannels()
+                val count = (requested * n).roundToInt()
+                check(order.take(count).all { values[it] == Phone3aGlyphProfile.FRAME_MAX })
+                check(order.drop(count).all { values[it] == 0 })
+                check(values.indices.filter { it !in strip.channels }.all { values[it] == 0 })
+                check(abs(strip.fraction(frame) - requested) <= 0.5f / n + 0.00001f)
+                val preview = frame.previewChannels(1f)
+                check(preview.indices.all { preview[it] == if (values[it] == 0) 0f else 1f })
             }
         }
     }
