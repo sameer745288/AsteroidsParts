@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -64,6 +65,7 @@ internal class GlyphSettingsRepository(
         val notificationSync = booleanPreferencesKey("notification_sync")
         val notificationReversed = booleanPreferencesKey("notification_reversed")
         val notificationApps = stringPreferencesKey("notification_app_rules")
+        val notificationChannels = stringPreferencesKey("notification_channel_catalog")
         val notificationPattern = stringPreferencesKey("notification_pattern")
         val charging = booleanPreferencesKey("charging_enabled")
         val strip = stringPreferencesKey("charging_strip")
@@ -92,6 +94,7 @@ internal class GlyphSettingsRepository(
         notificationSync = prefs[Keys.notificationSync] ?: true,
         notificationReversed = prefs[Keys.notificationReversed] ?: false,
         notificationApps = decodeNotificationApps(prefs[Keys.notificationApps]),
+        notificationChannels = decodeNotificationChannels(prefs[Keys.notificationChannels]),
         notificationPattern = prefs[Keys.notificationPattern] ?: "Sharp",
         chargingEnabled = prefs[Keys.charging] ?: false,
         chargingStrip = GlyphSettings.restoreStrip(prefs[Keys.strip]),
@@ -109,7 +112,16 @@ internal class GlyphSettingsRepository(
                 val item = json.optJSONObject(key) ?: continue
                 if (key.isBlank()) continue
                 val pattern = if (item.isNull("pattern")) null else item.optString("pattern").takeIf { it.isNotBlank() }
-                put(key, AppNotificationRule(item.optBoolean("enabled"), pattern, item.optBoolean("reverse")))
+                val channels = item.optJSONObject("channels")
+                val channelRules = buildMap {
+                    if (channels != null) for (id in channels.keys()) {
+                        val channel = channels.optJSONObject(id) ?: continue
+                        if (id.isBlank() || id.length > NotificationChannelCatalog.MAX_ID_LENGTH) continue
+                        val selected = if (channel.isNull("pattern")) null else channel.optString("pattern").takeIf { it.isNotBlank() }
+                        put(id, ChannelNotificationRule(channel.optBoolean("enabled", true), selected, channel.optBoolean("reverse")))
+                    }
+                }
+                put(key, AppNotificationRule(item.optBoolean("enabled"), pattern, item.optBoolean("reverse"), channelRules))
             }
         }
     }
@@ -117,9 +129,38 @@ internal class GlyphSettingsRepository(
     private fun encodeNotificationApps(rules: Map<String, AppNotificationRule>): String = JSONObject().apply {
         for ((key, rule) in rules) {
             put(key, JSONObject().put("enabled", rule.enabled).put("pattern", rule.pattern ?: JSONObject.NULL)
-                .put("reverse", rule.reverse))
+                .put("reverse", rule.reverse).put("channels", JSONObject().apply {
+                    for ((id, channel) in rule.channels) put(id, JSONObject()
+                        .put("enabled", channel.enabled).put("pattern", channel.pattern ?: JSONObject.NULL)
+                        .put("reverse", channel.reverse))
+                }))
         }
     }.toString()
+
+    private fun decodeNotificationChannels(raw: String?): Map<String, Map<String, String>> {
+        val json = runCatching { JSONObject(raw ?: "{}") }.getOrNull() ?: return emptyMap()
+        val observations = buildList {
+            for (pkg in json.keys()) {
+                val channels = json.optJSONObject(pkg) ?: continue
+                for (id in channels.keys()) add(ObservedNotificationChannel(pkg, id, channels.optString(id)))
+            }
+        }
+        return NotificationChannelCatalog.merge(emptyMap(), observations)
+    }
+
+    private fun encodeNotificationChannels(catalog: Map<String, Map<String, String>>): String = JSONObject().apply {
+        for ((pkg, channels) in catalog) put(pkg, JSONObject().apply {
+            for ((id, label) in channels) put(id, label)
+        })
+    }.toString()
+
+    /** Discover channels even for disabled apps; no-op for unchanged observations. */
+    fun recordNotificationChannels(observations: List<ObservedNotificationChannel>) {
+        if (observations.isEmpty()) return
+        val current = (state.value as? GlyphSettingsState.Ready)?.settings?.notificationChannels
+        if (current != null && NotificationChannelCatalog.merge(current, observations) == current) return
+        submit { old -> old.copy(notificationChannels = NotificationChannelCatalog.merge(old.notificationChannels, observations)) }
+    }
 
     private fun decodeAppCalls(raw: String?): Map<String, AppCallRule> {
         val json = runCatching { JSONObject(raw ?: "{}") }.getOrNull() ?: return emptyMap()
@@ -168,6 +209,7 @@ internal class GlyphSettingsRepository(
             delay(1_000)
             true
         }
+        .flowOn(Dispatchers.Default)
         .stateIn(scope, SharingStarted.Eagerly, GlyphSettingsState.Loading)
 
     /** UI writes survive Activity destruction and are processed in submission order. */
@@ -212,6 +254,7 @@ internal class GlyphSettingsRepository(
             prefs[Keys.notificationSync] = next.notificationSync
             prefs[Keys.notificationReversed] = next.notificationReversed
             prefs[Keys.notificationApps] = encodeNotificationApps(next.notificationApps)
+            prefs[Keys.notificationChannels] = encodeNotificationChannels(next.notificationChannels)
             prefs[Keys.notificationPattern] = next.notificationPattern
             prefs[Keys.charging] = next.chargingEnabled
             prefs[Keys.strip] = next.chargingStrip.name

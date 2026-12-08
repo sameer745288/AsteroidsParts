@@ -3,6 +3,8 @@ package dev.sam.asteroidsparts.features.glyph.notifications
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.calls.InstalledAppIcon
 import dev.sam.asteroidsparts.features.glyph.data.AppNotificationRule
+import dev.sam.asteroidsparts.features.glyph.data.ChannelNotificationRule
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -32,12 +34,13 @@ import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.SwitchPreference
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
-/** Persistent application-wide override. Real channel discovery is a separate milestone. */
+/** Persistent app-wide settings and channel-specific overrides. */
 @Composable
 internal fun NotificationAppSettingsScreen(
     app: String, packageName: String, glyphEnabled: Boolean, brightness: Float,
     rule: AppNotificationRule, globalPattern: String, globalReverse: Boolean,
     bundledPatterns: List<String>,
+    observedChannels: Map<String, String>,
     onRuleChange: ((AppNotificationRule) -> AppNotificationRule) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -45,8 +48,70 @@ internal fun NotificationAppSettingsScreen(
     val colors = MaterialTheme.colorScheme
     val pattern = rule.pattern ?: globalPattern
     val reverse = if (rule.pattern == null) globalReverse else rule.reverse
+    val channels = remember(observedChannels, rule.channels) {
+        (rule.channels.keys.associateWith { it } + observedChannels).entries
+            .sortedWith(compareBy({ it.value.lowercase() }, { it.key }))
+    }
+    val channelId = navigation.value("notification-channel")?.removePrefix("channel:")
+    if (channelId != null) {
+        val channel = rule.channels[channelId] ?: ChannelNotificationRule()
+        val channelPattern = channel.pattern ?: pattern
+        val channelReverse = if (channel.pattern == null) reverse else channel.reverse
+        fun update(change: (ChannelNotificationRule) -> ChannelNotificationRule) {
+            onRuleChange { old ->
+                val next = change(old.channels[channelId] ?: ChannelNotificationRule())
+                old.copy(channels = if (next == ChannelNotificationRule()) old.channels - channelId
+                    else old.channels + (channelId to next))
+            }
+        }
+        NotificationPatternEditor(title = observedChannels[channelId] ?: channelId,
+            subtitle = "$app · Notification channel", glyphEnabled = glyphEnabled && rule.enabled,
+            brightness = brightness, pattern = channelPattern, reversed = channelReverse,
+            bundledPatterns = bundledPatterns,
+            onPatternChange = { value -> update { it.copy(pattern = value, reverse = channelReverse) } },
+            onReverseChange = { value -> update { it.copy(pattern = it.pattern ?: pattern, reverse = value) } },
+            onBack = { navigation.close() }, channelEnabled = channel.enabled,
+            onChannelEnabledChange = { value -> update { it.copy(enabled = value) } },
+            inherited = channel.pattern == null,
+            onInheritChange = { inherit -> update {
+                if (inherit) it.copy(pattern = null, reverse = false)
+                else it.copy(pattern = pattern, reverse = reverse)
+            } },
+            canDelete = channelId in rule.channels,
+            onDelete = { onRuleChange { it.copy(channels = it.channels - channelId) }; navigation.close() })
+        return
+    }
+    if (navigation.has("notification-channels")) {
+        SettingsPage(title = "Notification channels", onBack = { navigation.close() }) { padding ->
+            LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                item(key = "header") {
+                    Text("$app · Channels observed by the Glyph listener. Receive a notification to discover more.",
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(12.dp))
+                }
+                if (channels.isEmpty()) item(key = "empty") {
+                    Text("No channels discovered yet. Allow notification access and receive a notification from this app.",
+                        modifier = Modifier.padding(16.dp), color = colors.onSurfaceVariant)
+                }
+                items(channels.size, key = { "channel:${channels[it].key}" }) { index ->
+                    val (id, name) = channels[index]
+                    val channel = rule.channels[id]
+                    val description = when {
+                        channel?.enabled == false -> "Off"
+                        channel?.pattern != null -> channel.pattern + if (channel.reverse) " · Reversed" else ""
+                        else -> "Use app animation"
+                    }
+                    NotificationSettingRow(title = name, summary = description, enabled = glyphEnabled && rule.enabled,
+                        index = index, count = channels.size,
+                        onClick = { navigation.open("notification-channel", "channel:$id") })
+                }
+            }
+        }
+        return
+    }
     if (navigation.index("notification-editor", -1) == -2) {
-        NotificationPatternEditor(title = "Notification animation", subtitle = "$app · All channels",
+        NotificationPatternEditor(title = "Notification animation", subtitle = "$app · Default for all channels",
             glyphEnabled = glyphEnabled && rule.enabled, brightness = brightness, pattern = pattern,
             reversed = reverse, bundledPatterns = bundledPatterns,
             onPatternChange = { value -> onRuleChange { it.copy(pattern = value, reverse = reverse) } },
@@ -75,9 +140,11 @@ internal fun NotificationAppSettingsScreen(
                         enabled = glyphEnabled && rule.pattern != null, index = 1, count = 2,
                         onClick = { navigation.open("notification-editor", -2) })
                 }
-                Text("Notification channels will be available after real channel discovery is connected.",
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp))
+                SettingsGroup(title = "Channels") {
+                    NotificationSettingRow(title = "Notification channels",
+                        summary = if (channels.isEmpty()) "Receive notifications to discover channels" else "${channels.size} discovered or configured",
+                        enabled = glyphEnabled, onClick = { navigation.open("notification-channels") })
+                }
             }
         }
     }
@@ -98,16 +165,20 @@ private fun NotificationPatternEditor(
     onBack: () -> Unit,
     channelEnabled: Boolean? = null,
     onChannelEnabledChange: ((Boolean) -> Unit)? = null,
+    inherited: Boolean? = null,
+    onInheritChange: ((Boolean) -> Unit)? = null,
     canDelete: Boolean = false,
     onDelete: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val navigation = LocalGlyphNavigation.current
     val showPatterns = navigation.has("notification-editor-pattern")
+    val playbackEnabled = glyphEnabled && channelEnabled != false
+    val custom = inherited != true
     var confirmDelete by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
     if (showPatterns) {
-        GlyphAnimationPickerScreen(title = "Pattern", glyphEnabled = glyphEnabled,
+        GlyphAnimationPickerScreen(title = "Pattern", glyphEnabled = playbackEnabled,
             brightness = brightness, selectedPattern = pattern, bundledPatterns = bundledPatterns,
             assetCategory = "notification",
             reversePreview = reversed,
@@ -116,7 +187,7 @@ private fun NotificationPatternEditor(
         return
     }
     val previewLevels = glyphCardPreviewLevels(
-        playing, glyphEnabled, brightness, category = "notification", pattern = pattern, reverse = reversed,
+        playing, playbackEnabled, brightness, category = "notification", pattern = pattern, reverse = reversed,
         onFinished = { playing = false }
     )
 
@@ -128,23 +199,29 @@ private fun NotificationPatternEditor(
                 color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
             GlyphOptionPreviewCard(illuminated = glyphEnabled && (playing || channelEnabled != false),
                 levels = previewLevels,
-                brightness = brightness, playing = playing, previewEnabled = glyphEnabled,
+                brightness = brightness, playing = playing, previewEnabled = playbackEnabled,
                 onPreview = { playing = !playing })
             if (channelEnabled != null && onChannelEnabledChange != null) {
                 NotificationEditorMasterSwitch("Enable notification animation", glyphEnabled,
-                    channelEnabled, onChannelEnabledChange)
+                    channelEnabled) { value -> playing = false; onChannelEnabledChange(value) }
             }
+            val offset = if (inherited != null && onInheritChange != null) 1 else 0
             SettingsGroup(title = "Animation") {
+                if (inherited != null && onInheritChange != null) {
+                    SwitchPreference(title = "Use app animation", summary = "Inherit this app’s effective pattern",
+                        checked = inherited, enabled = playbackEnabled, onCheckedChange = onInheritChange,
+                        index = 0, count = 4)
+                }
                 NotificationSettingRow(title = "Pattern", summary = pattern,
-                    enabled = glyphEnabled, index = 0, count = 3, onClick = {
+                    enabled = playbackEnabled && custom, index = offset, count = 3 + offset, onClick = {
                         playing = false
                         navigation.open("notification-editor-pattern")
                     })
                 NotificationSettingRow(title = "Live Preview", summary = "Play the selected Glyph pattern · Sound not connected",
-                    enabled = glyphEnabled, index = 1, count = 3, onClick = { playing = !playing })
+                    enabled = playbackEnabled, index = 1 + offset, count = 3 + offset, onClick = { playing = !playing })
                 SwitchPreference(title = "Reverse animation", summary = "Play animation from end to beginning",
-                    checked = reversed, enabled = glyphEnabled, onCheckedChange = onReverseChange,
-                    index = 2, count = 3)
+                    checked = reversed, enabled = playbackEnabled && custom, onCheckedChange = onReverseChange,
+                    index = 2 + offset, count = 3 + offset)
             }
             if (onDelete != null) {
                 SettingsGroup(title = "Manage settings") {
@@ -165,7 +242,8 @@ private fun NotificationPatternEditor(
                     }
                 }
             }
-            Text("The selected animation applies to new notifications from this app. Sound synchronization is not connected yet.",
+            Text(if (channelEnabled != null) "These settings apply only to this notification channel. Sound synchronization is not connected yet."
+                else "The selected animation applies to new notifications from this app unless a channel overrides it. Sound synchronization is not connected yet.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
         }

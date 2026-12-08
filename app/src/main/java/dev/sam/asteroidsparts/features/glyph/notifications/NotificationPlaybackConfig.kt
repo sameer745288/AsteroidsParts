@@ -11,6 +11,7 @@ internal data class NotificationSignal(
     val summary: Boolean,
     val alerting: Boolean,
     val interruptionAllowed: Boolean,
+    val channelId: String? = null,
 ) {
     val eligible: Boolean get() = !call && !ongoing && !summary && alerting && interruptionAllowed
 }
@@ -30,6 +31,10 @@ internal data class NotificationPlaybackConfig(val pattern: String, val reverse:
             if (!signal.eligible || settings == null || !settings.enabled || !settings.notificationEnabled ||
                 policy !is GlyphRuntimePolicy.Allowed) return null
             val rule = settings.notificationApps[signal.packageName]?.takeIf { it.enabled } ?: return null
+            val channel = signal.channelId?.let(rule.channels::get)
+            if (channel?.enabled == false) return null
+            val channelPattern = channel?.pattern
+            if (channelPattern != null) return NotificationPlaybackConfig(channelPattern, channel.reverse)
             return if (rule.pattern == null) NotificationPlaybackConfig(settings.notificationPattern, settings.notificationReversed)
             else NotificationPlaybackConfig(rule.pattern, rule.reverse)
         }

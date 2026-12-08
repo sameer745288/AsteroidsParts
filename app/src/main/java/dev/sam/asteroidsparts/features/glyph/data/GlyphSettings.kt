@@ -23,6 +23,7 @@ internal data class GlyphSettings(
     val notificationSync: Boolean = true,
     val notificationReversed: Boolean = false,
     val notificationApps: Map<String, AppNotificationRule> = emptyMap(),
+    val notificationChannels: Map<String, Map<String, String>> = emptyMap(),
     val notificationPattern: String = "Sharp",
     val chargingEnabled: Boolean = false,
     val chargingStrip: GlyphStrip = GlyphStrip.UPPER_LEFT,

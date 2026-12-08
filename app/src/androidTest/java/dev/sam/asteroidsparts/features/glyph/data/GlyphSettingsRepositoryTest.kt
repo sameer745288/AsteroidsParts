@@ -40,8 +40,10 @@ class GlyphSettingsRepositoryTest {
             appCalls = mapOf("com.whatsapp" to AppCallRule(true, "Anna", true)),
             contactCalls = mapOf("test-lookup-key" to ContactCallRule("Dolphin", true)),
             notificationEnabled = true, notificationSync = false, notificationReversed = true,
-            notificationApps = mapOf("org.example.messages" to AppNotificationRule(true, "Sharp", true),
+            notificationApps = mapOf("org.example.messages" to AppNotificationRule(true, "Sharp", true,
+                mapOf("direct" to ChannelNotificationRule(true, "Custom", true), "quiet" to ChannelNotificationRule(false))),
                 "org.example.mail" to AppNotificationRule(true)),
+            notificationChannels = mapOf("org.example.messages" to mapOf("direct" to "Direct messages", "quiet" to "Quiet")),
             notificationPattern = "Sharp", chargingEnabled = true, chargingStrip = GlyphStrip.RIGHT,
             chargingDirection = GlyphFillDirection.REVERSE,
             progressDirection = GlyphFillDirection.FORWARD,
@@ -77,8 +79,10 @@ class GlyphSettingsRepositoryTest {
                 repo.submit { it.copy(appCalls = it.appCalls + ("com.whatsapp" to AppCallRule(true, "Anna", true))) }
                 repo.submit { it.copy(contactCalls = it.contactCalls + ("test-lookup-key" to ContactCallRule("Dolphin", true))) }
                 repo.submit { it.copy(notificationEnabled = true, notificationSync = false, notificationReversed = true) }
-                repo.submit { it.copy(notificationApps = mapOf("org.example.messages" to AppNotificationRule(true, "Sharp", true),
-                    "org.example.mail" to AppNotificationRule(true))) }
+                repo.submit { it.copy(notificationApps = expected.notificationApps) }
+                repo.recordNotificationChannels(listOf(
+                    ObservedNotificationChannel("org.example.messages", "direct", "Direct messages"),
+                    ObservedNotificationChannel("org.example.messages", "quiet", "Quiet")))
                 repo.submit { it.copy(chargingEnabled = true) }
                 repo.submit { it.copy(chargingDirection = GlyphFillDirection.REVERSE) }
                 repo.submit { it.copy(progressDirection = GlyphFillDirection.REVERSE) }

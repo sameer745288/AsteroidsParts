@@ -91,6 +91,7 @@ fun NotificationAnimationScreen(
         } else {
             NotificationAppSettingsScreen(app.label, app.packageName, glyphEnabled, brightness,
                 rules[app.packageName] ?: AppNotificationRule(), selectedPattern, reversed, patterns,
+                observedChannels = settings.notificationChannels[app.packageName].orEmpty(),
                 onRuleChange = { change -> updateRule(app.packageName, change) }, onBack = { navigation.close() })
         }
         return

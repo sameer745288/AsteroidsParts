@@ -38,7 +38,11 @@ internal data class GlyphRoute private constructor(val segments: List<String>) {
                     "notification-apps" -> if (value == "1") setOf("notification-app") else return null
                     "notification-app" -> if ((index != null && index >= 0) ||
                         (value.startsWith("pkg:") && value.length in 5..260 &&
-                            value.removePrefix("pkg:").matches(Regex("[A-Za-z0-9_.]+")))) setOf("notification-editor") else return null
+                            value.removePrefix("pkg:").matches(Regex("[A-Za-z0-9_.]+")))) setOf("notification-editor", "notification-channels") else return null
+                    "notification-channels" -> if (value == "1") setOf("notification-channel") else return null
+                    "notification-channel" -> if (value.startsWith("channel:") &&
+                        value.removePrefix("channel:").isNotBlank() && value.length <= 1008)
+                        setOf("notification-editor-pattern") else return null
                     "notification-editor" -> if (index == -2 || (index != null && index >= 0))
                         setOf("notification-editor-pattern") else return null
                     "essential" -> if (value == "1") setOf("essential-rule") else return null
