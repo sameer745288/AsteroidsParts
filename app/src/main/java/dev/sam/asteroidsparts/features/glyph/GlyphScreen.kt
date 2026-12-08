@@ -76,6 +76,9 @@ import dev.sam.asteroidsparts.features.glyph.charging.ProgressScreen
 import dev.sam.asteroidsparts.features.glyph.components.GlyphDevicePreview
 import dev.sam.asteroidsparts.features.glyph.components.GlyphPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.components.glyphPreviewIntensity
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
+import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
+import dev.sam.asteroidsparts.features.glyph.engine.toPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.gestures.FlipToGlyphScreen
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
 import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
@@ -265,6 +268,14 @@ private fun GlyphOverview(
     var previewReplay by remember { mutableIntStateOf(0) }
     var lastPreviewReplay by remember { mutableIntStateOf(0) }
     var lastGlyphEnabled by remember { mutableStateOf(glyphEnabled) }
+    var hardwareReplay by remember { mutableStateOf(false) }
+    val awakening = remember(settledBrightness) {
+        GlyphGeneratedPatterns.awakening(settledBrightness) { FastOutSlowInEasing.transform(it) }
+    }
+    // Explicit foreground replay only. The automatic entrance stays visual-only.
+    val awakeningFrame = glyphGeneratedPreviewFrame(
+        hardwareReplay, glyphEnabled && entranceComplete && animationsEnabled, brightness, awakening
+    ) { hardwareReplay = false }
 
     // Visual-only choreography: A1 -> B1 -> A2; then return to saved state.
     suspend fun lightSequence() {
@@ -441,7 +452,9 @@ private fun GlyphOverview(
                             enabled = glyphEnabled,
                             brightness = brightness,
                             previewHeight = deviceHeight,
-                            levels = GlyphPreviewLevels(
+                            // The original choreography peaks visually at white, then settles.
+                            // Physical intensity remains capped by the selected brightness level.
+                            levels = awakeningFrame?.toPreviewLevels(1f) ?: GlyphPreviewLevels(
                                 upperLeft = upperLeft.value,
                                 right = right.value,
                                 lowerLeft = lowerLeft.value
@@ -452,7 +465,10 @@ private fun GlyphOverview(
                                     enabled = entranceComplete,
                                     role = Role.Button,
                                     onClickLabel = "Replay Glyph awakening"
-                                ) { previewReplay++ }
+                                ) {
+                                    if (glyphEnabled && animationsEnabled) hardwareReplay = !hardwareReplay
+                                    else previewReplay++
+                                }
                         )
                     }
 
