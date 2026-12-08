@@ -1,4 +1,0 @@
- app/src/main/java/dev/sam/asteroidsparts/CallAnimationScreen.kt        |  22 [32m+++++[m[31m-[m
- app/src/main/java/dev/sam/asteroidsparts/CallsNotificationsScreen.kt   |  30 [32m++++[m[31m----[m
- app/src/main/java/dev/sam/asteroidsparts/GlyphAnimationPickerScreen.kt | 187 [32m++++++++++++++++++++++++++++++++[m[31m----------------[m
- 3 files changed, 164 insertions(+), 75 deletions(-)
