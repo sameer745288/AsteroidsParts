@@ -25,6 +25,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettings
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
 import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
 import dev.sam.asteroidsparts.features.glyph.engine.indicatorPreviewLevels
@@ -43,26 +47,51 @@ import dev.sam.asteroidsparts.ui.components.preferenceShape
 // UI samples only. Actual media app discovery will be added during ROM integration.
 private val progressDemoApps = listOf("Apple Music", "Pocket Casts", "Spotify", "VLC", "YouTube", "YouTube Music")
 
-/** Legacy combined route; foreground charging preview only. */
+/** Legacy combined route; shared settings and foreground indicator previews. */
 @Composable
-fun ChargingProgressScreen(
-    glyphEnabled: Boolean,
-    brightness: Float,
+internal fun ChargingProgressScreen(
+    settings: GlyphSettings,
+    repository: GlyphSettingsRepository,
     onBack: () -> Unit
 ) {
-    var batteryLevel by rememberGlyphState("ChargingProgressScreen/batteryLevel") { mutableStateOf(false) }
-    var glyphProgress by rememberGlyphState("ChargingProgressScreen/glyphProgress") { mutableStateOf(false) }
-    var mediaProgress by rememberGlyphState("ChargingProgressScreen/mediaProgress") { mutableStateOf(false) }
+    val glyphEnabled = settings.enabled
+    val brightness = settings.brightness
+    val batteryLevel = settings.chargingEnabled
+    val glyphProgress = settings.progressEnabled
+    val mediaProgress = settings.mediaProgressEnabled
     var mediaApps by rememberGlyphState("ChargingProgressScreen/mediaApps") { mutableStateOf(arrayListOf<String>()) }
     val navigation = LocalGlyphNavigation.current
     val pickingApps = navigation.has("legacy-media-apps")
     var draftApps by rememberGlyphState("ChargingProgressScreen/draftApps") { mutableStateOf(arrayListOf<String>()) }
     var query by rememberGlyphState("ChargingProgressScreen/query") { mutableStateOf("") }
     var playing by remember { mutableStateOf(false) }
-    var strip by rememberChargingStrip()
-    val animation = remember(strip) { GlyphGeneratedPatterns.progress(strip) }
+    var previewProgress by remember { mutableStateOf(false) }
+    val chargingStrip = settings.chargingStrip
+    val strip = if (previewProgress) GlyphStrip.RIGHT else chargingStrip
+    val direction = if (previewProgress) settings.progressDirection else settings.chargingDirection
+    var requestedDirection by remember { mutableStateOf<Pair<Boolean, GlyphFillDirection>?>(null) }
+    var requestedStrip by remember { mutableStateOf<GlyphStrip?>(null) }
+    // Wait for the committed selection before starting physical playback.
+    LaunchedEffect(chargingStrip, requestedStrip) {
+        if (requestedStrip == chargingStrip) {
+            previewProgress = false
+            requestedStrip = null
+            playing = true
+        }
+    }
+    LaunchedEffect(settings.chargingDirection, settings.progressDirection, requestedDirection) {
+        requestedDirection?.let { (forProgress, selected) ->
+            val saved = if (forProgress) settings.progressDirection else settings.chargingDirection
+            if (saved == selected) {
+                requestedDirection = null
+                previewProgress = forProgress
+                playing = true
+            }
+        }
+    }
+    val animation = remember(strip, direction) { GlyphGeneratedPatterns.progress(strip, direction) }
     val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled && !pickingApps, brightness, animation) { playing = false }
-    val idleFrame = GlyphGeneratedPatterns.level(strip, if (glyphEnabled && (batteryLevel || glyphProgress)) 0.6f else 0f)
+    val idleFrame = GlyphGeneratedPatterns.level(strip, if (glyphEnabled && (batteryLevel || glyphProgress)) 0.6f else 0f, direction)
     val demoLevel = ((frame ?: idleFrame).let { strip.fraction(it) } * 100).roundToInt()
     val colors = MaterialTheme.colorScheme
 
@@ -109,7 +138,7 @@ fun ChargingProgressScreen(
                     }
                     LinearProgressIndicator(progress = { demoLevel / 100f },
                         modifier = Modifier.fillMaxWidth())
-                    Text("Sample battery level", style = MaterialTheme.typography.bodySmall,
+                    Text(if (previewProgress) "Sample Glyph progress" else "Sample battery level", style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
                 }
             }
@@ -118,20 +147,37 @@ fun ChargingProgressScreen(
                 SwitchPreference(title = "Battery level",
                     summary = "Show battery level when plugging in",
                     checked = batteryLevel, enabled = glyphEnabled,
-                    index = 0, count = 2, onCheckedChange = { batteryLevel = it })
-                ChargingStripPreference(strip, glyphEnabled) { selected -> strip = selected; playing = true }
+                    index = 0, count = 3, onCheckedChange = { value -> repository.submit { it.copy(chargingEnabled = value) } })
+                ChargingStripPreference(chargingStrip, glyphEnabled) { selected ->
+                    playing = false
+                    requestedDirection = null
+                    requestedStrip = selected
+                    repository.submit { it.copy(chargingStrip = selected) }
+                }
+                GlyphDirectionPreference(settings.chargingDirection, glyphEnabled, index = 2, count = 3) { selected ->
+                    playing = false
+                    requestedStrip = null
+                    requestedDirection = false to selected
+                    repository.submit { it.copy(chargingDirection = selected) }
+                }
             }
             SettingsGroup(title = "Progress") {
                 SwitchPreference(title = "Glyph progress",
                     summary = "Show progress bar when Glyph is active",
                     checked = glyphProgress, enabled = glyphEnabled,
-                    index = 0, count = 3, onCheckedChange = { glyphProgress = it })
+                    index = 0, count = 4, onCheckedChange = { value -> repository.submit { it.copy(progressEnabled = value) } })
                 SwitchPreference(title = "Media progress",
                     summary = "Show progress bar when media is playing",
                     checked = mediaProgress, enabled = glyphEnabled && glyphProgress,
-                    index = 1, count = 3, onCheckedChange = { mediaProgress = it })
-                // Clover keeps the application selection independently available.
-                Surface(Modifier.fillMaxWidth(), shape = preferenceShape(2, 3),
+                    index = 1, count = 4, onCheckedChange = { value -> repository.submit { it.copy(mediaProgressEnabled = value) } })
+                GlyphDirectionPreference(settings.progressDirection, glyphEnabled, index = 2, count = 4) { selected ->
+                    playing = false
+                    requestedStrip = null
+                    requestedDirection = true to selected
+                    repository.submit { it.copy(progressDirection = selected) }
+                }
+                // Keep application selection independently available.
+                Surface(Modifier.fillMaxWidth(), shape = preferenceShape(3, 4),
                     color = colors.settingsPreferenceBackground) {
                     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
                         playing = false

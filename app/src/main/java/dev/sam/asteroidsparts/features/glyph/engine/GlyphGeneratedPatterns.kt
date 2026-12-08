@@ -20,13 +20,28 @@ internal enum class GlyphStrip(val label: String, val channels: IntRange) {
     }
 }
 
+/** Spatial fill order, independent of playback time and physical strip geometry. */
+internal enum class GlyphFillDirection(val label: String) {
+    FORWARD("Forward"), REVERSE("Reverse");
+
+    companion object {
+        fun restore(value: String?): GlyphFillDirection =
+            entries.firstOrNull { it.name == value } ?: FORWARD
+    }
+}
+
 /** Pure frame generators. No Android, service, timing or hardware dependencies. */
 internal object GlyphGeneratedPatterns {
-    fun level(strip: GlyphStrip, fraction: Float): GlyphFrame {
+    fun level(
+        strip: GlyphStrip,
+        fraction: Float,
+        direction: GlyphFillDirection = GlyphFillDirection.FORWARD,
+    ): GlyphFrame {
         require(fraction.isFinite() && fraction in 0f..1f)
         val values = IntArray(Phone3aGlyphProfile.CHANNEL_COUNT)
         val amount = fraction * strip.channels.count()
-        strip.channels.forEachIndexed { index, channel ->
+        val channels = if (direction == GlyphFillDirection.FORWARD) strip.channels else strip.channels.reversed()
+        channels.forEachIndexed { index, channel ->
             values[channel] = ((amount - index).coerceIn(0f, 1f) *
                 Phone3aGlyphProfile.FRAME_MAX).roundToInt()
         }
@@ -34,8 +49,11 @@ internal object GlyphGeneratedPatterns {
     }
 
     /** Two-second fill, one-second hold, then the engine clears the LEDs. */
-    fun progress(strip: GlyphStrip): GlyphAnimation = GlyphAnimation(List(180) { index ->
-        level(strip, (index / 119f).coerceIn(0f, 1f))
+    fun progress(
+        strip: GlyphStrip,
+        direction: GlyphFillDirection = GlyphFillDirection.FORWARD,
+    ): GlyphAnimation = GlyphAnimation(List(180) { index ->
+        level(strip, (index / 119f).coerceIn(0f, 1f), direction)
     })
 
     /** A rising and falling indicator, not a reading of the current audio volume. */

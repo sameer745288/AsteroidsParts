@@ -1,0 +1,89 @@
+package dev.sam.asteroidsparts.features.glyph.data
+
+import android.content.Context
+import androidx.datastore.preferences.SharedPreferencesMigration
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class GlyphSettingsRepositoryTest {
+    @Test fun migrateAndReopenSettings() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val id = UUID.randomUUID().toString()
+        val file = File(context.cacheDir, "$id.preferences_pb")
+        val oldName = "glyph_migration_test_$id"
+        val old = context.getSharedPreferences(oldName, Context.MODE_PRIVATE)
+        check(old.edit().putString("charging_strip", "RIGHT").commit())
+        val expected = GlyphSettings(
+            enabled = false, brightnessLevel = 8, batterySaver = true,
+            flipToGlyphEnabled = true, chargingEnabled = true, chargingStrip = GlyphStrip.RIGHT,
+            chargingDirection = GlyphFillDirection.REVERSE,
+            progressDirection = GlyphFillDirection.FORWARD,
+            progressEnabled = true, mediaProgressEnabled = true, volumeIndicatorEnabled = true,
+        )
+        suspend fun runRepository(block: suspend (GlyphSettingsRepository) -> Unit) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val store = PreferenceDataStoreFactory.create(
+                    migrations = listOf(SharedPreferencesMigration(context, oldName, setOf("charging_strip"))),
+                    scope = scope,
+                    produceFile = { file },
+                )
+                block(GlyphSettingsRepository(store, scope))
+            } finally {
+                scope.coroutineContext[Job]!!.cancelAndJoin()
+            }
+        }
+        try {
+            runRepository { repo ->
+                val ready = withTimeout(10_000) {
+                    repo.state.filterIsInstance<GlyphSettingsState.Ready>().first().settings
+                }
+                assertEquals(GlyphSettings(chargingStrip = GlyphStrip.RIGHT), ready)
+                repo.submit { it.copy(enabled = false) }
+                repo.submit { it.copy(brightnessLevel = 1) }
+                repo.submit { it.copy(brightnessLevel = 8) }
+                repo.submit { it.copy(batterySaver = true) }
+                repo.submit { it.copy(flipToGlyphEnabled = true) }
+                repo.submit { it.copy(chargingEnabled = true) }
+                repo.submit { it.copy(chargingDirection = GlyphFillDirection.REVERSE) }
+                repo.submit { it.copy(progressDirection = GlyphFillDirection.REVERSE) }
+                repo.submit { it.copy(progressDirection = GlyphFillDirection.FORWARD) }
+                repo.submit { it.copy(progressEnabled = true) }
+                repo.submit { it.copy(mediaProgressEnabled = true) }
+                repo.submit { it.copy(volumeIndicatorEnabled = true) }
+                withTimeout(10_000) {
+                    repo.state.filterIsInstance<GlyphSettingsState.Ready>().first { it.settings == expected }
+                }
+                assertFalse(old.contains("charging_strip"))
+            }
+            runRepository { repo ->
+                val restored = withTimeout(10_000) {
+                    repo.state.filterIsInstance<GlyphSettingsState.Ready>().first().settings
+                }
+                assertEquals(expected, restored)
+            }
+        } finally {
+            context.deleteSharedPreferences(oldName)
+            file.delete()
+        }
+    }
+}

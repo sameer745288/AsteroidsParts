@@ -25,6 +25,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettings
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
@@ -46,14 +49,17 @@ private val progressDemoApps = listOf("Apple Music", "Pocket Casts", "Spotify", 
 
 /** Foreground progress and volume demonstrations; no background monitoring yet. */
 @Composable
-fun ProgressScreen(
-    glyphEnabled: Boolean,
-    brightness: Float,
+internal fun ProgressScreen(
+    settings: GlyphSettings,
+    repository: GlyphSettingsRepository,
     onBack: () -> Unit
 ) {
-    var glyphProgress by rememberGlyphState("ProgressScreen/glyphProgress") { mutableStateOf(false) }
-    var mediaProgress by rememberGlyphState("ProgressScreen/mediaProgress") { mutableStateOf(false) }
-    var volumeIndicator by rememberGlyphState("ProgressScreen/volumeIndicator") { mutableStateOf(false) }
+    val glyphEnabled = settings.enabled
+    val brightness = settings.brightness
+    val glyphProgress = settings.progressEnabled
+    val mediaProgress = settings.mediaProgressEnabled
+    val volumeIndicator = settings.volumeIndicatorEnabled
+    val direction = settings.progressDirection
     var mediaApps by rememberGlyphState("ProgressScreen/mediaApps") { mutableStateOf(arrayListOf<String>()) }
     val navigation = LocalGlyphNavigation.current
     val pickingApps = navigation.has("media-apps")
@@ -62,13 +68,22 @@ fun ProgressScreen(
     var playing by remember { mutableStateOf(false) }
     var previewVolume by remember { mutableStateOf(false) }
     val strip = GlyphStrip.RIGHT
-    val animation = remember(previewVolume) {
-        if (previewVolume) GlyphGeneratedPatterns.volume(strip) else GlyphGeneratedPatterns.progress(strip)
+    var requestedDirection by remember { mutableStateOf<GlyphFillDirection?>(null) }
+    LaunchedEffect(direction, requestedDirection) {
+        if (requestedDirection == direction) {
+            requestedDirection = null
+            previewVolume = false
+            playing = true
+        }
+    }
+    val animationDirection = if (previewVolume) GlyphFillDirection.FORWARD else direction
+    val animation = remember(previewVolume, animationDirection) {
+        if (previewVolume) GlyphGeneratedPatterns.volume(strip) else GlyphGeneratedPatterns.progress(strip, animationDirection)
     }
     val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled && !pickingApps, brightness, animation) {
         playing = false
     }
-    val idleFrame = GlyphGeneratedPatterns.level(strip, if (glyphEnabled && (glyphProgress || volumeIndicator)) 0.6f else 0f)
+    val idleFrame = GlyphGeneratedPatterns.level(strip, if (glyphEnabled && (glyphProgress || volumeIndicator)) 0.6f else 0f, if (glyphProgress) direction else GlyphFillDirection.FORWARD)
     val colors = MaterialTheme.colorScheme
 
     if (pickingApps) {
@@ -110,13 +125,19 @@ fun ProgressScreen(
                 SwitchPreference(title = "Glyph progress",
                     summary = "Show progress bar when Glyph is active",
                     checked = glyphProgress, enabled = glyphEnabled,
-                    index = 0, count = 3, onCheckedChange = { glyphProgress = it })
+                    index = 0, count = 4, onCheckedChange = { value -> repository.submit { it.copy(progressEnabled = value) } })
                 SwitchPreference(title = "Media progress",
                     summary = "Show progress bar when media is playing",
                     checked = mediaProgress, enabled = glyphEnabled && glyphProgress,
-                    index = 1, count = 3, onCheckedChange = { mediaProgress = it })
-                // Clover keeps the application selection independently available.
-                Surface(Modifier.fillMaxWidth(), shape = preferenceShape(2, 3),
+                    index = 1, count = 4, onCheckedChange = { value -> repository.submit { it.copy(mediaProgressEnabled = value) } })
+                GlyphDirectionPreference(direction, glyphEnabled, index = 2, count = 4) { selected ->
+                    playing = false
+                    previewVolume = false
+                    requestedDirection = selected
+                    repository.submit { it.copy(progressDirection = selected) }
+                }
+                // Keep application selection independently available.
+                Surface(Modifier.fillMaxWidth(), shape = preferenceShape(3, 4),
                     color = colors.settingsPreferenceBackground) {
                     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
                         playing = false
@@ -145,7 +166,7 @@ fun ProgressScreen(
                     checked = volumeIndicator,
                     enabled = glyphEnabled,
                     index = 0, count = 2,
-                    onCheckedChange = { volumeIndicator = it }
+                    onCheckedChange = { value -> repository.submit { it.copy(volumeIndicatorEnabled = value) } }
                 )
                 SettingsPreference(
                     title = "Preview volume indicator",

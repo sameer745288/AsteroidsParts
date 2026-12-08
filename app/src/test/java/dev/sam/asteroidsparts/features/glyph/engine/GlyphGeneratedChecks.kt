@@ -32,6 +32,31 @@ internal object GlyphGeneratedChecks {
         }
     }
 
+    fun reverseFill() {
+        for (strip in GlyphStrip.entries) {
+            for (step in 0..100) {
+                val forward = GlyphGeneratedPatterns.level(strip, step / 100f)
+                val reverse = GlyphGeneratedPatterns.level(strip, step / 100f, GlyphFillDirection.REVERSE)
+                val f = forward.copyChannels()
+                val r = reverse.copyChannels()
+                check(strip.channels.all { r[it] == f[strip.channels.first + strip.channels.last - it] })
+                check(r.indices.filter { it !in strip.channels }.all { r[it] == 0 })
+                check(abs(strip.fraction(reverse) - step / 100f) < 0.001f)
+                val preview = reverse.previewChannels(1f)
+                check(preview.indices.all { abs(preview[it] - r[it] / 4095f) < 0.0001f })
+            }
+            val animation = GlyphGeneratedPatterns.progress(strip, GlyphFillDirection.REVERSE)
+            check(animation.frameCount == 180)
+            check(strip.fraction(animation[0]) == 0f)
+            check(strip.fraction(animation[119]) == 1f && strip.fraction(animation[179]) == 1f)
+            check(animation[59].copyChannels()[strip.channels.last] == 4095)
+            check(animation[59].copyChannels()[strip.channels.first] == 0)
+            for (i in 1 until animation.frameCount) {
+                check(strip.fraction(animation[i]) >= strip.fraction(animation[i - 1]))
+            }
+        }
+    }
+
     fun indicatorTiming() {
         for (strip in GlyphStrip.entries) {
             val progress = GlyphGeneratedPatterns.progress(strip)

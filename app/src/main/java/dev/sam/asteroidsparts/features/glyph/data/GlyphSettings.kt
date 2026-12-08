@@ -1,0 +1,36 @@
+package dev.sam.asteroidsparts.features.glyph.data
+
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
+import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
+
+/** Saved user intent, not the current LED state or a service's effective policy. */
+internal data class GlyphSettings(
+    val enabled: Boolean = true,
+    val brightnessLevel: Int = 3,
+    val batterySaver: Boolean = false,
+    val flipToGlyphEnabled: Boolean = false,
+    val chargingEnabled: Boolean = false,
+    val chargingStrip: GlyphStrip = GlyphStrip.UPPER_LEFT,
+    val chargingDirection: GlyphFillDirection = GlyphFillDirection.FORWARD,
+    val progressDirection: GlyphFillDirection = GlyphFillDirection.FORWARD,
+    val progressEnabled: Boolean = false,
+    val mediaProgressEnabled: Boolean = false,
+    val volumeIndicatorEnabled: Boolean = false,
+) {
+    init {
+        require(brightnessLevel in 1..Phone3aGlyphProfile.BRIGHTNESS_LEVEL_COUNT)
+    }
+
+    val brightness: Float
+        get() = Phone3aGlyphProfile.driverBrightness(brightnessLevel) /
+            Phone3aGlyphProfile.DRIVER_MAX.toFloat()
+
+    companion object {
+        fun restoreBrightness(value: Int?): Int =
+            value?.takeIf { it in 1..Phone3aGlyphProfile.BRIGHTNESS_LEVEL_COUNT } ?: 3
+
+        fun restoreStrip(value: String?): GlyphStrip =
+            GlyphStrip.entries.firstOrNull { it.name == value } ?: GlyphStrip.UPPER_LEFT
+    }
+}

@@ -1,0 +1,143 @@
+package dev.sam.asteroidsparts.features.glyph.data
+
+import android.content.Context
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
+import android.util.Log
+import android.widget.Toast
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.SharedPreferencesMigration
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.IOException
+
+internal sealed interface GlyphSettingsState {
+    data object Loading : GlyphSettingsState
+    data class Ready(val settings: GlyphSettings) : GlyphSettingsState
+    data object Unavailable : GlyphSettingsState
+}
+
+private val Context.glyphDataStore by preferencesDataStore(
+    name = "glyph_settings",
+    produceMigrations = { context ->
+        listOf(SharedPreferencesMigration(context, "glyph_indicator_settings", setOf("charging_strip")))
+    },
+)
+
+/** One application-scoped repository; DataStore is the sole durable settings source. */
+internal class GlyphSettingsRepository(
+    private val store: DataStore<Preferences>,
+    scope: CoroutineScope,
+    private val onWriteFailure: (Exception) -> Unit = {},
+) {
+    private object Keys {
+        val enabled = booleanPreferencesKey("enabled")
+        val brightness = intPreferencesKey("brightness_level")
+        val batterySaver = booleanPreferencesKey("battery_saver")
+        val flip = booleanPreferencesKey("flip_enabled")
+        val charging = booleanPreferencesKey("charging_enabled")
+        val strip = stringPreferencesKey("charging_strip")
+        val chargingDirection = stringPreferencesKey("charging_direction")
+        val progressDirection = stringPreferencesKey("progress_direction")
+        val progress = booleanPreferencesKey("progress_enabled")
+        val mediaProgress = booleanPreferencesKey("media_progress_enabled")
+        val volume = booleanPreferencesKey("volume_indicator_enabled")
+    }
+
+    private fun decode(prefs: Preferences): GlyphSettings = GlyphSettings(
+        enabled = prefs[Keys.enabled] ?: true,
+        brightnessLevel = GlyphSettings.restoreBrightness(prefs[Keys.brightness]),
+        batterySaver = prefs[Keys.batterySaver] ?: false,
+        flipToGlyphEnabled = prefs[Keys.flip] ?: false,
+        chargingEnabled = prefs[Keys.charging] ?: false,
+        chargingStrip = GlyphSettings.restoreStrip(prefs[Keys.strip]),
+        chargingDirection = GlyphFillDirection.restore(prefs[Keys.chargingDirection]),
+        progressDirection = GlyphFillDirection.restore(prefs[Keys.progressDirection]),
+        progressEnabled = prefs[Keys.progress] ?: false,
+        mediaProgressEnabled = prefs[Keys.mediaProgress] ?: false,
+        volumeIndicatorEnabled = prefs[Keys.volume] ?: false,
+    )
+
+    val state: StateFlow<GlyphSettingsState> = store.data
+        .map<Preferences, GlyphSettingsState> { GlyphSettingsState.Ready(decode(it)) }
+        .retryWhen { cause, _ ->
+            if (cause !is IOException) return@retryWhen false
+            Log.w("GlyphSettings", "Unable to read settings", cause)
+            emit(GlyphSettingsState.Unavailable)
+            delay(1_000)
+            true
+        }
+        .stateIn(scope, SharingStarted.Eagerly, GlyphSettingsState.Loading)
+
+    /** UI writes survive Activity destruction and are processed in submission order. */
+    private val writes = Channel<(GlyphSettings) -> GlyphSettings>(Channel.UNLIMITED)
+
+    init {
+        scope.launch {
+            for (transform in writes) {
+                try {
+                    update(transform)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    onWriteFailure(e)
+                }
+            }
+        }
+    }
+
+    fun submit(transform: (GlyphSettings) -> GlyphSettings) {
+        check(writes.trySend(transform).isSuccess) { "Glyph settings writer is unavailable" }
+    }
+
+    /** Atomic read-modify-write; never overwrite unrelated settings with a stale UI snapshot. */
+    suspend fun update(transform: (GlyphSettings) -> GlyphSettings) {
+        store.edit { prefs ->
+            val next = transform(decode(prefs))
+            prefs[Keys.enabled] = next.enabled
+            prefs[Keys.brightness] = next.brightnessLevel
+            prefs[Keys.batterySaver] = next.batterySaver
+            prefs[Keys.flip] = next.flipToGlyphEnabled
+            prefs[Keys.charging] = next.chargingEnabled
+            prefs[Keys.strip] = next.chargingStrip.name
+            prefs[Keys.chargingDirection] = next.chargingDirection.name
+            prefs[Keys.progressDirection] = next.progressDirection.name
+            prefs[Keys.progress] = next.progressEnabled
+            prefs[Keys.mediaProgress] = next.mediaProgressEnabled
+            prefs[Keys.volume] = next.volumeIndicatorEnabled
+        }
+    }
+
+    companion object {
+        @Volatile private var instance: GlyphSettingsRepository? = null
+
+        fun get(context: Context): GlyphSettingsRepository = instance ?: synchronized(this) {
+            instance ?: run {
+                val app = context.applicationContext
+                GlyphSettingsRepository(
+                    app.glyphDataStore,
+                    CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                    onWriteFailure = { error ->
+                        Log.e("GlyphSettings", "Unable to save settings", error)
+                        Toast.makeText(app, "Unable to save Glyph settings", Toast.LENGTH_SHORT).show()
+                    },
+                ).also { instance = it }
+            }
+        }
+    }
+}

@@ -81,17 +81,15 @@ import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
 import dev.sam.asteroidsparts.features.glyph.engine.toPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.gestures.FlipToGlyphScreen
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
-import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettings
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import dev.sam.asteroidsparts.features.glyph.schedule.ScheduleGlyphScreen
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsBackButton
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.preferenceShape
-
-private val glyphBrightnessLevels = listOf(
-    31, 62, 93, 124, 155, 186, 217, 255
-)
 
 private data class GlyphCategory(
     val title: String,
@@ -148,32 +146,40 @@ private val glyphCategories = listOf(
 @Composable
 fun GlyphScreen(onBack: () -> Unit) {
 
+    val context = LocalContext.current.applicationContext
+    val repository = remember(context) { GlyphSettingsRepository.get(context) }
+    val state by repository.state.collectAsState()
+
+    when (val loaded = state) {
+        is GlyphSettingsState.Ready -> GlyphScreenContent(loaded.settings, repository, onBack)
+        else -> SettingsPage(title = "Glyph interface", onBack = onBack) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                if (loaded == GlyphSettingsState.Loading) {
+                    CircularProgressIndicator()
+                } else {
+                    Text("Unable to read Glyph settings. Retrying…",
+                        modifier = Modifier.padding(24.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GlyphScreenContent(
+    settings: GlyphSettings,
+    repository: GlyphSettingsRepository,
+    onBack: () -> Unit,
+) {
     val navigation = LocalGlyphNavigation.current
-
-    var flipToGlyphEnabled by rememberGlyphState("GlyphScreen/flipToGlyphEnabled") {
-        mutableStateOf(false)
-    }
-
-    var glyphEnabled by rememberGlyphState("GlyphScreen/glyphEnabled") {
-        mutableStateOf(true)
-    }
-
-    var brightnessLevel by rememberGlyphState("GlyphScreen/brightnessLevel") {
-        mutableIntStateOf(3)
-    }
-
-    var batterySaver by rememberGlyphState("GlyphScreen/batterySaver") {
-        mutableStateOf(false)
-    }
-
+    val glyphEnabled = settings.enabled
+    val brightness = settings.brightness
     val section = navigation.value("category")
 
     // Play the cinematic entrance only the first time this Glyph screen opens.
-    // Navigating back from an option page never replays it.
     var overviewEntrancePlayed by rememberSaveable { mutableStateOf(false) }
-
-    val brightness =
-        glyphBrightnessLevels[brightnessLevel - 1] / 255f
 
     if (section == null) {
         val sheetState = rememberStandardBottomSheetState(
@@ -184,14 +190,14 @@ fun GlyphScreen(onBack: () -> Unit) {
         GlyphOverview(
             glyphEnabled = glyphEnabled,
             brightness = brightness,
-            brightnessLevel = brightnessLevel,
-            batterySaver = batterySaver,
+            brightnessLevel = settings.brightnessLevel,
+            batterySaver = settings.batterySaver,
             sheetState = sheetState,
             playEntrance = !overviewEntrancePlayed,
             onEntranceFinished = { overviewEntrancePlayed = true },
-            onGlyphChange = { glyphEnabled = it },
-            onBrightnessChange = { brightnessLevel = it },
-            onBatterySaverChange = { batterySaver = it },
+            onGlyphChange = { value -> repository.submit { it.copy(enabled = value) } },
+            onBrightnessChange = { value -> repository.submit { it.copy(brightnessLevel = value) } },
+            onBatterySaverChange = { value -> repository.submit { it.copy(batterySaver = value) } },
             onCategoryClick = { navigation.open("category", it) },
             onBack = onBack
         )
@@ -203,17 +209,17 @@ fun GlyphScreen(onBack: () -> Unit) {
                 category = if (section == "Calls") AlertCategory.Calls else AlertCategory.Notifications,
                 onBack = onBack
             )
-            "Charging" -> ChargingScreen(glyphEnabled, brightness, onBack)
-            "Progress" -> ProgressScreen(glyphEnabled, brightness, onBack)
-            "Charging & progress" -> ChargingProgressScreen(glyphEnabled, brightness, onBack)
+            "Charging" -> ChargingScreen(settings, repository, onBack)
+            "Progress" -> ProgressScreen(settings, repository, onBack)
+            "Charging & progress" -> ChargingProgressScreen(settings, repository, onBack)
             "Music & audio" -> MusicAudioScreen(glyphEnabled, brightness, onBack)
             "Schedules" -> ScheduleGlyphScreen(onBack)
             "Auto Generator" -> AutoGeneratorScreen(glyphEnabled, brightness, onBack)
             "Flip to Glyph" -> FlipToGlyphScreen(
                 glyphEnabled = glyphEnabled,
                 brightness = brightness,
-                enabled = flipToGlyphEnabled,
-                onEnabledChange = { flipToGlyphEnabled = it },
+                enabled = settings.flipToGlyphEnabled,
+                onEnabledChange = { value -> repository.submit { it.copy(flipToGlyphEnabled = value) } },
                 onBack = onBack
             )
             else -> SettingsPage(title = "Glyph interface", onBack = onBack) { padding ->
