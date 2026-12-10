@@ -47,7 +47,7 @@ import kotlinx.coroutines.withContext
 
 /** Prepared, read-only display data. Rows never query the package manager. */
 @Immutable
-private data class NotificationAppItem(
+internal data class NotificationAppItem(
     val packageName: String,
     val label: String,
     val icon: ImageBitmap?
@@ -55,7 +55,7 @@ private data class NotificationAppItem(
 
 /** Load one snapshot off the main thread, before rendering any rows. */
 @Composable
-private fun rememberNotificationApps(): State<List<NotificationAppItem>?> {
+internal fun rememberNotificationApps(): State<List<NotificationAppItem>?> {
     val context = LocalContext.current.applicationContext
     val configuration = LocalConfiguration.current
     val densityDpi = configuration.densityDpi

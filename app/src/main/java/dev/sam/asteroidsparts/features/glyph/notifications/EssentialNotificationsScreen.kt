@@ -1,6 +1,7 @@
 package dev.sam.asteroidsparts.features.glyph.notifications
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,12 +28,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
-import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApps
 import dev.sam.asteroidsparts.features.glyph.data.EssentialNotificationRule
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.util.UUID
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
@@ -69,11 +67,8 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
     val saved by repository.state.collectAsState()
     val ready = (saved as? GlyphSettingsState.Ready)?.settings
     var draftId by rememberGlyphState("EssentialNotificationsScreen/draftId") { mutableStateOf("") }
-    val installedApps by produceState<Map<String, String>?>(null, context) {
-        value = withContext(Dispatchers.IO) {
-            InstalledCallingApps.list(context).associate { it.packageName to it.label }
-        }
-    }
+    val appSnapshot by rememberNotificationApps()
+    val installedApps = remember(appSnapshot) { appSnapshot?.associateBy { it.packageName } }
     val navigation = LocalGlyphNavigation.current
     val editingIndex = navigation.index("essential-rule", -2) // -2 list, -1 new
     var draftName by rememberGlyphState("EssentialNotificationsScreen/draftName") { mutableStateOf("") }
@@ -84,7 +79,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
     var pickerQuery by rememberGlyphState("EssentialNotificationsScreen/pickerQuery") { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
     val rules = ready?.essentialRules.orEmpty()
-    val appLabels = installedApps.orEmpty()
+    val appLabels = installedApps.orEmpty().mapValues { it.value.label }
     if (ready == null) {
         SettingsPage(title = "Essential Notifications", onBack = onBack) { padding ->
             Text(if (saved is GlyphSettingsState.Loading) "Loading rules…" else "Settings unavailable",
@@ -259,7 +254,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun EssentialAppPickerScreen(
-    apps: Map<String, String>?,
+    apps: Map<String, NotificationAppItem>?,
     query: String,
     onQueryChange: (String) -> Unit,
     selected: List<String>,
@@ -269,10 +264,10 @@ private fun EssentialAppPickerScreen(
     onBack: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val available = apps.orEmpty() + selected.filterNot { it in apps.orEmpty() }.associateWith { it }
+    val available = apps.orEmpty() + selected.filterNot { it in apps.orEmpty() }.associateWith { NotificationAppItem(it, it, null) }
     val matching = available.entries.filter { (pkg, label) ->
-        label.contains(query.trim(), ignoreCase = true) || pkg.contains(query.trim(), ignoreCase = true)
-    }.sortedWith(compareBy({ it.value.lowercase() }, { it.key }))
+        label.label.contains(query.trim(), ignoreCase = true) || pkg.contains(query.trim(), ignoreCase = true)
+    }.sortedWith(compareBy({ it.value.label.lowercase() }, { it.key }))
 
     SettingsPage(title = "Select applications", onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -299,14 +294,19 @@ private fun EssentialAppPickerScreen(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Surface(Modifier.size(40.dp), shape = CircleShape,
-                                color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(app.value.take(1), style = MaterialTheme.typography.titleMedium)
+                            val icon = app.value.icon
+                            if (icon != null) {
+                                Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(40.dp))
+                            } else {
+                                Surface(Modifier.size(40.dp), shape = CircleShape,
+                                    color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(app.value.label.take(1), style = MaterialTheme.typography.titleMedium)
+                                    }
                                 }
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(app.value, style = MaterialTheme.typography.titleMedium,
+                                Text(app.value.label, style = MaterialTheme.typography.titleMedium,
                                     color = if (checked) colors.onSecondaryContainer else colors.onSurface)
                                 Text(app.key, style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant)

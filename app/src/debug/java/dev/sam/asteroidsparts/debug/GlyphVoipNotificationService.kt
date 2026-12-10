@@ -7,6 +7,8 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import dev.sam.asteroidsparts.features.glyph.calls.GlyphVoipMonitor
 import dev.sam.asteroidsparts.features.glyph.engine.withGlyphPreviewHardware
+import dev.sam.asteroidsparts.features.glyph.notifications.EssentialNotificationSignal
+import dev.sam.asteroidsparts.features.glyph.notifications.GlyphEssentialNotificationMonitor
 import dev.sam.asteroidsparts.features.glyph.notifications.GlyphNotificationMonitor
 import dev.sam.asteroidsparts.features.glyph.notifications.NotificationSignal
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
@@ -16,6 +18,7 @@ import dev.sam.asteroidsparts.features.glyph.data.ObservedNotificationChannel
 class GlyphVoipNotificationService : NotificationListenerService() {
     private var monitor: GlyphVoipMonitor? = null
     private var notifications: GlyphNotificationMonitor? = null
+    private var essential: GlyphEssentialNotificationMonitor? = null
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -25,9 +28,11 @@ class GlyphVoipNotificationService : NotificationListenerService() {
         if (notifications == null) notifications = GlyphNotificationMonitor(this) { action ->
             withGlyphPreviewHardware(applicationContext, action)
         }
+        if (essential == null) essential = GlyphEssentialNotificationMonitor(this)
         monitor?.connect()
         val existing = activeNotifications.orEmpty().filter { it.user == Process.myUserHandle() }
         notifications?.connect(existing.map { it.key })
+        essential?.connect(existing.map(::essentialSignal))
         val rankings = currentRanking
         GlyphSettingsRepository.get(this).recordNotificationChannels(existing.mapNotNull { sbn ->
             val ranking = Ranking()
@@ -37,6 +42,7 @@ class GlyphVoipNotificationService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         if (sbn.user != Process.myUserHandle()) return
+        essential?.post(essentialSignal(sbn))
         val n = sbn.notification
         val type = n.extras?.let { if (it.containsKey(Notification.EXTRA_CALL_TYPE)) it.getInt(Notification.EXTRA_CALL_TYPE) else null }
         val categoryCall = n.category == Notification.CATEGORY_CALL
@@ -55,6 +61,23 @@ class GlyphVoipNotificationService : NotificationListenerService() {
             channelId = channel?.id))
     }
 
+    private fun essentialSignal(sbn: StatusBarNotification): EssentialNotificationSignal {
+        val n = sbn.notification
+        val extras = n.extras
+        val call = n.category == Notification.CATEGORY_CALL ||
+            extras?.containsKey(Notification.EXTRA_CALL_TYPE) == true || n.fullScreenIntent != null
+        val ongoing = sbn.isOngoing || n.flags and Notification.FLAG_FOREGROUND_SERVICE != 0
+        val summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0
+        val text = if (sbn.packageName == packageName || call || ongoing || summary) emptyList() else buildList {
+            for (key in listOf(Notification.EXTRA_TITLE, Notification.EXTRA_TITLE_BIG,
+                Notification.EXTRA_TEXT, Notification.EXTRA_BIG_TEXT, Notification.EXTRA_SUB_TEXT)) {
+                extras?.getCharSequence(key)?.toString()?.let { add(it) }
+            }
+            extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { add(it.toString()) }
+        }.distinct()
+        return EssentialNotificationSignal(sbn.key, sbn.packageName, n.channelId, text, call, ongoing, summary)
+    }
+
     private fun observation(sbn: StatusBarNotification, ranking: Ranking?): ObservedNotificationChannel? {
         if (sbn.packageName == packageName) return null
         val channel = ranking?.channel
@@ -65,8 +88,8 @@ class GlyphVoipNotificationService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.user != Process.myUserHandle()) return
-        monitor?.remove(sbn.key); notifications?.remove(sbn.key)
+        monitor?.remove(sbn.key); notifications?.remove(sbn.key); essential?.remove(sbn.key)
     }
-    override fun onListenerDisconnected() { monitor?.disconnect(); notifications?.disconnect(); super.onListenerDisconnected() }
-    override fun onDestroy() { monitor?.close(); monitor = null; notifications?.close(); notifications = null; super.onDestroy() }
+    override fun onListenerDisconnected() { monitor?.disconnect(); notifications?.disconnect(); essential?.disconnect(); super.onListenerDisconnected() }
+    override fun onDestroy() { monitor?.close(); monitor = null; notifications?.close(); notifications = null; essential?.close(); essential = null; super.onDestroy() }
 }
