@@ -3,6 +3,7 @@ package dev.sam.asteroidsparts.debug
 import android.app.Notification
 import android.app.NotificationManager
 import android.os.Process
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import dev.sam.asteroidsparts.features.glyph.calls.GlyphVoipMonitor
@@ -75,7 +76,11 @@ class GlyphVoipNotificationService : NotificationListenerService() {
             }
             extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { add(it.toString()) }
         }.distinct()
-        return EssentialNotificationSignal(sbn.key, sbn.packageName, n.channelId, text, call, ongoing, summary)
+        // System postTime is wall-clock time. Convert age once into elapsed time so
+        // timeout calculations include deep sleep and do not depend on subsequent clock changes.
+        val age = (System.currentTimeMillis() - sbn.postTime).coerceAtLeast(0L)
+        return EssentialNotificationSignal(sbn.key, sbn.packageName, n.channelId, text, call, ongoing, summary,
+            postedAtElapsedMillis = SystemClock.elapsedRealtime() - age)
     }
 
     private fun observation(sbn: StatusBarNotification, ranking: Ranking?): ObservedNotificationChannel? {

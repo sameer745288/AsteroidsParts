@@ -8,6 +8,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import dev.sam.asteroidsparts.features.glyph.data.EssentialNotificationRule
+import dev.sam.asteroidsparts.features.glyph.data.EssentialNotificationTimeout
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import java.util.UUID
@@ -78,6 +81,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
     var pickerApps by rememberGlyphState("EssentialNotificationsScreen/pickerApps") { mutableStateOf(arrayListOf<String>()) }
     var pickerQuery by rememberGlyphState("EssentialNotificationsScreen/pickerQuery") { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showTimeout by rememberSaveable { mutableStateOf(false) }
     val rules = ready?.essentialRules.orEmpty()
     val appLabels = installedApps.orEmpty().mapValues { it.value.label }
     if (ready == null) {
@@ -214,9 +218,13 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         EssentialSymbol(EssentialIcon.Bell, colors.onSecondaryContainer, Modifier.size(32.dp))
                         Text("Never miss what matters", style = MaterialTheme.typography.titleLarge)
-                        Text("The Essential Glyph stays lit until matching notifications are read or dismissed.",
+                        Text("The Essential Glyph stays lit until matching notifications are read, dismissed or reach the lighting timeout.",
                             style = MaterialTheme.typography.bodyMedium)
                     }
+                }
+                SettingsGroup(title = "Lighting") {
+                    EssentialPreferenceRow("Persistent lighting timeout", ready.essentialTimeout.label,
+                        0, 1, EssentialIcon.Timer, onClick = { showTimeout = true })
                 }
                 if (rules.isEmpty()) {
                     Surface(Modifier.fillMaxWidth(), color = colors.settingsPreferenceBackground,
@@ -238,7 +246,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Text("Rules are saved on this device. Live notification matching and lighting are not connected yet.",
+                Text("Rules are saved on this device. The timeout starts when a notification is posted or updated.",
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 12.dp))
             }
@@ -249,6 +257,24 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                     text = { Text("Add rule") })
             }
         }
+    }
+    if (showTimeout) {
+        AlertDialog(onDismissRequest = { showTimeout = false },
+            title = { Text("Persistent lighting timeout") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).selectableGroup()) {
+                    EssentialNotificationTimeout.entries.forEach { timeout ->
+                        Row(Modifier.fillMaxWidth().selectable(selected = ready.essentialTimeout == timeout, role = Role.RadioButton) {
+                            repository.submit { it.copy(essentialTimeout = timeout) }
+                            showTimeout = false
+                        }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            RadioButton(selected = ready.essentialTimeout == timeout, onClick = null)
+                            Text(timeout.label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { showTimeout = false }) { Text("Cancel") } })
     }
 }
 
@@ -407,7 +433,7 @@ private fun EssentialSearchBar(query: String, onQueryChange: (String) -> Unit) {
             errorIndicatorColor = Color.Transparent))
 }
 
-private enum class EssentialIcon { Bell, Label, Apps, Keywords, Add, Delete }
+private enum class EssentialIcon { Bell, Label, Apps, Keywords, Add, Delete, Timer }
 
 @Composable
 private fun EssentialSymbol(icon: EssentialIcon, color: Color, modifier: Modifier = Modifier.size(24.dp)) {
@@ -418,6 +444,7 @@ private fun EssentialSymbol(icon: EssentialIcon, color: Color, modifier: Modifie
         EssentialIcon.Keywords -> "M6 3h2v4h8V3h2v4h3v2h-3v6h3v2h-3v4h-2v-4H8v4H6v-4H3v-2h3V9H3V7h3zM8 9v6h8V9z"
         EssentialIcon.Add -> "M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"
         EssentialIcon.Delete -> "M6 7h12l-1 14H7zM9 3h6v2h5v2H4V5h5z"
+        EssentialIcon.Timer -> "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM11 6h2v6l4 2-1 1.7-5-3z"
     }
     val vector = remember(icon) {
         androidx.compose.ui.graphics.vector.ImageVector.Builder(icon.name, 24.dp, 24.dp, 24f, 24f)

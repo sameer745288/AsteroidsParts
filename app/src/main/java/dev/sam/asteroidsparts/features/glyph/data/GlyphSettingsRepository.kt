@@ -69,6 +69,7 @@ internal class GlyphSettingsRepository(
         val notificationChannels = stringPreferencesKey("notification_channel_catalog")
         val notificationPattern = stringPreferencesKey("notification_pattern")
         val essentialRules = stringPreferencesKey("essential_notification_rules")
+        val essentialTimeout = stringPreferencesKey("essential_notification_timeout")
         val charging = booleanPreferencesKey("charging_enabled")
         val strip = stringPreferencesKey("charging_strip")
         val chargingDirection = stringPreferencesKey("charging_direction")
@@ -99,6 +100,7 @@ internal class GlyphSettingsRepository(
         notificationChannels = decodeNotificationChannels(prefs[Keys.notificationChannels]),
         notificationPattern = prefs[Keys.notificationPattern] ?: "Sharp",
         essentialRules = decodeEssentialRules(prefs[Keys.essentialRules]),
+        essentialTimeout = EssentialNotificationTimeout.restore(prefs[Keys.essentialTimeout]),
         chargingEnabled = prefs[Keys.charging] ?: false,
         chargingStrip = GlyphSettings.restoreStrip(prefs[Keys.strip]),
         chargingDirection = GlyphFillDirection.restore(prefs[Keys.chargingDirection]),
@@ -290,6 +292,7 @@ internal class GlyphSettingsRepository(
             prefs[Keys.notificationChannels] = encodeNotificationChannels(next.notificationChannels)
             prefs[Keys.notificationPattern] = next.notificationPattern
             prefs[Keys.essentialRules] = encodeEssentialRules(next.essentialRules)
+            prefs[Keys.essentialTimeout] = next.essentialTimeout.name
             prefs[Keys.charging] = next.chargingEnabled
             prefs[Keys.strip] = next.chargingStrip.name
             prefs[Keys.chargingDirection] = next.chargingDirection.name

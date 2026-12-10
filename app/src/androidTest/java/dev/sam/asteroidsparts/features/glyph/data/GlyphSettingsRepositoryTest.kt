@@ -47,6 +47,7 @@ class GlyphSettingsRepositoryTest {
             notificationPattern = "Sharp",
             essentialRules = listOf(EssentialNotificationRule("rule-1", "Important mail", listOf("org.example.mail"), listOf("urgent")),
                 EssentialNotificationRule("rule-2", "Messages", listOf("org.example.messages"))),
+            essentialTimeout = EssentialNotificationTimeout.MINUTES_5,
             chargingEnabled = true, chargingStrip = GlyphStrip.RIGHT,
             chargingDirection = GlyphFillDirection.REVERSE,
             progressDirection = GlyphFillDirection.FORWARD,
@@ -84,6 +85,7 @@ class GlyphSettingsRepositoryTest {
                 repo.submit { it.copy(notificationEnabled = true, notificationSync = false, notificationReversed = true) }
                 repo.submit { it.copy(notificationApps = expected.notificationApps) }
                 repo.submit { it.copy(essentialRules = expected.essentialRules) }
+                repo.submit { it.copy(essentialTimeout = expected.essentialTimeout) }
                 repo.recordNotificationChannels(listOf(
                     ObservedNotificationChannel("org.example.messages", "direct", "Direct messages"),
                     ObservedNotificationChannel("org.example.messages", "quiet", "Quiet")))

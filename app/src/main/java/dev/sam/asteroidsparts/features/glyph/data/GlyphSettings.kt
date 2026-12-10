@@ -26,6 +26,7 @@ internal data class GlyphSettings(
     val notificationChannels: Map<String, Map<String, String>> = emptyMap(),
     val notificationPattern: String = "Sharp",
     val essentialRules: List<EssentialNotificationRule> = emptyList(),
+    val essentialTimeout: EssentialNotificationTimeout = EssentialNotificationTimeout.DEFAULT,
     val chargingEnabled: Boolean = false,
     val chargingStrip: GlyphStrip = GlyphStrip.UPPER_LEFT,
     val chargingDirection: GlyphFillDirection = GlyphFillDirection.FORWARD,
