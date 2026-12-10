@@ -26,8 +26,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import org.json.JSONArray
-import org.json.JSONObject
+import androidx.compose.ui.platform.LocalContext
+import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApps
+import dev.sam.asteroidsparts.features.glyph.data.EssentialNotificationRule
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.UUID
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
@@ -39,38 +45,10 @@ import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
-// UI prototype only. No notification access or device settings are modified.
-private data class EssentialDemoRule(
-    val name: String,
-    val apps: List<String>,
-    val keywords: List<String>
-) {
-    fun encode(): String = JSONObject().apply {
-        put("name", name)
-        put("apps", JSONArray(apps))
-        put("keywords", JSONArray(keywords))
-    }.toString()
-
-    companion object {
-        fun decode(raw: String): EssentialDemoRule {
-            val json = JSONObject(raw)
-            fun strings(key: String): List<String> {
-                val array = json.getJSONArray(key)
-                return List(array.length()) { array.getString(it) }
-            }
-            return EssentialDemoRule(json.getString("name"), strings("apps"), strings("keywords"))
-        }
-    }
-}
-
-private val essentialDemoApps = listOf(
-    "Calendar", "Clock", "Gmail", "Messages", "Signal", "Telegram", "WhatsApp"
-)
-
 private fun parseEssentialKeywords(raw: String): List<String> =
     raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
-private fun essentialRuleSummary(rule: EssentialDemoRule): String {
+private fun essentialRuleSummary(rule: EssentialNotificationRule): String {
     val apps = when (rule.apps.size) {
         0 -> "Any application"
         1 -> "1 application"
@@ -86,8 +64,16 @@ private fun essentialRuleSummary(rule: EssentialDemoRule): String {
 
 @Composable
 fun EssentialNotificationsScreen(onBack: () -> Unit) {
-    // Session-scoped prototype values; no ROM settings or hardware writes.
-    var savedRules by rememberGlyphState("EssentialNotificationsScreen/savedRules") { mutableStateOf(arrayListOf<String>()) }
+    val context = LocalContext.current.applicationContext
+    val repository = remember(context) { GlyphSettingsRepository.get(context) }
+    val saved by repository.state.collectAsState()
+    val ready = (saved as? GlyphSettingsState.Ready)?.settings
+    var draftId by rememberGlyphState("EssentialNotificationsScreen/draftId") { mutableStateOf("") }
+    val installedApps by produceState<Map<String, String>?>(null, context) {
+        value = withContext(Dispatchers.IO) {
+            InstalledCallingApps.list(context).associate { it.packageName to it.label }
+        }
+    }
     val navigation = LocalGlyphNavigation.current
     val editingIndex = navigation.index("essential-rule", -2) // -2 list, -1 new
     var draftName by rememberGlyphState("EssentialNotificationsScreen/draftName") { mutableStateOf("") }
@@ -97,11 +83,20 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
     var pickerApps by rememberGlyphState("EssentialNotificationsScreen/pickerApps") { mutableStateOf(arrayListOf<String>()) }
     var pickerQuery by rememberGlyphState("EssentialNotificationsScreen/pickerQuery") { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
-    val rules = remember(savedRules) { savedRules.map(EssentialDemoRule::decode) }
+    val rules = ready?.essentialRules.orEmpty()
+    val appLabels = installedApps.orEmpty()
+    if (ready == null) {
+        SettingsPage(title = "Essential Notifications", onBack = onBack) { padding ->
+            Text(if (saved is GlyphSettingsState.Loading) "Loading rules…" else "Settings unavailable",
+                modifier = Modifier.padding(padding).padding(24.dp))
+        }
+        return
+    }
     val colors = MaterialTheme.colorScheme
 
     fun openEditor(index: Int) {
         val existing = rules.getOrNull(index)
+        draftId = existing?.id ?: UUID.randomUUID().toString()
         draftName = existing?.name.orEmpty()
         draftKeywords = existing?.keywords?.joinToString(", ").orEmpty()
         draftApps = ArrayList(existing?.apps.orEmpty())
@@ -115,6 +110,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
 
     if (pickingApps) {
         EssentialAppPickerScreen(
+            apps = installedApps,
             query = pickerQuery,
             onQueryChange = { pickerQuery = it },
             selected = pickerApps,
@@ -132,8 +128,10 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
 
     if (editingIndex != -2) {
         val keywords = parseEssentialKeywords(draftKeywords)
-        val canSave = draftName.isNotBlank() && (draftApps.isNotEmpty() || keywords.isNotEmpty())
-        val existing = editingIndex in rules.indices
+        val editedRule = rules.firstOrNull { it.id == draftId }
+        val existing = editingIndex >= 0 && editedRule != null
+        val candidate = EssentialNotificationRule(draftId, draftName.trim(), draftApps.distinct().sorted(), keywords)
+        val canSave = candidate.valid && (editingIndex == -1 || existing)
 
         SettingsPage(title = if (existing) "Edit rule" else "New rule", onBack = { closeEditor() }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
@@ -153,7 +151,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                                     draftName = it
                                 }
                             })
-                        EssentialPreferenceRow("Apps", if (draftApps.isEmpty()) "Any" else draftApps.joinToString(", "),
+                        EssentialPreferenceRow("Apps", if (draftApps.isEmpty()) "Any" else draftApps.joinToString(", ") { appLabels[it] ?: it },
                             1, 3, EssentialIcon.Apps, onClick = {
                                 pickerApps = ArrayList(draftApps)
                                 pickerQuery = ""
@@ -184,9 +182,13 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                 }
                 EssentialFooter("Save rule", canSave, onCancel = { closeEditor() }, onConfirm = {
                     if (canSave) {
-                        val encoded = EssentialDemoRule(draftName.trim(), draftApps.distinct().sorted(), keywords).encode()
-                        savedRules = ArrayList(savedRules).apply {
-                            if (existing) set(editingIndex, encoded) else add(encoded)
+                        val creating = editingIndex == -1
+                        repository.submit { old ->
+                            val updated = if (creating) {
+                                if (old.essentialRules.any { it.id == candidate.id }) old.essentialRules
+                                else old.essentialRules + candidate
+                            } else old.essentialRules.map { if (it.id == candidate.id) candidate else it }
+                            old.copy(essentialRules = updated)
                         }
                         closeEditor()
                     }
@@ -196,9 +198,10 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
         if (confirmDelete && existing) {
             AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground, onDismissRequest = { confirmDelete = false },
                 title = { Text("Delete rule?") },
-                text = { Text("Delete ${rules[editingIndex].name}? This removes its configuration from the prototype.") },
+                text = { Text("Delete ${editedRule?.name.orEmpty()}? This removes the saved rule.") },
                 confirmButton = { TextButton(onClick = {
-                    savedRules = ArrayList(savedRules).apply { removeAt(editingIndex) }
+                    val id = draftId
+                    repository.submit { old -> old.copy(essentialRules = old.essentialRules.filterNot { it.id == id }) }
                     closeEditor()
                 }) { Text("Delete", color = colors.error) } },
                 dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
@@ -240,7 +243,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-                Text("UI prototype · notification matching and hardware control are not connected.",
+                Text("Rules are saved on this device. Live notification matching and lighting are not connected yet.",
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 12.dp))
             }
@@ -256,6 +259,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun EssentialAppPickerScreen(
+    apps: Map<String, String>?,
     query: String,
     onQueryChange: (String) -> Unit,
     selected: List<String>,
@@ -265,7 +269,10 @@ private fun EssentialAppPickerScreen(
     onBack: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val matching = essentialDemoApps.filter { it.contains(query.trim(), ignoreCase = true) }
+    val available = apps.orEmpty() + selected.filterNot { it in apps.orEmpty() }.associateWith { it }
+    val matching = available.entries.filter { (pkg, label) ->
+        label.contains(query.trim(), ignoreCase = true) || pkg.contains(query.trim(), ignoreCase = true)
+    }.sortedWith(compareBy({ it.value.lowercase() }, { it.key }))
 
     SettingsPage(title = "Select applications", onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -277,34 +284,38 @@ private fun EssentialAppPickerScreen(
                         modifier = Modifier.weight(1f))
                     TextButton(onClick = onClear, enabled = selected.isNotEmpty()) { Text("Clear all") }
                 }
-                Text("Sample applications · UI preview", style = MaterialTheme.typography.bodySmall,
+                Text(if (apps == null) "Loading applications…" else "Choose installed applications", style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                itemsIndexed(matching, key = { _, app -> app }) { index, app ->
-                    val checked = app in selected
+                itemsIndexed(matching, key = { _, app -> app.key }) { index, app ->
+                    val checked = app.key in selected
                     Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, matching.size),
                         color = if (checked) colors.secondaryContainer else colors.settingsPreferenceBackground) {
                         Row(Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox,
-                            onValueChange = { onToggle(app, it) }).heightIn(min = 70.dp)
+                            onValueChange = { onToggle(app.key, it) }).heightIn(min = 70.dp)
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             Surface(Modifier.size(40.dp), shape = CircleShape,
                                 color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(app.take(1), style = MaterialTheme.typography.titleMedium)
+                                    Text(app.value.take(1), style = MaterialTheme.typography.titleMedium)
                                 }
                             }
-                            Text(app, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                                color = if (checked) colors.onSecondaryContainer else colors.onSurface)
+                            Column(Modifier.weight(1f)) {
+                                Text(app.value, style = MaterialTheme.typography.titleMedium,
+                                    color = if (checked) colors.onSecondaryContainer else colors.onSurface)
+                                Text(app.key, style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant)
+                            }
                             Checkbox(checked = checked, onCheckedChange = null)
                         }
                     }
                 }
-                if (matching.isEmpty()) item {
+                if (apps != null && matching.isEmpty()) item {
                     Text("No matching applications", modifier = Modifier.padding(12.dp), color = colors.onSurfaceVariant)
                 }
             }

@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal sealed interface GlyphSettingsState {
@@ -67,6 +68,7 @@ internal class GlyphSettingsRepository(
         val notificationApps = stringPreferencesKey("notification_app_rules")
         val notificationChannels = stringPreferencesKey("notification_channel_catalog")
         val notificationPattern = stringPreferencesKey("notification_pattern")
+        val essentialRules = stringPreferencesKey("essential_notification_rules")
         val charging = booleanPreferencesKey("charging_enabled")
         val strip = stringPreferencesKey("charging_strip")
         val chargingDirection = stringPreferencesKey("charging_direction")
@@ -96,6 +98,7 @@ internal class GlyphSettingsRepository(
         notificationApps = decodeNotificationApps(prefs[Keys.notificationApps]),
         notificationChannels = decodeNotificationChannels(prefs[Keys.notificationChannels]),
         notificationPattern = prefs[Keys.notificationPattern] ?: "Sharp",
+        essentialRules = decodeEssentialRules(prefs[Keys.essentialRules]),
         chargingEnabled = prefs[Keys.charging] ?: false,
         chargingStrip = GlyphSettings.restoreStrip(prefs[Keys.strip]),
         chargingDirection = GlyphFillDirection.restore(prefs[Keys.chargingDirection]),
@@ -104,6 +107,36 @@ internal class GlyphSettingsRepository(
         mediaProgressEnabled = prefs[Keys.mediaProgress] ?: false,
         volumeIndicatorEnabled = prefs[Keys.volume] ?: false,
     )
+
+    private fun decodeEssentialRules(raw: String?): List<EssentialNotificationRule> {
+        val array = runCatching { JSONArray(raw ?: "[]") }.getOrNull() ?: return emptyList()
+        fun strings(item: JSONObject, key: String): List<String>? {
+            val values = item.optJSONArray(key) ?: return null
+            return buildList {
+                for (i in 0 until values.length()) {
+                    val value = values.opt(i) as? String ?: return null
+                    if (value.isBlank()) return null
+                    add(value)
+                }
+            }.distinct()
+        }
+        return buildList {
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val id = item.opt("id") as? String ?: continue
+                val name = item.opt("name") as? String ?: continue
+                val apps = strings(item, "apps") ?: continue
+                val keywords = strings(item, "keywords") ?: continue
+                val rule = EssentialNotificationRule(id, name, apps, keywords)
+                if (rule.valid && none { it.id == id }) add(rule)
+            }
+        }
+    }
+
+    private fun encodeEssentialRules(rules: List<EssentialNotificationRule>): String = JSONArray().apply {
+        for (rule in rules) put(JSONObject().put("id", rule.id).put("name", rule.name)
+            .put("apps", JSONArray(rule.apps)).put("keywords", JSONArray(rule.keywords)))
+    }.toString()
 
     private fun decodeNotificationApps(raw: String?): Map<String, AppNotificationRule> {
         val json = runCatching { JSONObject(raw ?: "{}") }.getOrNull() ?: return emptyMap()
@@ -256,6 +289,7 @@ internal class GlyphSettingsRepository(
             prefs[Keys.notificationApps] = encodeNotificationApps(next.notificationApps)
             prefs[Keys.notificationChannels] = encodeNotificationChannels(next.notificationChannels)
             prefs[Keys.notificationPattern] = next.notificationPattern
+            prefs[Keys.essentialRules] = encodeEssentialRules(next.essentialRules)
             prefs[Keys.charging] = next.chargingEnabled
             prefs[Keys.strip] = next.chargingStrip.name
             prefs[Keys.chargingDirection] = next.chargingDirection.name

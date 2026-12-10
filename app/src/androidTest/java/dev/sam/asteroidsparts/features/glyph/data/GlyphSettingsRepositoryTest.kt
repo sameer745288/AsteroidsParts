@@ -44,7 +44,10 @@ class GlyphSettingsRepositoryTest {
                 mapOf("direct" to ChannelNotificationRule(true, "Custom", true), "quiet" to ChannelNotificationRule(false))),
                 "org.example.mail" to AppNotificationRule(true)),
             notificationChannels = mapOf("org.example.messages" to mapOf("direct" to "Direct messages", "quiet" to "Quiet")),
-            notificationPattern = "Sharp", chargingEnabled = true, chargingStrip = GlyphStrip.RIGHT,
+            notificationPattern = "Sharp",
+            essentialRules = listOf(EssentialNotificationRule("rule-1", "Important mail", listOf("org.example.mail"), listOf("urgent")),
+                EssentialNotificationRule("rule-2", "Messages", listOf("org.example.messages"))),
+            chargingEnabled = true, chargingStrip = GlyphStrip.RIGHT,
             chargingDirection = GlyphFillDirection.REVERSE,
             progressDirection = GlyphFillDirection.FORWARD,
             progressEnabled = true, mediaProgressEnabled = true, volumeIndicatorEnabled = true,
@@ -80,6 +83,7 @@ class GlyphSettingsRepositoryTest {
                 repo.submit { it.copy(contactCalls = it.contactCalls + ("test-lookup-key" to ContactCallRule("Dolphin", true))) }
                 repo.submit { it.copy(notificationEnabled = true, notificationSync = false, notificationReversed = true) }
                 repo.submit { it.copy(notificationApps = expected.notificationApps) }
+                repo.submit { it.copy(essentialRules = expected.essentialRules) }
                 repo.recordNotificationChannels(listOf(
                     ObservedNotificationChannel("org.example.messages", "direct", "Direct messages"),
                     ObservedNotificationChannel("org.example.messages", "quiet", "Quiet")))
