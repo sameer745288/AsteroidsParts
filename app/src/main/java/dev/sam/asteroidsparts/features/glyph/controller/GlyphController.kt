@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
+import android.util.Log
+import dev.sam.asteroidsparts.features.glyph.engine.holdGlyphFrame
+import dev.sam.asteroidsparts.features.glyph.engine.withGlyphPreviewHardware
+import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.launch
 
 /** Shared by every Glyph Activity and future event controllers, in the application process. */
 internal class GlyphController private constructor(context: Context) {
@@ -48,7 +52,26 @@ internal class GlyphController private constructor(context: Context) {
     val cellularRinging: StateFlow<Boolean> = cellularState
     fun setCellularRinging(ringing: Boolean) { cellularState.value = ringing }
 
-    private val coordinator = GlyphPlaybackCoordinator(policy, outputLock)
+    private val coordinator = GlyphPlaybackCoordinator(policy)
+
+    init {
+        scope.launch {
+            coordinator.maintainPersistentOutput(onFailure = { error ->
+                Log.w("GlyphController", "Persistent output failed", error)
+            }) { frame, level ->
+                withGlyphPreviewHardware(app) { hardware, physical ->
+                    if (physical) holdGlyphFrame(hardware, frame, level)
+                    else Log.d("GlyphController", "Persistent output is unavailable in this transport")
+                }
+            }
+        }
+    }
+
+    fun setPersistentFrame(source: GlyphPersistentSource, frame: GlyphFrame?) =
+        coordinator.setPersistentFrame(source, frame)
+
+    suspend fun playDiagnostic(action: suspend () -> Unit): GlyphPlaybackResult =
+        coordinator.playDiagnostic(action)
 
     suspend fun play(action: suspend (Int) -> Unit): GlyphPlaybackResult = coordinator.play(action)
 
@@ -59,8 +82,6 @@ internal class GlyphController private constructor(context: Context) {
     suspend fun tryPlay(action: suspend (Int) -> Unit): GlyphPlaybackResult? = coordinator.tryPlay(action)
 
     companion object {
-        /** Explicit debug diagnostics may use raw test intensities, but share output ownership. */
-        val outputLock = Mutex()
         @Volatile private var instance: GlyphController? = null
 
         fun get(context: Context): GlyphController = instance ?: synchronized(this) {

@@ -23,13 +23,15 @@ import dev.sam.asteroidsparts.features.glyph.engine.GlyphAnimation
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphPlaybackEngine
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.withLock
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphPlaybackResult
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphPersistentSource
 
 /** Debug-only compatibility probe. Does not exercise direct sysfs access. */
 class GlyphDiagnosticsActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var playback: Job? = null
+    private var persistentTest: Job? = null
     private lateinit var playButton: Button
     private lateinit var stopButton: Button
     private lateinit var patternPicker: Spinner
@@ -92,6 +94,22 @@ class GlyphDiagnosticsActivity : Activity() {
             })
         })
         channelButton = button("Pulse selected channel") { pulse(channel) }
+        label("Persistent ownership test (uses saved Glyph policy)")
+        button("Hold selected LED for 30 seconds") {
+            val selected = channel
+            if (persistentTest?.isCompleted == false) return@button
+            persistentTest = scope.launch {
+                val controller = GlyphController.get(applicationContext)
+                try {
+                    controller.setPersistentFrame(GlyphPersistentSource.DIAGNOSTIC,
+                        GlyphFrame.of(IntArray(36) { if (it == selected) 4095 else 0 }))
+                    delay(30_000)
+                } finally {
+                    controller.setPersistentFrame(GlyphPersistentSource.DIAGNOSTIC, null)
+                }
+            }
+        }
+        button("Clear persistent test LED") { persistentTest?.cancel() }
         label("Real CSV animation playback")
         patterns = listOf("glyph/flip.csv") + listOf("call", "notification").flatMap { group ->
             assets.list("glyph/$group").orEmpty().filter { it.endsWith(".csv") }
@@ -276,9 +294,10 @@ class GlyphDiagnosticsActivity : Activity() {
         playback = scope.launch(start = CoroutineStart.LAZY) {
             var result = "Playback complete. Did the physical LEDs react?"
             try {
-                GlyphController.outputLock.withLock {
+                val outcome = GlyphController.get(applicationContext).playDiagnostic {
                     action(GlyphPlaybackEngine(GlyphAdapterHardware(service, packageName)))
                 }
+                if (outcome == GlyphPlaybackResult.Preempted) result = "Reserved for incoming call"
             } catch (e: CancellationException) {
                 result = if (e.suppressed.isEmpty()) "Playback stopped" else "Stopped; LED cleanup failed"
                 throw e

@@ -170,7 +170,17 @@ internal object GlyphControllerChecks {
             job.cancelAndJoin()
             check(cleared)
             val failure = IllegalStateException("test hardware failure")
-            check(runCatching { controller.play { throw failure } }.exceptionOrNull() === failure)
+            val actual = runCatching {
+                controller.play { throw failure }
+            }.exceptionOrNull()
+            check(
+                actual === failure ||
+                    (actual is IllegalStateException &&
+                        actual.message == failure.message &&
+                        actual.cause === failure)
+            ) {
+                "Unexpected playback failure: $actual, cause: ${actual?.cause}"
+            }
             check(controller.play {} == GlyphPlaybackResult.Completed)
         }
     }

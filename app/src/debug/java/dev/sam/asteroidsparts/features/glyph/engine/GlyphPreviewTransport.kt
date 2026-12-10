@@ -8,7 +8,13 @@ import android.os.IBinder
 import com.nothing.thirdparty.IGlyphService
 import dev.sam.asteroidsparts.debug.GlyphAdapterHardware
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphHardware
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -19,13 +25,14 @@ internal suspend fun withGlyphPreviewHardware(
     action: suspend (GlyphHardware, Boolean) -> Unit,
 ) = withContext(Dispatchers.Main.immediate) {
     val ready = CompletableDeferred<IGlyphService?>()
+    val lost = CompletableDeferred<Unit>()
     val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             ready.complete(IGlyphService.Stub.asInterface(binder))
         }
-        override fun onServiceDisconnected(name: ComponentName) { ready.complete(null) }
-        override fun onNullBinding(name: ComponentName) { ready.complete(null) }
-        override fun onBindingDied(name: ComponentName) { ready.complete(null) }
+        override fun onServiceDisconnected(name: ComponentName) { ready.complete(null); lost.complete(Unit) }
+        override fun onNullBinding(name: ComponentName) { ready.complete(null); lost.complete(Unit) }
+        override fun onBindingDied(name: ComponentName) { ready.complete(null); lost.complete(Unit) }
     }
     var bound = false
     try {
@@ -36,7 +43,17 @@ internal suspend fun withGlyphPreviewHardware(
         } catch (_: SecurityException) { false }
         val service = if (bound) withTimeoutOrNull(2000) { ready.await() } else null
         if (service == null) action(VisualOnlyGlyphHardware, false)
-        else action(GlyphAdapterHardware(service, context.packageName), true)
+        else coroutineScope {
+            val playback = async { action(GlyphAdapterHardware(service, context.packageName), true) }
+            try {
+                select<Unit> {
+                    lost.onAwait { throw IOException("GlyphAdapter connection lost") }
+                    playback.onAwait { }
+                }
+            } finally {
+                withContext(NonCancellable) { playback.cancelAndJoin() }
+            }
+        }
     } finally {
         if (bound) context.unbindService(connection)
     }
