@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
@@ -43,28 +44,38 @@ internal class GlyphEssentialNotificationMonitor(context: Context) {
     private var lightingCount = 0
     private val timeoutReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == timeoutAction && !closed) {
-                scheduledDeadline = null
-                timeoutJob?.cancel()
-                refresh()
+            if (closed) return
+            when (intent.action) {
+                timeoutAction -> {
+                    scheduledDeadline = null
+                    timeoutJob?.cancel()
+                    timeoutJob = null
+                    refresh()
+                }
+                // Handler delays use uptime and may not advance during suspend.
+                // Reconcile against elapsed time as soon as the display wakes.
+                Intent.ACTION_SCREEN_ON -> refresh()
             }
         }
     }
 
     init {
-        app.registerReceiver(timeoutReceiver, IntentFilter(timeoutAction), Context.RECEIVER_NOT_EXPORTED)
+        app.registerReceiver(timeoutReceiver, IntentFilter(timeoutAction).apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+        }, Context.RECEIVER_NOT_EXPORTED)
         scope.launch { repository.state.collect { refresh() } }
     }
 
     fun connect(existing: List<EssentialNotificationSignal>) {
+        if (closed) return
         tracker.connect(existing)
         refresh()
         Log.d(TAG, "Connected; matching active notifications=${matches.value.size}")
     }
 
-    fun post(signal: EssentialNotificationSignal) { tracker.post(signal); refresh() }
-    fun remove(key: String) { tracker.remove(key); refresh() }
-    fun disconnect() { tracker.disconnect(); refresh() }
+    fun post(signal: EssentialNotificationSignal) { if (!closed) { tracker.post(signal); refresh() } }
+    fun remove(key: String) { if (!closed) { tracker.remove(key); refresh() } }
+    fun disconnect() { if (!closed) { tracker.disconnect(); refresh() } }
     fun close() {
         if (closed) return
         disconnect()
@@ -82,15 +93,31 @@ internal class GlyphEssentialNotificationMonitor(context: Context) {
         alarm.cancel(alarmIntent)
         scheduledDeadline = deadline
         if (deadline == null) return
-        // Coroutine handles the normal awake case. A best-effort wakeup alarm backs it
-        // up during suspend/Doze, without keeping the CPU awake for the whole interval.
-        alarm.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, alarmIntent)
+        // Arm the awake timer even if Android rejects alarm scheduling.
         timeoutJob = scope.launch {
             delay((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1L))
             scheduledDeadline = null
             timeoutJob = null
             alarm.cancel(alarmIntent)
             refresh()
+        }
+        scheduleWakeup(deadline)
+    }
+
+    private fun scheduleWakeup(deadline: Long) {
+        // Use exact scheduling only if already allowed; never request special access.
+        try {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarm.canScheduleExactAlarms()) {
+                alarm.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, alarmIntent)
+                return
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Exact timeout alarm unavailable; using best effort", e)
+        }
+        try {
+            alarm.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, alarmIntent)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Timeout alarm unavailable; awake timer and screen wake remain active", e)
         }
     }
 

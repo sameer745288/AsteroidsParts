@@ -6,6 +6,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -72,19 +73,30 @@ internal class GlyphPlaybackCoordinator(
         combine(persistentFrames, policy, callPending, transientActive, ::desiredOutput)
             .distinctUntilChanged().collectLatest { target ->
                 if (target == null) return@collectLatest
-                outputLock.withLock {
-                    // A more recent request may have arrived while waiting for the lock.
-                    if (target != desiredOutput(persistentFrames.value, policy.value,
-                            callPending.value, transientActive.value)) return@withLock
-                    try {
-                        hold(target.frame, target.brightness)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        onFailure(e)
+                // Retry transient transport failures without holding the hardware lock
+                // during backoff. A changed target cancels the entire retry sequence.
+                for (attempt in 0..PERSISTENT_RETRY_DELAYS.size) {
+                    val failed = outputLock.withLock {
+                        if (target != desiredOutput(persistentFrames.value, policy.value,
+                                callPending.value, transientActive.value)) return@withLock false
+                        try {
+                            hold(target.frame, target.brightness)
+                            false
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            onFailure(e)
+                            true
+                        }
                     }
+                    if (!failed || attempt == PERSISTENT_RETRY_DELAYS.size) break
+                    delay(PERSISTENT_RETRY_DELAYS[attempt])
                 }
             }
+    }
+
+    private companion object {
+        val PERSISTENT_RETRY_DELAYS = longArrayOf(250L, 1_000L, 3_000L)
     }
 
     private suspend fun <T> admitted(action: suspend () -> T): T {
