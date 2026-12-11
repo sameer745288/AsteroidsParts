@@ -7,6 +7,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -54,45 +58,50 @@ internal class GlyphPlaybackCoordinator(
         }
     }
 
-    private data class PersistentOutput(val frame: GlyphFrame, val brightness: Int)
+    private data class PersistentSession(val source: GlyphPersistentSource, val brightness: Int)
 
     private fun desiredOutput(
         frames: Map<GlyphPersistentSource, GlyphFrame>, runtime: GlyphRuntimePolicy,
         call: Boolean, transient: Boolean,
-    ): PersistentOutput? {
+    ): GlyphPersistentOutput? {
         if (call || transient || runtime !is GlyphRuntimePolicy.Allowed) return null
-        val frame = GlyphPersistentSource.entries.firstNotNullOfOrNull { frames[it] } ?: return null
-        return PersistentOutput(frame, runtime.brightnessLevel)
+        val source = GlyphPersistentSource.entries.firstOrNull { it in frames } ?: return null
+        return GlyphPersistentOutput(source, checkNotNull(frames[source]), runtime.brightnessLevel)
     }
 
-    /** Exactly one process-scoped collector. The session must clear before returning. */
+    private fun GlyphPersistentOutput.session() = PersistentSession(source, brightness)
+
+    /** One live session per source and brightness. Frame changes are delivered in-place;
+     * cancellation, policy changes and preemption still clear before releasing ownership.
+     */
     suspend fun maintainPersistentOutput(
         onFailure: (Exception) -> Unit,
-        hold: suspend (GlyphFrame, Int) -> Unit,
+        hold: suspend (Flow<GlyphPersistentOutput>) -> Unit,
     ) {
-        combine(persistentFrames, policy, callPending, transientActive, ::desiredOutput)
-            .distinctUntilChanged().collectLatest { target ->
-                if (target == null) return@collectLatest
-                // Retry transient transport failures without holding the hardware lock
-                // during backoff. A changed target cancels the entire retry sequence.
-                for (attempt in 0..PERSISTENT_RETRY_DELAYS.size) {
-                    val failed = outputLock.withLock {
-                        if (target != desiredOutput(persistentFrames.value, policy.value,
-                                callPending.value, transientActive.value)) return@withLock false
-                        try {
-                            hold(target.frame, target.brightness)
-                            false
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            onFailure(e)
-                            true
-                        }
+        val targets = combine(persistentFrames, policy, callPending, transientActive, ::desiredOutput)
+            .distinctUntilChanged()
+        targets.map { it?.session() }.distinctUntilChanged().collectLatest { session ->
+            if (session == null) return@collectLatest
+            for (attempt in 0..PERSISTENT_RETRY_DELAYS.size) {
+                val failed = outputLock.withLock {
+                    if (session != desiredOutput(persistentFrames.value, policy.value,
+                            callPending.value, transientActive.value)?.session()) return@withLock false
+                    try {
+                        // Cold flow: start from the latest request after acquiring the lock.
+                        // The outer collector cancels the session if the owner changes.
+                        hold(targets.filterNotNull().filter { it.session() == session })
+                        false
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        onFailure(e)
+                        true
                     }
-                    if (!failed || attempt == PERSISTENT_RETRY_DELAYS.size) break
-                    delay(PERSISTENT_RETRY_DELAYS[attempt])
                 }
+                if (!failed || attempt == PERSISTENT_RETRY_DELAYS.size) break
+                delay(PERSISTENT_RETRY_DELAYS[attempt])
             }
+        }
     }
 
     private companion object {
@@ -169,5 +178,11 @@ internal class GlyphPlaybackCoordinator(
 
 /** Ordered priority for persistent sources; temporary playback always wins. */
 internal enum class GlyphPersistentSource {
-    ESSENTIAL_NOTIFICATIONS, DIAGNOSTIC
+    ESSENTIAL_NOTIFICATIONS, NOTIFICATION_PROGRESS, DIAGNOSTIC
 }
+
+internal data class GlyphPersistentOutput(
+    val source: GlyphPersistentSource,
+    val frame: GlyphFrame,
+    val brightness: Int,
+)

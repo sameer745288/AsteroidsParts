@@ -17,7 +17,7 @@ class GlyphPersistentRecoveryTest {
             val events = Channel<String>(Channel.UNLIMITED)
             var attempts = 0
             val worker = launch {
-                coordinator.maintainPersistentOutput({ events.trySend("failure") }) { _, _ ->
+                coordinator.maintainPersistentOutput({ events.trySend("failure") }) { _ ->
                     if (++attempts == 1) throw IOException("Lost transport")
                     events.send("hold")
                     try { awaitCancellation() } finally { events.trySend("clear") }
@@ -39,7 +39,7 @@ class GlyphPersistentRecoveryTest {
             val coordinator = GlyphPlaybackCoordinator(MutableStateFlow<GlyphRuntimePolicy>(GlyphRuntimePolicy.Allowed(3)))
             val failures = Channel<Unit>(Channel.UNLIMITED)
             val worker = launch {
-                coordinator.maintainPersistentOutput({ failures.trySend(Unit) }) { _, _ ->
+                coordinator.maintainPersistentOutput({ failures.trySend(Unit) }) { _ ->
                     throw IOException("Lost transport")
                 }
             }
@@ -58,7 +58,7 @@ class GlyphPersistentRecoveryTest {
             val coordinator = GlyphPlaybackCoordinator(MutableStateFlow<GlyphRuntimePolicy>(GlyphRuntimePolicy.Allowed(3)))
             val failures = Channel<Unit>(Channel.UNLIMITED)
             val worker = launch {
-                coordinator.maintainPersistentOutput({ failures.trySend(Unit) }) { _, _ ->
+                coordinator.maintainPersistentOutput({ failures.trySend(Unit) }) { _ ->
                     throw IOException("Lost transport")
                 }
             }

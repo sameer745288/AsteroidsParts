@@ -1,19 +1,19 @@
 package dev.sam.asteroidsparts.features.glyph.engine
 
-import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphPersistentOutput
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphHardware
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 
 /** A live transport session, not a detached write. Clear before relinquishing ownership. */
-internal suspend fun holdGlyphFrame(hardware: GlyphHardware, frame: GlyphFrame, level: Int): Unit =
+internal suspend fun holdGlyphFrames(hardware: GlyphHardware, frames: Flow<GlyphPersistentOutput>): Unit =
     withContext(Dispatchers.IO) {
         var failure: Throwable? = null
         try {
-            hardware.render(frame, level)
-            awaitCancellation()
+            frames.collect { output -> hardware.render(output.frame, output.brightness) }
         } catch (error: Throwable) {
             failure = error
             throw error

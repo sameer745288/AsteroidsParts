@@ -8,6 +8,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -27,7 +28,8 @@ class GlyphPersistentOwnershipTest {
             val cleanup = CompletableDeferred<Unit>()
             val allowCleanup = CompletableDeferred<Unit>()
             val worker = launch {
-                coordinator.maintainPersistentOutput({ throw it }) { frame, level ->
+                coordinator.maintainPersistentOutput({ throw it }) { frames ->
+                    val (_, frame, level) = frames.first()
                     events.send("hold:${frame.copyChannels()[0]}:$level")
                     try { awaitCancellation() } finally {
                         withContext(NonCancellable) {
@@ -66,7 +68,8 @@ class GlyphPersistentOwnershipTest {
             val coordinator = GlyphPlaybackCoordinator(policy)
             val events = Channel<String>(Channel.UNLIMITED)
             val worker = launch {
-                coordinator.maintainPersistentOutput({ throw it }) { frame, level ->
+                coordinator.maintainPersistentOutput({ throw it }) { frames ->
+                    val (_, frame, level) = frames.first()
                     events.send("hold:${frame.copyChannels()[0]}:$level")
                     try { awaitCancellation() } finally { events.trySend("clear") }
                 }
@@ -98,7 +101,7 @@ class GlyphPersistentOwnershipTest {
             val coordinator = GlyphPlaybackCoordinator(policy)
             val events = Channel<String>(Channel.UNLIMITED)
             val worker = launch {
-                coordinator.maintainPersistentOutput({ throw it }) { _, _ ->
+                coordinator.maintainPersistentOutput({ throw it }) { _ ->
                     events.send("hold")
                     try { awaitCancellation() } finally { events.trySend("clear") }
                 }

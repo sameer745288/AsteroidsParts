@@ -10,6 +10,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -35,7 +36,8 @@ class EssentialNotificationOutputTest {
             val coordinator = GlyphPlaybackCoordinator(MutableStateFlow<GlyphRuntimePolicy>(GlyphRuntimePolicy.Allowed(3)))
             val events = Channel<String>(Channel.UNLIMITED)
             val worker = launch {
-                coordinator.maintainPersistentOutput({ throw it }) { frame, level ->
+                coordinator.maintainPersistentOutput({ throw it }) { frames ->
+                    val (_, frame, level) = frames.first()
                     check(frame === essentialNotificationFrame(setOf("expected")))
                     events.send("hold:$level")
                     try { awaitCancellation() } finally { events.trySend("clear") }
@@ -76,7 +78,8 @@ class EssentialNotificationOutputTest {
             val coordinator = GlyphPlaybackCoordinator(policy)
             val events = Channel<String>(Channel.UNLIMITED)
             val worker = launch {
-                coordinator.maintainPersistentOutput({ throw it }) { _, level ->
+                coordinator.maintainPersistentOutput({ throw it }) { frames ->
+                    val level = frames.first().brightness
                     events.send("hold:$level")
                     try { awaitCancellation() } finally { events.trySend("clear") }
                 }

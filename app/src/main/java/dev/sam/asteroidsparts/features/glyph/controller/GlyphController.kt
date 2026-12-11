@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
 import android.util.Log
-import dev.sam.asteroidsparts.features.glyph.engine.holdGlyphFrame
+import dev.sam.asteroidsparts.features.glyph.engine.holdGlyphFrames
 import dev.sam.asteroidsparts.features.glyph.engine.withGlyphPreviewHardware
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
@@ -58,9 +58,9 @@ internal class GlyphController private constructor(context: Context) {
         scope.launch {
             coordinator.maintainPersistentOutput(onFailure = { error ->
                 Log.w("GlyphController", "Persistent output failed", error)
-            }) { frame, level ->
+            }) { frames ->
                 withGlyphPreviewHardware(app) { hardware, physical ->
-                    if (physical) holdGlyphFrame(hardware, frame, level)
+                    if (physical) holdGlyphFrames(hardware, frames)
                     else Log.d("GlyphController", "Persistent output is unavailable in this transport")
                 }
             }
