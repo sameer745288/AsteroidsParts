@@ -50,6 +50,7 @@ class GlyphSettingsRepositoryTest {
             essentialTimeout = EssentialNotificationTimeout.MINUTES_5,
             chargingEnabled = true, chargingStrip = GlyphStrip.RIGHT,
             chargingDirection = GlyphFillDirection.REVERSE,
+            progressStrip = GlyphStrip.LOWER_LEFT,
             progressDirection = GlyphFillDirection.FORWARD,
             progressEnabled = true, mediaProgressEnabled = true, volumeIndicatorEnabled = true,
         )
@@ -91,6 +92,7 @@ class GlyphSettingsRepositoryTest {
                     ObservedNotificationChannel("org.example.messages", "quiet", "Quiet")))
                 repo.submit { it.copy(chargingEnabled = true) }
                 repo.submit { it.copy(chargingDirection = GlyphFillDirection.REVERSE) }
+                repo.submit { it.copy(progressStrip = GlyphStrip.LOWER_LEFT) }
                 repo.submit { it.copy(progressDirection = GlyphFillDirection.REVERSE) }
                 repo.submit { it.copy(progressDirection = GlyphFillDirection.FORWARD) }
                 repo.submit { it.copy(progressEnabled = true) }

@@ -5,6 +5,7 @@ import dev.sam.asteroidsparts.features.glyph.controller.GlyphPlaybackResult
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphPersistentSource
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphRuntimePolicy
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import dev.sam.asteroidsparts.features.glyph.engine.holdGlyphFrames
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphHardware
@@ -18,15 +19,32 @@ class NotificationProgressOutputTest {
     private val progress = GlyphPersistentSource.NOTIFICATION_PROGRESS
     private val essential = GlyphPersistentSource.ESSENTIAL_NOTIFICATIONS
     private fun frame(percent: Int, direction: GlyphFillDirection = GlyphFillDirection.FORWARD) =
-        checkNotNull(notificationProgressFrame(NotificationProgress("transfer", percent, 100), direction))
+        checkNotNull(notificationProgressFrame(NotificationProgress("transfer", percent, 100), GlyphStrip.RIGHT, direction))
 
     @Test fun usesExistingRightStripAndDirection() {
         val max = Phone3aGlyphProfile.FRAME_MAX
-        check(notificationProgressFrame(null, GlyphFillDirection.FORWARD) == null)
+        check(notificationProgressFrame(null, GlyphStrip.RIGHT, GlyphFillDirection.FORWARD) == null)
         check(frame(0).copyChannels().all { it == 0 })
         check(frame(50).copyChannels().contentEquals(IntArray(36) { if (it in 20..25) max else 0 }))
         check(frame(50, GlyphFillDirection.REVERSE).copyChannels().contentEquals(
             IntArray(36) { if (it in 25..30) max else 0 }))
+    }
+
+    @Test fun selectedStripAndDirectionDetermineEveryPhysicalChannel() {
+        val max = Phone3aGlyphProfile.FRAME_MAX
+        val value = NotificationProgress("transfer", 50, 100)
+        val expected = mapOf(
+            GlyphStrip.UPPER_LEFT to (0..9 to 10..19),
+            GlyphStrip.RIGHT to (20..25 to 25..30),
+            GlyphStrip.LOWER_LEFT to (31..33 to 33..35),
+        )
+        expected.forEach { (strip, ranges) ->
+            GlyphFillDirection.entries.forEach { direction ->
+                val lit = if (direction == GlyphFillDirection.FORWARD) ranges.first else ranges.second
+                val actual = checkNotNull(notificationProgressFrame(value, strip, direction)).copyChannels()
+                check(actual.contentEquals(IntArray(36) { if (it in lit) max else 0 }))
+            }
+        }
     }
 
     private class Harness {
@@ -57,6 +75,27 @@ class NotificationProgressOutputTest {
                 check(withTimeoutOrNull(100) { h.events.receive() } == null)
                 h.controller.setPersistentFrame(progress, frame(60))
                 check(h.events.receive() == "render:7:3")
+                h.controller.setPersistentFrame(progress, null)
+                check(h.events.receive() == "clear")
+            } finally { job.cancelAndJoin() }
+        }
+    }
+
+    @Test fun stripChangesStreamWithoutReopeningHardware() = runBlocking {
+        withTimeout(5_000) {
+            val h = Harness()
+            val job = launch { h.runOutput() }
+            try {
+                val value = NotificationProgress("transfer", 50, 100)
+                fun selectStrip(strip: GlyphStrip) = h.controller.setPersistentFrame(progress,
+                    notificationProgressFrame(value, strip, GlyphFillDirection.FORWARD))
+                selectStrip(GlyphStrip.RIGHT)
+                check(h.events.receive() == "open")
+                check(h.events.receive() == "render:6:3")
+                selectStrip(GlyphStrip.UPPER_LEFT)
+                check(h.events.receive() == "render:10:3")
+                selectStrip(GlyphStrip.LOWER_LEFT)
+                check(h.events.receive() == "render:3:3")
                 h.controller.setPersistentFrame(progress, null)
                 check(h.events.receive() == "clear")
             } finally { job.cancelAndJoin() }

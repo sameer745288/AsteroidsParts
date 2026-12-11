@@ -73,6 +73,7 @@ internal class GlyphSettingsRepository(
         val charging = booleanPreferencesKey("charging_enabled")
         val strip = stringPreferencesKey("charging_strip")
         val chargingDirection = stringPreferencesKey("charging_direction")
+        val progressStrip = stringPreferencesKey("progress_strip")
         val progressDirection = stringPreferencesKey("progress_direction")
         val progress = booleanPreferencesKey("progress_enabled")
         val mediaProgress = booleanPreferencesKey("media_progress_enabled")
@@ -104,6 +105,7 @@ internal class GlyphSettingsRepository(
         chargingEnabled = prefs[Keys.charging] ?: false,
         chargingStrip = GlyphSettings.restoreStrip(prefs[Keys.strip]),
         chargingDirection = GlyphFillDirection.restore(prefs[Keys.chargingDirection]),
+        progressStrip = GlyphSettings.restoreProgressStrip(prefs[Keys.progressStrip]),
         progressDirection = GlyphFillDirection.restore(prefs[Keys.progressDirection]),
         progressEnabled = prefs[Keys.progress] ?: false,
         mediaProgressEnabled = prefs[Keys.mediaProgress] ?: false,
@@ -296,6 +298,7 @@ internal class GlyphSettingsRepository(
             prefs[Keys.charging] = next.chargingEnabled
             prefs[Keys.strip] = next.chargingStrip.name
             prefs[Keys.chargingDirection] = next.chargingDirection.name
+            prefs[Keys.progressStrip] = next.progressStrip.name
             prefs[Keys.progressDirection] = next.progressDirection.name
             prefs[Keys.progress] = next.progressEnabled
             prefs[Keys.mediaProgress] = next.mediaProgressEnabled

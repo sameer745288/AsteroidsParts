@@ -67,16 +67,19 @@ internal fun ChargingProgressScreen(
     var playing by remember { mutableStateOf(false) }
     var previewProgress by remember { mutableStateOf(false) }
     val chargingStrip = settings.chargingStrip
-    val strip = if (previewProgress) GlyphStrip.RIGHT else chargingStrip
+    val strip = if (previewProgress) settings.progressStrip else chargingStrip
     val direction = if (previewProgress) settings.progressDirection else settings.chargingDirection
     var requestedDirection by remember { mutableStateOf<Pair<Boolean, GlyphFillDirection>?>(null) }
-    var requestedStrip by remember { mutableStateOf<GlyphStrip?>(null) }
+    var requestedStrip by remember { mutableStateOf<Pair<Boolean, GlyphStrip>?>(null) }
     // Wait for the committed selection before starting physical playback.
-    LaunchedEffect(chargingStrip, requestedStrip) {
-        if (requestedStrip == chargingStrip) {
-            previewProgress = false
-            requestedStrip = null
-            playing = true
+    LaunchedEffect(chargingStrip, settings.progressStrip, requestedStrip) {
+        requestedStrip?.let { (forProgress, selected) ->
+            val saved = if (forProgress) settings.progressStrip else chargingStrip
+            if (saved == selected) {
+                previewProgress = forProgress
+                requestedStrip = null
+                playing = true
+            }
         }
     }
     LaunchedEffect(settings.chargingDirection, settings.progressDirection, requestedDirection) {
@@ -151,7 +154,7 @@ internal fun ChargingProgressScreen(
                 ChargingStripPreference(chargingStrip, glyphEnabled) { selected ->
                     playing = false
                     requestedDirection = null
-                    requestedStrip = selected
+                    requestedStrip = false to selected
                     repository.submit { it.copy(chargingStrip = selected) }
                 }
                 GlyphDirectionPreference(settings.chargingDirection, glyphEnabled, index = 2, count = 3) { selected ->
@@ -163,21 +166,27 @@ internal fun ChargingProgressScreen(
             }
             SettingsGroup(title = "Progress") {
                 SwitchPreference(title = "Glyph progress",
-                    summary = "Show progress bar when Glyph is active",
+                    summary = "Show progress from supported notifications",
                     checked = glyphProgress, enabled = glyphEnabled,
-                    index = 0, count = 4, onCheckedChange = { value -> repository.submit { it.copy(progressEnabled = value) } })
+                    index = 0, count = 5, onCheckedChange = { value -> repository.submit { it.copy(progressEnabled = value) } })
                 SwitchPreference(title = "Media progress",
                     summary = "Show progress bar when media is playing",
                     checked = mediaProgress, enabled = glyphEnabled && glyphProgress,
-                    index = 1, count = 4, onCheckedChange = { value -> repository.submit { it.copy(mediaProgressEnabled = value) } })
-                GlyphDirectionPreference(settings.progressDirection, glyphEnabled, index = 2, count = 4) { selected ->
+                    index = 1, count = 5, onCheckedChange = { value -> repository.submit { it.copy(mediaProgressEnabled = value) } })
+                GlyphStripPreference("Progress light location", settings.progressStrip, glyphEnabled, index = 2, count = 5) { selected ->
+                    playing = false
+                    requestedDirection = null
+                    requestedStrip = true to selected
+                    repository.submit { it.copy(progressStrip = selected) }
+                }
+                GlyphDirectionPreference(settings.progressDirection, glyphEnabled, index = 3, count = 5) { selected ->
                     playing = false
                     requestedStrip = null
                     requestedDirection = true to selected
                     repository.submit { it.copy(progressDirection = selected) }
                 }
                 // Keep application selection independently available.
-                Surface(Modifier.fillMaxWidth(), shape = preferenceShape(3, 4),
+                Surface(Modifier.fillMaxWidth(), shape = preferenceShape(4, 5),
                     color = colors.settingsPreferenceBackground) {
                     Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
                         playing = false

@@ -9,6 +9,7 @@ internal object GlyphSettingsChecks {
         check(settings.enabled && settings.brightnessLevel == 3)
         check(!settings.batterySaver && !settings.flipToGlyphEnabled && !settings.chargingEnabled)
         check(settings.chargingStrip == GlyphStrip.UPPER_LEFT)
+        check(settings.progressStrip == GlyphStrip.RIGHT)
         check(!settings.progressEnabled && !settings.mediaProgressEnabled && !settings.volumeIndicatorEnabled)
         check(settings.chargingDirection == GlyphFillDirection.FORWARD)
         check(settings.progressDirection == GlyphFillDirection.FORWARD)
@@ -35,6 +36,15 @@ internal object GlyphSettingsChecks {
             check(runCatching { GlyphSettings(brightnessLevel = bad) }.isFailure)
         }
         check(GlyphSettings.restoreBrightness(null) == 3)
+    }
+
+    fun progressStripRestoration() {
+        GlyphStrip.entries.forEach { check(GlyphSettings.restoreProgressStrip(it.name) == it) }
+        check(GlyphSettings.restoreProgressStrip(null) == GlyphStrip.RIGHT)
+        check(GlyphSettings.restoreProgressStrip("unknown") == GlyphStrip.RIGHT)
+        val saved = GlyphSettings().copy(progressStrip = GlyphStrip.LOWER_LEFT)
+        check(saved.chargingStrip == GlyphStrip.UPPER_LEFT)
+        check(saved.copy(chargingStrip = GlyphStrip.RIGHT).progressStrip == GlyphStrip.LOWER_LEFT)
     }
 
     fun stripRestoration() {

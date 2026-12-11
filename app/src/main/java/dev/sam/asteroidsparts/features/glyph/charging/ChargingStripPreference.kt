@@ -19,15 +19,28 @@ internal fun ChargingStripPreference(
     enabled: Boolean,
     onSelected: (GlyphStrip) -> Unit,
 ) {
+    GlyphStripPreference("Charging light location", strip, enabled, index = 1, count = 3, onSelected = onSelected)
+}
+
+/** Shared native single-choice preference for independently saved strip locations. */
+@Composable
+internal fun GlyphStripPreference(
+    title: String,
+    strip: GlyphStrip,
+    enabled: Boolean,
+    index: Int,
+    count: Int,
+    onSelected: (GlyphStrip) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) { if (!enabled) open = false }
-    SettingsPreference(title = "Charging light location", summary = strip.label,
-        enabled = enabled, index = 1, count = 3, onClick = { open = true })
+    SettingsPreference(title = title, summary = strip.label,
+        enabled = enabled, index = index, count = count, onClick = { open = true })
     if (open && enabled) {
         AlertDialog(
             containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
             onDismissRequest = { open = false },
-            title = { Text("Charging light location") },
+            title = { Text(title) },
             text = {
                 Column(Modifier.selectableGroup()) {
                     GlyphStrip.entries.forEach { option ->

@@ -72,7 +72,7 @@ internal class GlyphProgressNotificationMonitor(context: Context) {
         // an app to post again. The controller will enforce runtime policy at output.
         val snapshot = if (settings?.enabled == true && settings.progressEnabled) tracker.snapshot()
             else NotificationProgressSnapshot(0, null)
-        val frame = if (settings != null) notificationProgressFrame(snapshot.selected, settings.progressDirection) else null
+        val frame = if (settings != null) notificationProgressFrame(snapshot.selected, settings.progressStrip, settings.progressDirection) else null
         if (!connected || settings?.enabled != true || !settings.progressEnabled) {
             pendingClear?.cancel(); pendingClear = null
             publish(null)

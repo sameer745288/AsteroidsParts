@@ -30,6 +30,7 @@ internal data class GlyphSettings(
     val chargingEnabled: Boolean = false,
     val chargingStrip: GlyphStrip = GlyphStrip.UPPER_LEFT,
     val chargingDirection: GlyphFillDirection = GlyphFillDirection.FORWARD,
+    val progressStrip: GlyphStrip = GlyphStrip.RIGHT,
     val progressDirection: GlyphFillDirection = GlyphFillDirection.FORWARD,
     val progressEnabled: Boolean = false,
     val mediaProgressEnabled: Boolean = false,
@@ -49,5 +50,8 @@ internal data class GlyphSettings(
 
         fun restoreStrip(value: String?): GlyphStrip =
             GlyphStrip.entries.firstOrNull { it.name == value } ?: GlyphStrip.UPPER_LEFT
+
+        fun restoreProgressStrip(value: String?): GlyphStrip =
+            GlyphStrip.entries.firstOrNull { it.name == value } ?: GlyphStrip.RIGHT
     }
 }
