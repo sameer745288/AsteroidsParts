@@ -2,6 +2,7 @@ package dev.sam.asteroidsparts.debug
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.os.Process
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
@@ -15,6 +16,7 @@ import dev.sam.asteroidsparts.features.glyph.notifications.NotificationSignal
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.ObservedNotificationChannel
 import dev.sam.asteroidsparts.features.glyph.progress.GlyphProgressNotificationMonitor
+import dev.sam.asteroidsparts.features.glyph.progress.GlyphMediaProgressMonitor
 import dev.sam.asteroidsparts.features.glyph.progress.ProgressNotificationSignal
 
 /** Shared, system-bound development listener for calls and normal notifications. */
@@ -23,6 +25,7 @@ class GlyphVoipNotificationService : NotificationListenerService() {
     private var notifications: GlyphNotificationMonitor? = null
     private var essential: GlyphEssentialNotificationMonitor? = null
     private var progress: GlyphProgressNotificationMonitor? = null
+    private var media: GlyphMediaProgressMonitor? = null
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -34,6 +37,8 @@ class GlyphVoipNotificationService : NotificationListenerService() {
         }
         if (essential == null) essential = GlyphEssentialNotificationMonitor(this)
         if (progress == null) progress = GlyphProgressNotificationMonitor(this)
+        if (media == null) media = GlyphMediaProgressMonitor(this, ComponentName(this, GlyphVoipNotificationService::class.java))
+        media?.connect()
         monitor?.connect()
         val existing = activeNotifications.orEmpty().filter { it.user == Process.myUserHandle() }
         notifications?.connect(existing.map { it.key })
@@ -123,6 +128,7 @@ class GlyphVoipNotificationService : NotificationListenerService() {
         notifications?.disconnect()
         essential?.disconnect()
         progress?.disconnect()
+        media?.disconnect()
         super.onListenerDisconnected()
     }
 
@@ -131,6 +137,7 @@ class GlyphVoipNotificationService : NotificationListenerService() {
         notifications?.close(); notifications = null
         essential?.close(); essential = null
         progress?.close(); progress = null
+        media?.close(); media = null
         super.onDestroy()
     }
 }

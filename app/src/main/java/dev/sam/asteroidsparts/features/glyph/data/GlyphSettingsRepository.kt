@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -77,6 +78,7 @@ internal class GlyphSettingsRepository(
         val progressDirection = stringPreferencesKey("progress_direction")
         val progress = booleanPreferencesKey("progress_enabled")
         val mediaProgress = booleanPreferencesKey("media_progress_enabled")
+        val mediaProgressApps = stringSetPreferencesKey("media_progress_apps")
         val volume = booleanPreferencesKey("volume_indicator_enabled")
     }
 
@@ -109,6 +111,7 @@ internal class GlyphSettingsRepository(
         progressDirection = GlyphFillDirection.restore(prefs[Keys.progressDirection]),
         progressEnabled = prefs[Keys.progress] ?: false,
         mediaProgressEnabled = prefs[Keys.mediaProgress] ?: false,
+        mediaProgressApps = prefs[Keys.mediaProgressApps].orEmpty().filter { it.isNotBlank() }.toSet(),
         volumeIndicatorEnabled = prefs[Keys.volume] ?: false,
     )
 
@@ -302,6 +305,7 @@ internal class GlyphSettingsRepository(
             prefs[Keys.progressDirection] = next.progressDirection.name
             prefs[Keys.progress] = next.progressEnabled
             prefs[Keys.mediaProgress] = next.mediaProgressEnabled
+            prefs[Keys.mediaProgressApps] = next.mediaProgressApps.toSet()
             prefs[Keys.volume] = next.volumeIndicatorEnabled
         }
     }

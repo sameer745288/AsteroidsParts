@@ -52,7 +52,7 @@ class GlyphSettingsRepositoryTest {
             chargingDirection = GlyphFillDirection.REVERSE,
             progressStrip = GlyphStrip.LOWER_LEFT,
             progressDirection = GlyphFillDirection.FORWARD,
-            progressEnabled = true, mediaProgressEnabled = true, volumeIndicatorEnabled = true,
+            progressEnabled = true, mediaProgressEnabled = true, mediaProgressApps = setOf("org.example.player"), volumeIndicatorEnabled = true,
         )
         suspend fun runRepository(block: suspend (GlyphSettingsRepository) -> Unit) {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -96,7 +96,7 @@ class GlyphSettingsRepositoryTest {
                 repo.submit { it.copy(progressDirection = GlyphFillDirection.REVERSE) }
                 repo.submit { it.copy(progressDirection = GlyphFillDirection.FORWARD) }
                 repo.submit { it.copy(progressEnabled = true) }
-                repo.submit { it.copy(mediaProgressEnabled = true) }
+                repo.submit { it.copy(mediaProgressEnabled = true, mediaProgressApps = expected.mediaProgressApps) }
                 repo.submit { it.copy(volumeIndicatorEnabled = true) }
                 withTimeout(10_000) {
                     repo.state.filterIsInstance<GlyphSettingsState.Ready>().first { it.settings == expected }

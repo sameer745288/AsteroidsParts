@@ -178,7 +178,7 @@ internal class GlyphPlaybackCoordinator(
 
 /** Ordered priority for persistent sources; temporary playback always wins. */
 internal enum class GlyphPersistentSource {
-    ESSENTIAL_NOTIFICATIONS, NOTIFICATION_PROGRESS, DIAGNOSTIC
+    ESSENTIAL_NOTIFICATIONS, NOTIFICATION_PROGRESS, MEDIA_PROGRESS, DIAGNOSTIC
 }
 
 internal data class GlyphPersistentOutput(

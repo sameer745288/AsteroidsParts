@@ -34,6 +34,7 @@ internal data class GlyphSettings(
     val progressDirection: GlyphFillDirection = GlyphFillDirection.FORWARD,
     val progressEnabled: Boolean = false,
     val mediaProgressEnabled: Boolean = false,
+    val mediaProgressApps: Set<String> = emptySet(),
     val volumeIndicatorEnabled: Boolean = false,
 ) {
     init {

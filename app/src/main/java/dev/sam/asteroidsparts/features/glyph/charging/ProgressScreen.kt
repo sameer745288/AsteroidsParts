@@ -2,6 +2,9 @@ package dev.sam.asteroidsparts.features.glyph.charging
 
 import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import dev.sam.asteroidsparts.features.glyph.notifications.NotificationAppItem
+import dev.sam.asteroidsparts.features.glyph.notifications.rememberNotificationApps
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -45,9 +48,6 @@ import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.SwitchPreference
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
-// UI samples only. Actual media app discovery will be added during ROM integration.
-private val progressDemoApps = listOf("Apple Music", "Pocket Casts", "Spotify", "VLC", "YouTube", "YouTube Music")
-
 /** Live progress preferences and foreground progress/volume demonstrations. */
 @Composable
 internal fun ProgressScreen(
@@ -61,7 +61,7 @@ internal fun ProgressScreen(
     val mediaProgress = settings.mediaProgressEnabled
     val volumeIndicator = settings.volumeIndicatorEnabled
     val direction = settings.progressDirection
-    var mediaApps by rememberGlyphState("ProgressScreen/mediaApps") { mutableStateOf(arrayListOf<String>()) }
+    val mediaApps = settings.mediaProgressApps
     val navigation = LocalGlyphNavigation.current
     val pickingApps = navigation.has("media-apps")
     var draftApps by rememberGlyphState("ProgressScreen/draftApps") { mutableStateOf(arrayListOf<String>()) }
@@ -110,7 +110,11 @@ internal fun ProgressScreen(
                 }
             },
             onClear = { draftApps = arrayListOf() },
-            onDone = { mediaApps = ArrayList(draftApps.sorted()); navigation.close() },
+            onDone = {
+                val selected = draftApps.toSet()
+                repository.submit { it.copy(mediaProgressApps = selected) }
+                navigation.close()
+            },
             onBack = { navigation.close() }
         )
         return
@@ -215,7 +219,7 @@ internal fun ProgressScreen(
 }
 
 @Composable
-private fun ProgressMediaAppPicker(
+internal fun ProgressMediaAppPicker(
     query: String,
     onQueryChange: (String) -> Unit,
     selected: List<String>,
@@ -226,7 +230,14 @@ private fun ProgressMediaAppPicker(
 ) {
     val colors = MaterialTheme.colorScheme
     val focus = LocalFocusManager.current
-    val matches = remember(query) { progressDemoApps.filter { it.contains(query.trim(), ignoreCase = true) } }
+    val apps by rememberNotificationApps()
+    val matches = remember(apps, selected, query) {
+        val available = apps.orEmpty().associateBy { it.packageName }
+        (available + selected.filterNot { it in available }.associateWith { NotificationAppItem(it, it, null) })
+            .values.filter { it.label.contains(query.trim(), ignoreCase = true) ||
+                it.packageName.contains(query.trim(), ignoreCase = true) }
+            .sortedWith(compareBy({ it.label.lowercase() }, { it.packageName }))
+    }
 
     SettingsPage(title = "Media applications", onBack = onBack) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -264,31 +275,40 @@ private fun ProgressMediaAppPicker(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (matches.isEmpty()) {
-                    item { Text("No matching applications", Modifier.padding(16.dp), color = colors.onSurfaceVariant) }
+                    item { Text(if (apps == null) "Loading applications…" else "No matching applications", Modifier.padding(16.dp), color = colors.onSurfaceVariant) }
                 }
-                itemsIndexed(matches, key = { _, app -> app }) { index, app ->
-                    val checked = app in selected
+                itemsIndexed(matches, key = { _, app -> app.packageName }) { index, app ->
+                    val checked = app.packageName in selected
                     Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, matches.size),
                         color = if (checked) colors.primaryContainer else colors.settingsPreferenceBackground,
                         contentColor = if (checked) colors.onPrimaryContainer else colors.onSurface) {
                         Row(Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Checkbox,
-                            onValueChange = { onToggle(app, it) }).heightIn(min = 68.dp)
+                            onValueChange = { onToggle(app.packageName, it) }).heightIn(min = 68.dp)
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Surface(shape = CircleShape, color = colors.secondaryContainer,
-                                contentColor = colors.onSecondaryContainer) {
-                                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                    Text(app.take(1), style = MaterialTheme.typography.titleMedium)
+                            val icon = app.icon
+                            if (icon != null) {
+                                Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(40.dp))
+                            } else {
+                                Surface(shape = CircleShape, color = colors.secondaryContainer,
+                                    contentColor = colors.onSecondaryContainer) {
+                                    Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                        Text(app.label.take(1), style = MaterialTheme.typography.titleMedium)
+                                    }
                                 }
                             }
-                            Text(app, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            Column(Modifier.weight(1f)) {
+                                Text(app.label, style = MaterialTheme.typography.titleMedium)
+                                Text(app.packageName, style = MaterialTheme.typography.bodySmall,
+                                    color = if (checked) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                            }
                             Checkbox(checked = checked, onCheckedChange = null)
                         }
                     }
                 }
                 item {
-                    Text("Sample applications for UI testing.", Modifier.padding(12.dp),
+                    Text("Select apps that support media playback progress. No selection disables media output.", Modifier.padding(12.dp),
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
