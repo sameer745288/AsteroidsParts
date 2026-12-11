@@ -14,12 +14,15 @@ import dev.sam.asteroidsparts.features.glyph.notifications.GlyphNotificationMoni
 import dev.sam.asteroidsparts.features.glyph.notifications.NotificationSignal
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.ObservedNotificationChannel
+import dev.sam.asteroidsparts.features.glyph.progress.GlyphProgressNotificationMonitor
+import dev.sam.asteroidsparts.features.glyph.progress.ProgressNotificationSignal
 
 /** Shared, system-bound development listener for calls and normal notifications. */
 class GlyphVoipNotificationService : NotificationListenerService() {
     private var monitor: GlyphVoipMonitor? = null
     private var notifications: GlyphNotificationMonitor? = null
     private var essential: GlyphEssentialNotificationMonitor? = null
+    private var progress: GlyphProgressNotificationMonitor? = null
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -30,10 +33,13 @@ class GlyphVoipNotificationService : NotificationListenerService() {
             withGlyphPreviewHardware(applicationContext, action)
         }
         if (essential == null) essential = GlyphEssentialNotificationMonitor(this)
+        if (progress == null) progress = GlyphProgressNotificationMonitor(this)
         monitor?.connect()
         val existing = activeNotifications.orEmpty().filter { it.user == Process.myUserHandle() }
         notifications?.connect(existing.map { it.key })
         essential?.connect(existing.map(::essentialSignal))
+        progress?.connect(existing.sortedWith(compareBy<StatusBarNotification> { it.postTime }
+            .thenBy { it.key }).map(::progressSignal))
         val rankings = currentRanking
         GlyphSettingsRepository.get(this).recordNotificationChannels(existing.mapNotNull { sbn ->
             val ranking = Ranking()
@@ -44,6 +50,7 @@ class GlyphVoipNotificationService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification, rankingMap: RankingMap) {
         if (sbn.user != Process.myUserHandle()) return
         essential?.post(essentialSignal(sbn))
+        progress?.post(progressSignal(sbn))
         val n = sbn.notification
         val type = n.extras?.let { if (it.containsKey(Notification.EXTRA_CALL_TYPE)) it.getInt(Notification.EXTRA_CALL_TYPE) else null }
         val categoryCall = n.category == Notification.CATEGORY_CALL
@@ -60,6 +67,21 @@ class GlyphVoipNotificationService : NotificationListenerService() {
             alerting = ranked && !ranking.isSuspended && ranking.importance >= NotificationManager.IMPORTANCE_DEFAULT,
             interruptionAllowed = ranked && ranking.matchesInterruptionFilter(),
             channelId = channel?.id))
+    }
+
+    private fun progressSignal(sbn: StatusBarNotification): ProgressNotificationSignal {
+        val n = sbn.notification
+        val extras = n.extras
+        return ProgressNotificationSignal(
+            key = sbn.key,
+            packageName = sbn.packageName,
+            current = extras?.getInt(Notification.EXTRA_PROGRESS, 0) ?: 0,
+            maximum = extras?.getInt(Notification.EXTRA_PROGRESS_MAX, 0) ?: 0,
+            indeterminate = extras?.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false) ?: false,
+            call = n.category == Notification.CATEGORY_CALL ||
+                extras?.containsKey(Notification.EXTRA_CALL_TYPE) == true || n.fullScreenIntent != null,
+            summary = n.flags and Notification.FLAG_GROUP_SUMMARY != 0,
+        )
     }
 
     private fun essentialSignal(sbn: StatusBarNotification): EssentialNotificationSignal {
@@ -94,7 +116,21 @@ class GlyphVoipNotificationService : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.user != Process.myUserHandle()) return
         monitor?.remove(sbn.key); notifications?.remove(sbn.key); essential?.remove(sbn.key)
+        progress?.remove(sbn.key)
     }
-    override fun onListenerDisconnected() { monitor?.disconnect(); notifications?.disconnect(); essential?.disconnect(); super.onListenerDisconnected() }
-    override fun onDestroy() { monitor?.close(); monitor = null; notifications?.close(); notifications = null; essential?.close(); essential = null; super.onDestroy() }
+    override fun onListenerDisconnected() {
+        monitor?.disconnect()
+        notifications?.disconnect()
+        essential?.disconnect()
+        progress?.disconnect()
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        monitor?.close(); monitor = null
+        notifications?.close(); notifications = null
+        essential?.close(); essential = null
+        progress?.close(); progress = null
+        super.onDestroy()
+    }
 }
