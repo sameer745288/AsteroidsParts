@@ -36,4 +36,17 @@ class MediaProgressTest {
         check(GlyphPersistentSource.NOTIFICATION_PROGRESS.ordinal < GlyphPersistentSource.MEDIA_PROGRESS.ordinal)
         check(GlyphPersistentSource.MEDIA_PROGRESS.ordinal < GlyphPersistentSource.DIAGNOSTIC.ordinal)
     }
+    @Test fun refreshesNearLedBoundaryRatherThanEverySecond() {
+        val media = MediaProgress(4_000, 100_000, 5_000, 1f, true)
+        check(media.nextRefreshDelayMs(5_000, 10) == 1_001L)
+        check(media.copy(speed = 2f).nextRefreshDelayMs(5_000, 10) == 501L)
+        check(anchor.nextRefreshDelayMs(15_000, 5) == 5_000L)
+    }
+    @Test fun refreshesAtCompletionAndStopsUnknownOrPausedAnchors() {
+        val nearEnd = MediaProgress(99_500, 100_000, 5_000, 1f, true)
+        check(nearEnd.nextRefreshDelayMs(5_000, 10) == 501L)
+        check(nearEnd.nextRefreshDelayMs(5_500, 10) == null)
+        check(anchor.copy(updatedAtMs = 0).nextRefreshDelayMs(15_000, 10) == null)
+        check(anchor.copy(playing = false).nextRefreshDelayMs(15_000, 10) == null)
+    }
 }

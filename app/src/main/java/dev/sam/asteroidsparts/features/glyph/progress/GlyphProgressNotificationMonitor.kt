@@ -1,10 +1,12 @@
 package dev.sam.asteroidsparts.features.glyph.progress
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphPersistentSource
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphRuntimePolicy
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import kotlinx.coroutines.CoroutineScope
@@ -26,14 +28,19 @@ internal class GlyphProgressNotificationMonitor(context: Context) {
     private var closed = false
     private var connected = false
     private var pendingClear: Job? = null
-    private var hasOutput = false
+    private val grace = NotificationProgressGrace()
+    private var scheduledDeadline: Long? = null
     private var lastReport: Pair<Int, Int?>? = null
 
-    init { scope.launch { repository.state.collect { refresh() } } }
+    init {
+        scope.launch { repository.state.collect { refresh() } }
+        scope.launch { controller.policy.collect { refresh() } }
+    }
 
     fun connect(existing: List<ProgressNotificationSignal>) {
         if (closed) return
         connected = true
+        grace.reset()
         tracker.connect(existing)
         Log.d(TAG, "Connected")
         refresh()
@@ -41,19 +48,23 @@ internal class GlyphProgressNotificationMonitor(context: Context) {
 
     fun post(signal: ProgressNotificationSignal) {
         if (closed) return
+        grace.posted(signal.key)
         tracker.post(signal)
         refresh()
     }
 
     fun remove(key: String) {
         if (closed) return
+        val previous = tracker.snapshot().selected
         tracker.remove(key)
+        if (tracker.snapshot().selected == null) grace.removed(previous, key, SystemClock.elapsedRealtime())
         refresh()
     }
 
     fun disconnect() {
         if (closed) return
         connected = false
+        grace.reset()
         tracker.disconnect()
         refresh()
     }
@@ -72,20 +83,20 @@ internal class GlyphProgressNotificationMonitor(context: Context) {
         // an app to post again. The controller will enforce runtime policy at output.
         val snapshot = if (settings?.enabled == true && settings.progressEnabled) tracker.snapshot()
             else NotificationProgressSnapshot(0, null)
-        val frame = if (settings != null) notificationProgressFrame(snapshot.selected, settings.progressStrip, settings.progressDirection) else null
-        if (!connected || settings?.enabled != true || !settings.progressEnabled) {
+        val now = SystemClock.elapsedRealtime()
+        val enabled = connected && settings?.enabled == true && settings.progressEnabled &&
+            controller.policy.value is GlyphRuntimePolicy.Allowed
+        val selected = grace.resolve(snapshot.selected, enabled, now)
+        publish(if (settings != null) notificationProgressFrame(selected, settings.progressStrip, settings.progressDirection) else null)
+        val deadline = grace.deadlineMs
+        if (scheduledDeadline != deadline) {
             pendingClear?.cancel(); pendingClear = null
-            publish(null)
-        } else if (snapshot.selected != null) {
-            pendingClear?.cancel(); pendingClear = null
-            publish(frame)
-        } else if (hasOutput && pendingClear == null) {
-            // Some transfer apps remove and immediately replace their notification.
-            // A short grace period avoids extinguishing the strip between those events.
-            pendingClear = scope.launch {
-                delay(CLEAR_GRACE_MS)
+            scheduledDeadline = deadline
+            if (deadline != null) pendingClear = scope.launch {
+                delay((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1L))
                 pendingClear = null
-                publish(null)
+                scheduledDeadline = null
+                refresh()
             }
         }
         val report = snapshot.activeCount to snapshot.selected?.percent
@@ -97,12 +108,10 @@ internal class GlyphProgressNotificationMonitor(context: Context) {
     }
 
     private fun publish(frame: GlyphFrame?) {
-        hasOutput = frame != null && frame.copyChannels().any { it != 0 }
         controller.setPersistentFrame(GlyphPersistentSource.NOTIFICATION_PROGRESS, frame)
     }
 
     private companion object {
         const val TAG = "GlyphProgress"
-        const val CLEAR_GRACE_MS = 150L
     }
 }

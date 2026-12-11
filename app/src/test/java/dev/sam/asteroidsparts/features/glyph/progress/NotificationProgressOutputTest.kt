@@ -147,4 +147,33 @@ class NotificationProgressOutputTest {
             } finally { job.cancelAndJoin() }
         }
     }
+    @Test fun mediaRestoresLatestFrameAfterTransferAndEssentialPriority() = runBlocking {
+        withTimeout(5_000) {
+            val h = Harness()
+            val media = GlyphPersistentSource.MEDIA_PROGRESS
+            val job = launch { h.runOutput() }
+            try {
+                h.controller.setPersistentFrame(media, frame(20))
+                check(h.events.receive() == "open")
+                check(h.events.receive() == "render:2:3")
+                h.controller.setPersistentFrame(progress, frame(50))
+                check(h.events.receive() == "clear")
+                check(h.events.receive() == "open")
+                check(h.events.receive() == "render:6:3")
+                h.controller.setPersistentFrame(essential, GlyphFrame.uniform(100))
+                check(h.events.receive() == "clear")
+                check(h.events.receive() == "open")
+                check(h.events.receive() == "render:36:3")
+                h.controller.setPersistentFrame(media, frame(80))
+                h.controller.setPersistentFrame(progress, null)
+                check(withTimeoutOrNull(100) { h.events.receive() } == null)
+                h.controller.setPersistentFrame(essential, null)
+                check(h.events.receive() == "clear")
+                check(h.events.receive() == "open")
+                check(h.events.receive() == "render:9:3")
+                h.controller.setPersistentFrame(media, null)
+                check(h.events.receive() == "clear")
+            } finally { job.cancelAndJoin() }
+        }
+    }
 }

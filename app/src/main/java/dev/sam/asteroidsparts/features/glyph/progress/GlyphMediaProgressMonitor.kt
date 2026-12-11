@@ -36,13 +36,12 @@ internal class GlyphMediaProgressMonitor(context: Context, private val listener:
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val entries = linkedMapOf<MediaSession.Token, Entry>()
     private var connected = false
-    private var registered = false
+    private var sessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
+    private var observedApps = emptySet<String>()
+    private val registered: Boolean get() = sessionsListener != null
     private var closed = false
     private var tick: Job? = null
     private var lastPercent: Int? = null
-    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { sessions ->
-        if (connected && registered) replace(sessions.orEmpty())
-    }
 
     private inner class Entry(val session: MediaController) {
         var state = session.playbackState
@@ -51,26 +50,25 @@ internal class GlyphMediaProgressMonitor(context: Context, private val listener:
             override fun onPlaybackStateChanged(value: PlaybackState?) {
                 if (entries[session.sessionToken] !== this@Entry) return
                 state = value
-                refresh()
+                safely { refresh() }
             }
             override fun onMetadataChanged(value: MediaMetadata?) {
                 if (entries[session.sessionToken] !== this@Entry) return
                 metadata = value
-                state = session.playbackState
-                refresh()
+                safely { state = session.playbackState; refresh() }
             }
             override fun onSessionDestroyed() {
                 if (entries[session.sessionToken] !== this@Entry) return
                 entries.remove(session.sessionToken)
-                session.unregisterCallback(this)
-                refresh()
+                unregister(this@Entry)
+                safely { refresh() }
             }
         }
-        fun progress(now: Long): Float? {
+        fun progress(): MediaProgress? {
             val playback = state ?: return null
             val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: return null
             return MediaProgress(playback.position, duration, playback.lastPositionUpdateTime,
-                playback.playbackSpeed, playback.state == PlaybackState.STATE_PLAYING).fraction(now)
+                playback.playbackSpeed, playback.state == PlaybackState.STATE_PLAYING)
         }
     }
 
@@ -104,29 +102,51 @@ internal class GlyphMediaProgressMonitor(context: Context, private val listener:
             settings.mediaProgressEnabled && settings.mediaProgressApps.isNotEmpty() &&
             controller.policy.value is GlyphRuntimePolicy.Allowed
         if (!enabled) { stopObserving(); return }
-        try {
+        val selectedApps = checkNotNull(settings).mediaProgressApps.toSet()
+        safely {
+            val changed = observedApps != selectedApps
+            observedApps = selectedApps
             if (!registered) {
-                manager.addOnActiveSessionsChangedListener(sessionsListener, listener, handler)
-                registered = true
+                val callback = object : MediaSessionManager.OnActiveSessionsChangedListener {
+                    override fun onActiveSessionsChanged(sessions: MutableList<MediaController>?) {
+                        if (connected && sessionsListener === this) safely { replace(sessions.orEmpty()) }
+                    }
+                }
+                sessionsListener = callback
+                manager.addOnActiveSessionsChangedListener(callback, listener, handler)
                 replace(manager.getActiveSessions(listener))
-            } else refresh()
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Media session access unavailable", e)
+            } else if (changed) replace(manager.getActiveSessions(listener))
+            else refresh()
+        }
+    }
+
+    private fun safely(action: () -> Unit) {
+        try { action() } catch (e: RuntimeException) {
+            Log.w(TAG, "Media session observation failed", e)
             stopObserving()
         }
     }
 
+    private fun unregister(entry: Entry) {
+        try { entry.session.unregisterCallback(entry.callback) }
+        catch (e: RuntimeException) { Log.w(TAG, "Media callback cleanup failed", e) }
+    }
+
     private fun replace(sessions: List<MediaController>) {
-        val tokens = sessions.map { it.sessionToken }.toSet()
+        val selected = sessions.filter { it.packageName in observedApps }
+        val tokens = selected.map { it.sessionToken }.toSet()
         entries.keys.filterNot { it in tokens }.forEach { token ->
-            entries.remove(token)?.let { it.session.unregisterCallback(it.callback) }
+            entries.remove(token)?.let(::unregister)
         }
         // Preserve the system's ordering (higher priority sessions first).
         val ordered = linkedMapOf<MediaSession.Token, Entry>()
-        sessions.forEach { session ->
+        selected.forEach { session ->
             val token = session.sessionToken
             if (token !in ordered) {
-                val entry = entries[token] ?: Entry(session).also { session.registerCallback(it.callback, handler) }
+                val entry = entries[token] ?: Entry(session).also {
+                    entries[token] = it
+                    session.registerCallback(it.callback, handler)
+                }
                 ordered[token] = entry
             }
         }
@@ -138,11 +158,12 @@ internal class GlyphMediaProgressMonitor(context: Context, private val listener:
     private fun refresh() {
         val settings = (repository.state.value as? GlyphSettingsState.Ready)?.settings
         val now = SystemClock.elapsedRealtime()
-        val fraction = if (registered && connected && settings?.enabled == true && settings.progressEnabled &&
+        val active = if (registered && connected && settings?.enabled == true && settings.progressEnabled &&
             settings.mediaProgressEnabled && controller.policy.value is GlyphRuntimePolicy.Allowed) {
             entries.values.asSequence().filter { it.session.packageName in settings.mediaProgressApps }
-                .firstNotNullOfOrNull { it.progress(now) }
+                .mapNotNull { it.progress() }.firstOrNull { it.fraction(now) != null }
         } else null
+        val fraction = active?.fraction(now)
         controller.setPersistentFrame(GlyphPersistentSource.MEDIA_PROGRESS, if (fraction != null && settings != null)
             GlyphGeneratedPatterns.indicatorLevel(settings.progressStrip, fraction, settings.progressDirection) else null)
         val percent = fraction?.let { (it * 100).toInt() }
@@ -150,25 +171,26 @@ internal class GlyphMediaProgressMonitor(context: Context, private val listener:
             lastPercent = percent
             Log.d(TAG, "Media progress=${percent?.let { "$it%" } ?: "none"}")
         }
-        if (fraction == null) {
-            tick?.cancel(); tick = null
-        } else if (tick == null) {
-            tick = scope.launch {
-                delay(1_000)
-                tick = null
-                refresh()
-            }
+        tick?.cancel(); tick = null
+        val delayMs = if (settings != null) active?.nextRefreshDelayMs(now, settings.progressStrip.channels.count()) else null
+        if (delayMs != null) tick = scope.launch {
+            delay(delayMs)
+            tick = null
+            safely { refresh() }
         }
     }
 
     private fun stopObserving() {
-        if (registered) {
-            registered = false
-            manager.removeOnActiveSessionsChangedListener(sessionsListener)
+        val callback = sessionsListener
+        sessionsListener = null
+        observedApps = emptySet()
+        if (callback != null) {
+            try { manager.removeOnActiveSessionsChangedListener(callback) }
+            catch (e: RuntimeException) { Log.w(TAG, "Media session listener cleanup failed", e) }
         }
         val previous = entries.values.toList()
         entries.clear()
-        previous.forEach { it.session.unregisterCallback(it.callback) }
+        previous.forEach(::unregister)
         tick?.cancel(); tick = null
         controller.setPersistentFrame(GlyphPersistentSource.MEDIA_PROGRESS, null)
         if (lastPercent != null) Log.d(TAG, "Media progress=none")
