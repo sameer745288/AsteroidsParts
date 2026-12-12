@@ -32,6 +32,7 @@ class GlyphDiagnosticsActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var playback: Job? = null
     private var persistentTest: Job? = null
+    private lateinit var audioDiagnostics: GlyphAudioDiagnostics
     private lateinit var playButton: Button
     private lateinit var stopButton: Button
     private lateinit var patternPicker: Spinner
@@ -77,6 +78,7 @@ class GlyphDiagnosticsActivity : Activity() {
             setOnClickListener { action() }
             layout.addView(this)
         }
+        audioDiagnostics = GlyphAudioDiagnostics(this, layout)
         label("Glyph hardware diagnostics")
         label("Short pulses through the existing GlyphAdapter. Raw diagnostic intensity bypasses AsteroidsParts playback policy. Enable ROM Glyph and disable Essential Notifications before testing.")
         status = label("Connecting…")
@@ -239,6 +241,7 @@ class GlyphDiagnosticsActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (audioDiagnostics.onPermissionResult(requestCode, grantResults)) return
         if (requestCode == 601 && !isFinishing) startChargingMonitor()
         if (requestCode == 602 && !isFinishing) startFlipMonitor()
         if (requestCode == 603 && !isFinishing) startCallMonitor()
@@ -260,6 +263,16 @@ class GlyphDiagnosticsActivity : Activity() {
         } catch (e: SecurityException) {
             disconnected("Access denied: ${e.message}")
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        audioDiagnostics.onResume()
+    }
+
+    override fun onPause() {
+        audioDiagnostics.onPause()
+        super.onPause()
     }
 
     private fun disconnected(message: String) {
@@ -324,6 +337,7 @@ class GlyphDiagnosticsActivity : Activity() {
     }
 
     override fun onStop() {
+        audioDiagnostics.onStop()
         started = false
         playback?.cancel()
         updateButtons()
@@ -333,6 +347,7 @@ class GlyphDiagnosticsActivity : Activity() {
     }
 
     override fun onDestroy() {
+        audioDiagnostics.close()
         scope.cancel()
         if (!busy) releaseBinding()
         super.onDestroy()
