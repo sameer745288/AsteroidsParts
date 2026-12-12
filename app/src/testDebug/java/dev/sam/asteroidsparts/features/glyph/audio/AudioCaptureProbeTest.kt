@@ -29,7 +29,7 @@ class AudioCaptureProbeTest {
     private class Harness {
         val sessions = mutableListOf<FakeSession>()
         var configure: (FakeSession) -> Unit = {}
-        val probe = AudioCaptureProbe({ FakeSession().also { configure(it); sessions += it } }, {})
+        val probe = AudioCaptureProbe({ FakeSession().also { configure(it); sessions += it } }, {}, { 0L })
         val last get() = sessions.last()
     }
 
@@ -210,5 +210,37 @@ class AudioCaptureProbeTest {
         assertEquals(1, h.sessions.size)
         assertEquals(1, old.closed)
         assertEquals(AudioProbeStatus.CLOSED, h.probe.snapshot.status)
+    }
+
+    @Test fun borrowedBuffersFeedAnalysisAndStopResetsProcessedState() {
+        val h = Harness()
+        h.probe.updateEnvironment(active)
+        h.probe.start()
+        val waveform = ByteArray(512) { 160.toByte() }
+        val fft = ByteArray(512).apply { this[4] = 32 }
+        h.last.listener.onWaveformSamples(waveform, 48_000_000)
+        h.last.listener.onFftSamples(fft, 48_000_000)
+        val frame = h.probe.snapshot.analysis
+        assertTrue(frame.validInput)
+        assertEquals(0.25, frame.rmsAmplitude, 0.0)
+        assertTrue(frame.bassEnergy > 0)
+        waveform.fill(128.toByte()); fft.fill(0)
+        assertTrue(frame.bassEnergy > 0) // Captured buffers are not retained by analysis.
+        h.probe.stop()
+        assertFalse(h.probe.snapshot.analysis.validInput)
+        assertEquals(0.0, h.probe.snapshot.analysis.smoothedIntensity, 0.0)
+    }
+
+    @Test fun oldSessionCannotFeedRawDataIntoNewAnalysis() {
+        val h = Harness()
+        h.probe.updateEnvironment(active)
+        h.probe.start()
+        val old = h.last.listener
+        h.probe.stop()
+        h.probe.start()
+        old.onWaveformSamples(ByteArray(512), 48_000_000)
+        old.onFftSamples(ByteArray(512) { 100 }, 48_000_000)
+        assertEquals(0L, h.probe.snapshot.fftCallbacks)
+        assertFalse(h.probe.snapshot.analysis.validInput)
     }
 }

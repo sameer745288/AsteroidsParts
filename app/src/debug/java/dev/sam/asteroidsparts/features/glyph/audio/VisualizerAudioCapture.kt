@@ -37,13 +37,13 @@ internal class VisualizerAudioCapture : AudioCaptureSession {
 
             override fun onWaveFormDataCapture(visualizer: Visualizer, waveform: ByteArray, samplingRate: Int) {
                 if (valid(waveform, samplingRate)) {
-                    listener.onWaveform(AudioCaptureMetrics.waveformRms(waveform), samplingRate)
+                    listener.onWaveformSamples(waveform, samplingRate)
                 }
             }
 
             override fun onFftDataCapture(visualizer: Visualizer, fft: ByteArray, samplingRate: Int) {
                 if (valid(fft, samplingRate)) {
-                    listener.onFft(AudioCaptureMetrics.fftPeakMagnitude(fft), samplingRate)
+                    listener.onFftSamples(fft, samplingRate)
                 }
             }
         }, rate, true, true))

@@ -19,9 +19,11 @@ import dev.sam.asteroidsparts.features.glyph.audio.AudioProbeEnvironment
 import dev.sam.asteroidsparts.features.glyph.audio.AudioProbeSnapshot
 import dev.sam.asteroidsparts.features.glyph.audio.AudioProbeStatus
 import dev.sam.asteroidsparts.features.glyph.audio.VisualizerAudioCapture
+import dev.sam.asteroidsparts.features.glyph.audio.analysis.VisualizerFftAnalyzer
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphRuntimePolicy
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,6 +52,9 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
     private var latest = AudioProbeSnapshot()
     private var lastWaveformAt = 0L
     private var lastFftAt = 0L
+    private val bandLabels = VisualizerFftAnalyzer().let { spectrum ->
+        List(15) { "${spectrum.bandLowerHz(it).roundToInt()}–${spectrum.bandUpperHz(it).roundToInt()} Hz" }
+    }
     private val renderTask = Runnable { render() }
     private val healthCheck = object : Runnable {
         override fun run() {
@@ -62,7 +67,7 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
             } else if (!handler.hasCallbacks(this)) handler.postDelayed(this, 1_000)
         }
     }
-    private val probe = AudioCaptureProbe(::VisualizerAudioCapture, ::onChanged)
+    private val probe = AudioCaptureProbe(::VisualizerAudioCapture, ::onChanged, SystemClock::elapsedRealtime)
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
             if (resumed && registered) refreshEnvironment()
@@ -174,6 +179,20 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
         val statusChanged = latest.status != value.status
         if (value.waveformCallbacks != latest.waveformCallbacks || statusChanged) lastWaveformAt = now
         if (value.fftCallbacks != latest.fftCallbacks || statusChanged) lastFftAt = now
+        val summary = value.intervalSummary
+        if (summary != null && summary !== latest.intervalSummary) {
+            Log.d(TAG, String.format(Locale.ROOT,
+                "Analysis interval=%dms wf=%d valid=%d rejected=%d rmsLast=%.4f rmsPeak=%.4f " +
+                    "dominantPeakBand=%s meanEnergy[bass=%.6g mid=%.6g treble=%.6g] " +
+                    "beatEvents=%d beatRmsMin=%s pairDeliverySkewMax=%sms gainLast=%s silentLast=%s",
+                summary.durationMs, summary.waveformCount, summary.validFrames, summary.rejectedFrames,
+                summary.lastRms, summary.peakRms,
+                if (summary.dominantPeakBand >= 0) "${summary.dominantPeakBand + 1}(${bandLabels[summary.dominantPeakBand]})" else "none",
+                summary.meanBassEnergy, summary.meanMidrangeEnergy, summary.meanTrebleEnergy,
+                summary.beatEvents, summary.minimumBeatRms?.let { String.format(Locale.ROOT, "%.4f", it) } ?: "none",
+                summary.maximumDeliverySkewMs?.toString() ?: "none",
+                summary.lastGain?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "none", summary.lastSilent ?: "none"))
+        }
         latest = value
         if (statusChanged) {
             // Status only: never sample arrays, notification content or media identities.
@@ -201,7 +220,24 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
             appendLine("FFT peak magnitude (8-bit bin units): ${decimal(state.fftPeak)}")
             appendLine("Last sampling frequency: waveform ${state.waveformSamplingRateMilliHz / 1000.0} Hz; FFT ${state.fftSamplingRateMilliHz / 1000.0} Hz")
             appendLine("Effect sampling frequency: ${format?.let { it.samplingRateMilliHz / 1000.0 } ?: "—"} Hz")
-            append("Callbacks: waveform ${state.waveformCallbacks}; FFT ${state.fftCallbacks}; total ${state.waveformCallbacks + state.fftCallbacks}")
+            appendLine("Callbacks: waveform ${state.waveformCallbacks}; FFT ${state.fftCallbacks}; total ${state.waveformCallbacks + state.fftCallbacks}")
+            val a = state.analysis
+            appendLine("Analysis valid: ${a.validInput}; silence: ${a.silent}; clipped: ${a.clipped}")
+            appendLine("Normalized amplitude: ${decimal(a.normalizedAmplitude)}; gain: ${decimal(a.normalizationGain)}")
+            appendLine("Smoothed intensity: ${decimal(a.smoothedIntensity)}")
+            appendLine("Energy: bass ${decimal(a.bassEnergy)}; mid ${decimal(a.midrangeEnergy)}; treble ${decimal(a.trebleEnergy)}")
+            val dominant = a.dominantBandIndex.takeIf { it >= 0 }?.let { "${it + 1} (${bandLabels[it]})" } ?: "none"
+            appendLine("Dominant band: $dominant; callback delivery skew: ${a.deliverySkewMs ?: "—"} ms")
+            state.intervalSummary?.let { s ->
+                appendLine("Last interval ${s.durationMs} ms: RMS peak ${decimal(s.peakRms)}; beats ${s.beatEvents}; rejected pairs ${s.rejectedFrames}")
+                val peakBand = s.dominantPeakBand.takeIf { it >= 0 }?.let { "${it + 1} (${bandLabels[it]})" } ?: "none"
+                appendLine("Interval strongest band: $peakBand")
+                appendLine("Interval mean energy: bass ${decimal(s.meanBassEnergy)}; mid ${decimal(s.meanMidrangeEnergy)}; treble ${decimal(s.meanTrebleEnergy)}")
+            }
+            val beatAge = a.lastBeatTimeMs?.let { "${SystemClock.elapsedRealtime() - it} ms ago" } ?: "none"
+            appendLine("Beat events: ${a.beatCount}; last: $beatAge")
+            appendLine("15 logarithmic bands (levels 0–1):")
+            for (band in bandLabels.indices) appendLine("${band + 1}. ${bandLabels[band]}: ${decimal(a.bandLevel(band))}")
         }
         startButton.isEnabled = resumed && registered && !probe.requested
         stopButton.isEnabled = resumed && probe.requested
