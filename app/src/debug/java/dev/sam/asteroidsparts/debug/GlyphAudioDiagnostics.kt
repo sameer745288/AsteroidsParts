@@ -2,6 +2,7 @@ package dev.sam.asteroidsparts.debug
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
@@ -14,6 +15,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
+import dev.sam.asteroidsparts.features.glyph.audio.AudioCaptureOwnership
 import dev.sam.asteroidsparts.features.glyph.audio.AudioCaptureProbe
 import dev.sam.asteroidsparts.features.glyph.audio.AudioProbeEnvironment
 import dev.sam.asteroidsparts.features.glyph.audio.AudioProbeSnapshot
@@ -39,6 +41,11 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var policyJob: Job? = null
+    private var musicJob: Job? = null
+    private var pendingMusicStart = false
+    private val musicStartButton = Button(activity)
+    private val musicStopButton = Button(activity)
+    private val musicStatus = TextView(activity)
     private var resumed = false
     private var closed = false
     private var registered = false
@@ -68,7 +75,9 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
             } else if (!handler.hasCallbacks(this)) handler.postDelayed(this, 1_000)
         }
     }
-    private val probe = AudioCaptureProbe(::VisualizerAudioCapture, ::onChanged, SystemClock::elapsedRealtime)
+    private val probe = AudioCaptureProbe({
+        AudioCaptureOwnership.shared.session(AudioCaptureOwnership.Owner.DIAGNOSTICS, ::VisualizerAudioCapture)
+    }, ::onChanged, SystemClock::elapsedRealtime)
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
             if (resumed && registered) refreshEnvironment()
@@ -100,6 +109,34 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
         stopButton.text = "Stop audio capture"
         stopButton.setOnClickListener { pendingPermissionStart = false; probe.stop() }
         layout.addView(stopButton)
+        layout.addView(TextView(activity).apply {
+            text = "Physical music visualization (debug foreground monitor)"
+            textSize = 20f
+        })
+        layout.addView(TextView(activity).apply {
+            text = "Enable Music Visualizer and choose its mode in Music & audio first. " +
+                "This explicit monitor drives physical LEDs through shared arbitration and continues after leaving diagnostics. " +
+                "Stop it before starting the foreground audio preview. No microphone audio is used."
+        })
+        musicStartButton.text = "Start physical music monitor"
+        musicStartButton.setOnClickListener {
+            if (!resumed || closed) return@setOnClickListener
+            if (!hasPermission() || activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED) {
+                pendingPermissionStart = false
+                pendingMusicStart = true
+                activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO,
+                    Manifest.permission.POST_NOTIFICATIONS), PERMISSION_REQUEST)
+            } else startMusicMonitor()
+        }
+        musicStopButton.text = "Stop physical music monitor"
+        musicStopButton.setOnClickListener {
+            pendingMusicStart = false
+            activity.stopService(Intent(activity, GlyphMusicVisualizationService::class.java))
+        }
+        layout.addView(musicStartButton)
+        layout.addView(musicStopButton)
+        layout.addView(musicStatus)
         visualization = GlyphMusicVisualizationPreview(activity, layout)
         metrics.setTextIsSelectable(true)
         layout.addView(metrics)
@@ -110,6 +147,9 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
         if (closed) return
         resumed = true
         visualization.setResumed(true)
+        musicJob = scope.launch {
+            GlyphMusicVisualizationService.state.collect { render() }
+        }
         try {
             registered = true
             audio.registerAudioPlaybackCallback(playbackCallback, handler)
@@ -125,6 +165,10 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
             pendingPermissionStart = false
             startCapture()
         }
+        if (pendingMusicStart && hasPermission()) {
+            pendingMusicStart = false
+            startMusicMonitor()
+        }
         render()
     }
 
@@ -132,6 +176,7 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
         resumed = false
         visualization.setResumed(false)
         policyJob?.cancel(); policyJob = null
+        musicJob?.cancel(); musicJob = null
         unregisterPlayback()
         environment = environment.copy(foreground = false)
         probe.updateEnvironment(environment)
@@ -140,11 +185,21 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
         render()
     }
 
-    fun onStop() { pendingPermissionStart = false }
+    fun onStop() { pendingPermissionStart = false; pendingMusicStart = false }
 
     fun onPermissionResult(requestCode: Int, grantResults: IntArray): Boolean {
         if (requestCode != PERMISSION_REQUEST) return false
-        if (closed || !pendingPermissionStart) return true
+        if (closed) return true
+        if (pendingMusicStart) {
+            if (hasPermission()) {
+                if (resumed) { pendingMusicStart = false; startMusicMonitor() }
+            } else {
+                pendingMusicStart = false
+                musicStatus.text = "RECORD_AUDIO denied; monitor not started"
+            }
+            return true
+        }
+        if (!pendingPermissionStart) return true
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && hasPermission()) {
             if (resumed) {
                 pendingPermissionStart = false
@@ -160,8 +215,21 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
     private fun hasPermission() = activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
         PackageManager.PERMISSION_GRANTED
 
+    private fun startMusicMonitor() {
+        if (!resumed || closed) return
+        pendingPermissionStart = false
+        probe.stop() // Synchronous release before the service can request the single capture lease.
+        try {
+            activity.startForegroundService(Intent(activity, GlyphMusicVisualizationService::class.java)
+                .setAction(GlyphMusicVisualizationService.ACTION_START))
+        } catch (error: RuntimeException) {
+            musicStatus.text = "Monitor start restricted (${error.javaClass.simpleName}); retry while diagnostics is visible"
+            Log.w("GlyphMusic", musicStatus.text.toString())
+        }
+    }
+
     private fun startCapture() {
-        if (!registered || !resumed || closed) return
+        if (!registered || !resumed || closed || GlyphMusicVisualizationService.state.value.active) return
         if (refreshEnvironment()) probe.start(rates[ratePicker.selectedItemPosition])
     }
 
@@ -244,7 +312,11 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
             appendLine("15 logarithmic bands (levels 0–1):")
             for (band in bandLabels.indices) appendLine("${band + 1}. ${bandLabels[band]}: ${decimal(a.bandLevel(band))}")
         }
-        startButton.isEnabled = resumed && registered && !probe.requested
+        val monitorState = GlyphMusicVisualizationService.state.value
+        musicStatus.text = monitorState.message
+        musicStartButton.isEnabled = resumed && !monitorState.active
+        musicStopButton.isEnabled = resumed && monitorState.active
+        startButton.isEnabled = resumed && registered && !probe.requested && !monitorState.active
         stopButton.isEnabled = resumed && probe.requested
         ratePicker.isEnabled = !probe.requested
     }
@@ -260,6 +332,7 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
         if (closed) return
         onPause()
         pendingPermissionStart = false
+        pendingMusicStart = false
         closed = true
         probe.close()
         visualization.close()

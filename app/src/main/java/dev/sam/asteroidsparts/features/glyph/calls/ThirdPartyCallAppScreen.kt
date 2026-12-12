@@ -77,9 +77,9 @@ internal fun ThirdPartyCallAppRow(
 
 /** Render the installed application's own icon, without Monet tint or a forced circular mask. */
 @Composable
-internal fun InstalledAppIcon(packageName: String, app: String) {
+internal fun InstalledAppIcon(packageName: String, app: String, size: androidx.compose.ui.unit.Dp = 40.dp) {
     val context = LocalContext.current.applicationContext
-    val sizePx = with(LocalDensity.current) { 40.dp.roundToPx().coerceAtLeast(1) }
+    val sizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val iconKey = InstalledAppIcons.Key(packageName, sizePx, configuration.densityDpi, configuration.uiMode)
     key(iconKey) {
@@ -88,16 +88,16 @@ internal fun InstalledAppIcon(packageName: String, app: String) {
         }
         val icon = bitmap
         if (icon != null) {
-            Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(40.dp))
+            Image(bitmap = icon, contentDescription = null, modifier = Modifier.size(size))
         } else {
-            AppInitialIcon(app)
+            AppInitialIcon(app, size)
         }
     }
 }
 
 @Composable
-private fun AppInitialIcon(app: String) {
-    Surface(Modifier.size(40.dp), shape = CircleShape,
+private fun AppInitialIcon(app: String, size: androidx.compose.ui.unit.Dp) {
+    Surface(Modifier.size(size), shape = CircleShape,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
         Box(contentAlignment = Alignment.Center) {

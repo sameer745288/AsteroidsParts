@@ -17,6 +17,7 @@ import dev.sam.asteroidsparts.features.glyph.audio.AudioProbeSnapshot
 import dev.sam.asteroidsparts.features.glyph.audio.AudioProbeStatus
 import dev.sam.asteroidsparts.features.glyph.audio.analysis.AudioAnalysisFrame
 import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicVisualizationEngine
+import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicAnimationStyle
 import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicVisualizationMode
 import dev.sam.asteroidsparts.features.glyph.components.ScaledGlyphPreview
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphAnimation
@@ -85,6 +86,22 @@ internal class GlyphMusicVisualizationPreview(activity: Activity, layout: Linear
                 override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             }
         })
+        layout.addView(Spinner(activity).apply {
+            adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item,
+                MusicAnimationStyle.entries.map { it.label })
+            contentDescription = "Live visualization animation style"
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val style = MusicAnimationStyle.entries.getOrNull(position) ?: return
+                    if (style != engine.style) {
+                        engine.setStyle(style, SystemClock.elapsedRealtime())
+                        cancelFrame()
+                        display(GlyphFrame.Off, SystemClock.elapsedRealtime(), forceNumbers = true)
+                    }
+                }
+                override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            }
+        })
         val density = activity.resources.displayMetrics.density
         layout.addView(device, LinearLayout.LayoutParams((280f * 120 / 254 * density).toInt(), (280 * density).toInt()).apply {
             gravity = Gravity.CENTER_HORIZONTAL
@@ -143,7 +160,7 @@ internal class GlyphMusicVisualizationPreview(activity: Activity, layout: Linear
             if (forceNumbers || becameOff || lastNumericAt < 0 || nowMs - lastNumericAt >= 250) {
                 lastNumericAt = nowMs
                 values.text = buildString {
-                    appendLine("${engine.mode.label} · visualized onset count ${engine.observedBeatEvents}")
+                    appendLine("${engine.mode.label} · ${engine.style.label} · visualized onset count ${engine.observedBeatEvents}")
                     for (strip in GlyphStrip.entries) {
                         appendLine("${strip.label} (${strip.channels.first}–${strip.channels.last}):")
                         appendLine(strip.channels.joinToString("  ") { "$it:${channels[it]}" })

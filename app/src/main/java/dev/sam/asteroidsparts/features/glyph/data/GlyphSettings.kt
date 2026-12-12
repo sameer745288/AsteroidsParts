@@ -1,5 +1,7 @@
 package dev.sam.asteroidsparts.features.glyph.data
 
+import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicAnimationStyle
+import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicVisualizationMode
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
@@ -35,6 +37,9 @@ internal data class GlyphSettings(
     val progressEnabled: Boolean = false,
     val mediaProgressEnabled: Boolean = false,
     val mediaProgressApps: Set<String> = emptySet(),
+    val musicVisualizerEnabled: Boolean = false,
+    val musicAnimationStyle: MusicAnimationStyle = MusicAnimationStyle.BRIGHTNESS_PULSE,
+    val musicVisualizerMode: MusicVisualizationMode = MusicVisualizationMode.BEAT_TRIGGER,
     val volumeIndicatorEnabled: Boolean = false,
 ) {
     init {

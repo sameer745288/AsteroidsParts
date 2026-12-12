@@ -23,6 +23,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal suspend fun withGlyphPreviewHardware(
     context: Context,
     action: suspend (GlyphHardware, Boolean) -> Unit,
+) = withGlyphPreviewHardware(context, null, action)
+
+internal suspend fun withGlyphPreviewHardware(
+    context: Context,
+    musicMetrics: GlyphStreamMetrics?,
+    action: suspend (GlyphHardware, Boolean) -> Unit,
 ) = withContext(Dispatchers.Main.immediate) {
     val ready = CompletableDeferred<IGlyphService?>()
     val lost = CompletableDeferred<Unit>()
@@ -44,7 +50,7 @@ internal suspend fun withGlyphPreviewHardware(
         val service = if (bound) withTimeoutOrNull(2000) { ready.await() } else null
         if (service == null) action(VisualOnlyGlyphHardware, false)
         else coroutineScope {
-            val playback = async { action(GlyphAdapterHardware(service, context.packageName), true) }
+            val playback = async { action(GlyphAdapterHardware(service, context.packageName, musicMetrics), true) }
             try {
                 select<Unit> {
                     lost.onAwait { throw IOException("GlyphAdapter connection lost") }

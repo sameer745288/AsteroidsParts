@@ -53,9 +53,14 @@ internal fun glyphGeneratedPreviewFrame(
     enabled: Boolean,
     brightness: Float,
     animation: GlyphAnimation,
+    visualOnly: Boolean = false,
     onFinished: () -> Unit,
-): GlyphFrame? = glyphPreviewFrame(playing, enabled, brightness, animation, onFinished) { context, onFrame ->
-    playGeneratedGlyphPreview(context, animation, onFrame = onFrame)
+): GlyphFrame? {
+    val request = remember(animation, visualOnly) { animation to visualOnly }
+    return glyphPreviewFrame(playing, enabled, brightness, request, onFinished) { context, onFrame ->
+        if (visualOnly) GlyphPlaybackEngine(VisualOnlyGlyphHardware).play(animation, 1, onFrame = onFrame)
+        else playGeneratedGlyphPreview(context, animation, onFrame = onFrame)
+    }
 }
 
 @Composable

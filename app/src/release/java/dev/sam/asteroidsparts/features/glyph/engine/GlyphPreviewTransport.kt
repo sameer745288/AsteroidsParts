@@ -7,4 +7,10 @@ import dev.sam.asteroidsparts.features.glyph.hardware.GlyphHardware
 internal suspend fun withGlyphPreviewHardware(
     context: Context,
     action: suspend (GlyphHardware, Boolean) -> Unit,
+) = withGlyphPreviewHardware(context, null, action)
+
+internal suspend fun withGlyphPreviewHardware(
+    context: Context,
+    musicMetrics: GlyphStreamMetrics?,
+    action: suspend (GlyphHardware, Boolean) -> Unit,
 ) = action(VisualOnlyGlyphHardware, false)

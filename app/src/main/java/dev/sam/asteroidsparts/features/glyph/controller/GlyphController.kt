@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
 import android.util.Log
+import dev.sam.asteroidsparts.features.glyph.engine.GlyphStreamMetrics
+import java.io.IOException
 import dev.sam.asteroidsparts.features.glyph.engine.holdGlyphFrames
 import dev.sam.asteroidsparts.features.glyph.engine.withGlyphPreviewHardware
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -52,16 +55,21 @@ internal class GlyphController private constructor(context: Context) {
     val cellularRinging: StateFlow<Boolean> = cellularState
     fun setCellularRinging(ringing: Boolean) { cellularState.value = ringing }
 
+    val musicOutputMetrics = GlyphStreamMetrics()
+
     private val coordinator = GlyphPlaybackCoordinator(policy)
+
+    init { musicOutputMetrics.closeReason = { coordinator.musicCloseReason(musicOutputMetrics.brightness.get()) } }
 
     init {
         scope.launch {
             coordinator.maintainPersistentOutput(onFailure = { error ->
                 Log.w("GlyphController", "Persistent output failed", error)
             }) { frames ->
-                withGlyphPreviewHardware(app) { hardware, physical ->
-                    if (physical) holdGlyphFrames(hardware, frames)
-                    else Log.d("GlyphController", "Persistent output is unavailable in this transport")
+                val music = frames.first().source == GlyphPersistentSource.MUSIC_VISUALIZATION
+                withGlyphPreviewHardware(app, musicMetrics = musicOutputMetrics.takeIf { music }) { hardware, physical ->
+                    if (physical) holdGlyphFrames(hardware, frames, musicOutputMetrics.takeIf { music })
+                    else throw IOException("Persistent Glyph transport unavailable")
                 }
             }
         }
@@ -69,6 +77,14 @@ internal class GlyphController private constructor(context: Context) {
 
     fun setPersistentFrame(source: GlyphPersistentSource, frame: GlyphFrame?) =
         coordinator.setPersistentFrame(source, frame)
+
+    fun setMusicFrame(frame: GlyphFrame?, releaseReason: String = "released") =
+        coordinator.setPersistentFrame(GlyphPersistentSource.MUSIC_VISUALIZATION, frame,
+            keepOff = frame != null, releaseReason = releaseReason)
+
+    fun musicPresentationChanges() = coordinator.presentationState(GlyphPersistentSource.MUSIC_VISUALIZATION)
+    val musicPresentationEpoch: Long get() = coordinator.musicPresentationEpoch
+    fun canPresentMusic() = coordinator.canPresent(GlyphPersistentSource.MUSIC_VISUALIZATION)
 
     suspend fun playDiagnostic(action: suspend () -> Unit): GlyphPlaybackResult =
         coordinator.playDiagnostic(action)

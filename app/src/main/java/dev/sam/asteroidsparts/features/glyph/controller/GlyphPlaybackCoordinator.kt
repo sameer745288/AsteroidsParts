@@ -43,18 +43,65 @@ internal class GlyphPlaybackCoordinator(
     // suspended by an admitted event, but it never makes tryPlay report "busy".
     private val transientLock = Mutex()
     private val transientActive = MutableStateFlow(false)
+    @Volatile private var musicReleaseReason = "released"
+    fun musicCloseReason(brightness: Long = 0): String = when {
+        policy.value !is GlyphRuntimePolicy.Allowed -> "policy_blocked"
+        brightness > 0 && (policy.value as? GlyphRuntimePolicy.Allowed)?.brightnessLevel?.toLong() != brightness -> "brightness_changed"
+        callPending.value -> "call_preemption"
+        transientActive.value -> "temporary_animation"
+        persistentFrames.value.keys.any { it.ordinal < GlyphPersistentSource.MUSIC_VISUALIZATION.ordinal } -> "higher_persistent"
+        else -> musicReleaseReason
+    }
+
+    private val musicEpoch = MutableStateFlow(0L)
+    val musicPresentationEpoch: Long get() = musicEpoch.value
     private val persistentFrames = MutableStateFlow<Map<GlyphPersistentSource, GlyphFrame>>(emptyMap())
 
-    fun setPersistentFrame(source: GlyphPersistentSource, frame: GlyphFrame?) {
+    /** Availability ignores this source's own request, so an absent music frame can resume. */
+    fun canPresent(source: GlyphPersistentSource): Boolean =
+        policy.value is GlyphRuntimePolicy.Allowed && !callPending.value && !transientActive.value &&
+            persistentFrames.value.keys.none { it.ordinal < source.ordinal }
+
+    fun presentationState(source: GlyphPersistentSource): Flow<GlyphPresentationState> =
+        combine(persistentFrames, policy, callPending, transientActive, musicEpoch) { frames, runtime, call, transient, epoch ->
+            GlyphPresentationState(runtime is GlyphRuntimePolicy.Allowed && !call && !transient &&
+                frames.keys.none { it.ordinal < source.ordinal }, epoch)
+        }.distinctUntilChanged()
+
+    private fun discardMusicFrame(reason: String) {
+        musicReleaseReason = reason
+        musicEpoch.value++ // Remembers even a preemption too brief for StateFlow collectors.
         while (true) {
             val current = persistentFrames.value
+            if (GlyphPersistentSource.MUSIC_VISUALIZATION !in current ||
+                persistentFrames.compareAndSet(current, current - GlyphPersistentSource.MUSIC_VISUALIZATION)) return
+        }
+    }
+
+    fun setPersistentFrame(source: GlyphPersistentSource, frame: GlyphFrame?, keepOff: Boolean = false,
+        releaseReason: String = "released") {
+        require(!keepOff || source == GlyphPersistentSource.MUSIC_VISUALIZATION)
+        if (source == GlyphPersistentSource.MUSIC_VISUALIZATION && frame == null &&
+            GlyphPersistentSource.MUSIC_VISUALIZATION in persistentFrames.value) musicReleaseReason = releaseReason
+        // Never retain hidden music pulses for restoration. The monitor must publish fresh input.
+        while (true) {
+            if (source == GlyphPersistentSource.MUSIC_VISUALIZATION && frame != null && !canPresent(source)) return
+            val current = persistentFrames.value
             val previous = current[source]
-            val desired = frame?.takeUnless { it.copyChannels().all { value -> value == 0 } }
+            val desired = frame?.takeUnless { it.isOff() && !keepOff }
             if (previous == null && desired == null) return
             if (previous != null && desired != null &&
-                previous.copyChannels().contentEquals(desired.copyChannels())) return
+                previous.sameChannels(desired)) return
             val next = if (desired == null) current - source else current + (source to desired)
-            if (persistentFrames.compareAndSet(current, next)) return
+            val withoutStaleMusic = if (desired != null && source.ordinal < GlyphPersistentSource.MUSIC_VISUALIZATION.ordinal)
+                next - GlyphPersistentSource.MUSIC_VISUALIZATION else next
+            if (persistentFrames.compareAndSet(current, withoutStaleMusic)) {
+                if (desired != null && previous == null && source.ordinal < GlyphPersistentSource.MUSIC_VISUALIZATION.ordinal) {
+                    musicReleaseReason = "higher_persistent"
+                    musicEpoch.value++
+                }
+                return
+            }
         }
     }
 
@@ -81,7 +128,11 @@ internal class GlyphPlaybackCoordinator(
         val targets = combine(persistentFrames, policy, callPending, transientActive, ::desiredOutput)
             .distinctUntilChanged()
         targets.map { it?.session() }.distinctUntilChanged().collectLatest { session ->
-            if (session == null) return@collectLatest
+            if (session == null) {
+                if (policy.value !is GlyphRuntimePolicy.Allowed &&
+                    GlyphPersistentSource.MUSIC_VISUALIZATION in persistentFrames.value) discardMusicFrame("policy_blocked")
+                return@collectLatest
+            }
             for (attempt in 0..PERSISTENT_RETRY_DELAYS.size) {
                 val failed = outputLock.withLock {
                     if (session != desiredOutput(persistentFrames.value, policy.value,
@@ -110,6 +161,7 @@ internal class GlyphPlaybackCoordinator(
 
     private suspend fun <T> admitted(action: suspend () -> T): T {
         transientActive.value = true
+        discardMusicFrame("temporary_animation")
         return try { outputLock.withLock { action() } }
         finally { transientActive.value = false }
     }
@@ -117,6 +169,7 @@ internal class GlyphPlaybackCoordinator(
     /** Reserve across the complete ringing session, including gaps between animation cycles. */
     suspend fun <T> withCallPriority(action: suspend () -> T): T = callReservation.withLock {
         callPending.value = true
+        discardMusicFrame("call_preemption")
         try { action() } finally { callPending.value = false }
     }
 
@@ -178,7 +231,7 @@ internal class GlyphPlaybackCoordinator(
 
 /** Ordered priority for persistent sources; temporary playback always wins. */
 internal enum class GlyphPersistentSource {
-    ESSENTIAL_NOTIFICATIONS, NOTIFICATION_PROGRESS, MEDIA_PROGRESS, DIAGNOSTIC
+    ESSENTIAL_NOTIFICATIONS, NOTIFICATION_PROGRESS, MEDIA_PROGRESS, MUSIC_VISUALIZATION, DIAGNOSTIC
 }
 
 internal data class GlyphPersistentOutput(
@@ -186,3 +239,6 @@ internal data class GlyphPersistentOutput(
     val frame: GlyphFrame,
     val brightness: Int,
 )
+
+/** Epoch survives conflated short preemptions so music cannot restore an old envelope. */
+internal data class GlyphPresentationState(val available: Boolean, val epoch: Long)

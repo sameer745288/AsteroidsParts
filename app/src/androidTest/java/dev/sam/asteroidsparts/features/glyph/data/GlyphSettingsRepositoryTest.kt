@@ -5,6 +5,8 @@ import androidx.datastore.preferences.SharedPreferencesMigration
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicAnimationStyle
+import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicVisualizationMode
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +35,8 @@ class GlyphSettingsRepositoryTest {
         val old = context.getSharedPreferences(oldName, Context.MODE_PRIVATE)
         check(old.edit().putString("charging_strip", "RIGHT").commit())
         val expected = GlyphSettings(
+            musicAnimationStyle = MusicAnimationStyle.PROGRESS_FILL,
+            musicVisualizerEnabled = true, musicVisualizerMode = MusicVisualizationMode.INVERTED_BAND_INTENSITY,
             enabled = false, brightnessLevel = 8, batterySaver = true,
             flipToGlyphEnabled = true, flipAnimationEnabled = true,
             flipPattern = "Default", flipRingerMode = FlipRingerMode.VIBRATE,
@@ -97,6 +101,9 @@ class GlyphSettingsRepositoryTest {
                 repo.submit { it.copy(progressDirection = GlyphFillDirection.FORWARD) }
                 repo.submit { it.copy(progressEnabled = true) }
                 repo.submit { it.copy(mediaProgressEnabled = true, mediaProgressApps = expected.mediaProgressApps) }
+                repo.submit { it.copy(musicVisualizerEnabled = true) }
+                repo.submit { it.copy(musicAnimationStyle = MusicAnimationStyle.PROGRESS_FILL) }
+                repo.submit { it.copy(musicVisualizerMode = MusicVisualizationMode.INVERTED_BAND_INTENSITY) }
                 repo.submit { it.copy(volumeIndicatorEnabled = true) }
                 withTimeout(10_000) {
                     repo.state.filterIsInstance<GlyphSettingsState.Ready>().first { it.settings == expected }

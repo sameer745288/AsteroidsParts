@@ -1,32 +1,24 @@
 package dev.sam.asteroidsparts.features.glyph.audio
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
-import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
-import dev.sam.asteroidsparts.features.glyph.engine.toPreviewLevels
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
-import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
-import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettings
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicAnimationStyle
+import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicVisualizationMode
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
@@ -39,27 +31,24 @@ private val visualizerModes = listOf(
     "Band intensity (inverted)"
 )
 
-/** Synthetic waveform preview; no microphone, audio capture or background service. */
+/** Durable music intent and the existing device/waveform design with live/demo presentation. */
 @Composable
-fun MusicAudioScreen(
-    glyphEnabled: Boolean,
-    brightness: Float,
+internal fun MusicAudioScreen(
+    settings: GlyphSettings,
+    repository: GlyphSettingsRepository,
     onBack: () -> Unit
 ) {
-    var visualizerEnabled by rememberGlyphState("MusicAudioScreen/visualizerEnabled") { mutableStateOf(false) }
-    var volumeEnabled by rememberGlyphState("MusicAudioScreen/volumeEnabled") { mutableStateOf(false) }
-    var mode by rememberGlyphState("MusicAudioScreen/mode") { mutableIntStateOf(0) }
+    val glyphEnabled = settings.enabled
+    val brightness = settings.brightness
+    val visualizerEnabled = settings.musicVisualizerEnabled
+    val mode = settings.musicVisualizerMode.ordinal
+    var choosingStyle by rememberSaveable { mutableStateOf(false) }
     var choosingMode by rememberSaveable { mutableStateOf(false) }
-    var playing by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val modeAvailable = glyphEnabled && visualizerEnabled
-
-    val animation = remember(mode) { GlyphGeneratedPatterns.audio(mode) }
-    val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled, brightness, animation) { playing = false }
     LaunchedEffect(modeAvailable) {
-        if (!modeAvailable) choosingMode = false
+        if (!modeAvailable) { choosingMode = false; choosingStyle = false }
     }
-    val bands = remember(frame) { frame?.let(GlyphGeneratedPatterns::audioBands) ?: GlyphGeneratedPatterns.idleBands() }
 
     SettingsPage(title = "Music & audio", onBack = onBack) { padding ->
         Column(
@@ -68,56 +57,7 @@ fun MusicAudioScreen(
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlyphOptionPreviewCard(
-                    illuminated = glyphEnabled && (playing || visualizerEnabled),
-                    brightness = brightness,
-                    playing = playing,
-                    previewEnabled = glyphEnabled,
-                    onPreview = { playing = !playing },
-                    levels = frame?.toPreviewLevels(brightness)
-                )
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = colors.settingsPreferenceBackground
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Audio preview", Modifier.weight(1f),
-                                style = MaterialTheme.typography.titleMedium)
-                            Text(if (playing) "Playing" else "Demo",
-                                color = colors.onSurfaceVariant,
-                                style = MaterialTheme.typography.labelMedium)
-                        }
-                        Canvas(Modifier.fillMaxWidth().height(48.dp).semantics {
-                            contentDescription = "Simulated audio waveform"
-                        }) {
-                            val gap = 5.dp.toPx()
-                            val barWidth = ((size.width - gap * (bands.size - 1)) / bands.size)
-                                .coerceAtLeast(1f)
-                            bands.forEachIndexed { index, amplitude ->
-                                val h = (size.height * amplitude).coerceAtLeast(4.dp.toPx())
-                                    .coerceAtMost(size.height)
-                                val corner = minOf(barWidth / 2f, h / 2f)
-                                drawRoundRect(
-                                    color = if (playing) colors.primary else colors.outlineVariant,
-                                    topLeft = Offset(index * (barWidth + gap), (size.height - h) / 2f),
-                                    size = Size(barWidth, h),
-                                    cornerRadius = CornerRadius(corner, corner)
-                                )
-                            }
-                        }
-                        Text("Simulated waveform · no audio captured",
-                            color = colors.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
+            MusicAudioPreview(visualizerEnabled, glyphEnabled, brightness, settings.musicVisualizerMode, settings.musicAnimationStyle)
 
             SettingsGroup(title = "Music Visualizer") {
                 SwitchPreference(
@@ -125,12 +65,12 @@ fun MusicAudioScreen(
                     summary = "Synchronize Glyph lights with music",
                     checked = visualizerEnabled,
                     enabled = glyphEnabled,
-                    index = 0, count = 2,
-                    onCheckedChange = { visualizerEnabled = it }
+                    index = 0, count = 3,
+                    onCheckedChange = { value -> repository.submit { it.copy(musicVisualizerEnabled = value) } }
                 )
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = preferenceShape(1, 2),
+                    shape = preferenceShape(1, 3),
                     color = colors.settingsPreferenceBackground
                 ) {
                     Row(
@@ -150,6 +90,30 @@ fun MusicAudioScreen(
                             alpha = if (modeAvailable) 1f else .38f)) { SettingsArrow() }
                     }
                 }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = preferenceShape(2, 3),
+                    color = colors.settingsPreferenceBackground
+                ) {
+                    Row(Modifier.fillMaxWidth()
+                        .clickable(enabled = modeAvailable, role = Role.Button) { choosingStyle = true }
+                        .heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val alpha = if (modeAvailable) 1f else .38f
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Animation style", style = MaterialTheme.typography.titleMedium,
+                                color = colors.onSurface.copy(alpha = alpha))
+                            Text(settings.musicAnimationStyle.label, style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant.copy(alpha = alpha))
+                            Text(settings.musicAnimationStyle.description, style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant.copy(alpha = alpha))
+                        }
+                        CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant.copy(alpha = alpha)) {
+                            SettingsArrow()
+                        }
+                    }
+                }
             }
             if (!glyphEnabled || !visualizerEnabled) {
                 Text(
@@ -163,6 +127,35 @@ fun MusicAudioScreen(
         }
     }
 
+    if (choosingStyle && modeAvailable) {
+        AlertDialog(containerColor = colors.settingsDialogBackground,
+            onDismissRequest = { choosingStyle = false },
+            title = { Text("Animation style") },
+            text = {
+                Column(Modifier.selectableGroup()) {
+                    MusicAnimationStyle.entries.forEach { style ->
+                        Row(Modifier.fillMaxWidth().selectable(
+                            selected = settings.musicAnimationStyle == style,
+                            role = Role.RadioButton,
+                            onClick = {
+                                repository.submit { it.copy(musicAnimationStyle = style) }
+                                choosingStyle = false
+                            }).heightIn(min = 64.dp).padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            RadioButton(selected = settings.musicAnimationStyle == style, onClick = null)
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(style.label, style = MaterialTheme.typography.bodyLarge)
+                                Text(style.description, style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { choosingStyle = false }) { Text("Cancel") } })
+    }
+
     if (choosingMode && modeAvailable) {
         AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
             onDismissRequest = { choosingMode = false },
@@ -174,7 +167,10 @@ fun MusicAudioScreen(
                             Modifier.fillMaxWidth().selectable(
                                 selected = mode == index,
                                 role = Role.RadioButton,
-                                onClick = { mode = index; choosingMode = false }
+                                onClick = {
+                                    repository.submit { it.copy(musicVisualizerMode = MusicVisualizationMode.entries[index]) }
+                                    choosingMode = false
+                                }
                             ).heightIn(min = 56.dp).padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)

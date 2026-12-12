@@ -32,6 +32,8 @@ class GlyphDiagnosticsActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var playback: Job? = null
     private var persistentTest: Job? = null
+    private var steppedTest = false
+    private lateinit var steppedButton: Button
     private lateinit var audioDiagnostics: GlyphAudioDiagnostics
     private lateinit var playButton: Button
     private lateinit var stopButton: Button
@@ -112,6 +114,22 @@ class GlyphDiagnosticsActivity : Activity() {
             }
         }
         button("Clear persistent test LED") { persistentTest?.cancel() }
+        label("Deterministic per-channel stepped fill")
+        label("Audio-independent test: each strip at 0%, 25%, 50%, 75%, 100%, one second each. " +
+            "Uses saved global brightness and shared playback policy. Disable competing ROM/Essential effects. " +
+            "Compare the physical lit prefix with raw/scaled arrays in GlyphFill logs. Stop playback cancels.")
+        steppedButton = button("Run stepped fill test (15 seconds)") {
+            var stage: GlyphFillStep? = null
+            runTest("Starting stepped fill…", savedPolicy = true, observer = { raw, scaled ->
+                val step = stage
+                val report = "${step?.strip?.label} ${step?.percent}% · " +
+                    "raw=${raw.copyChannels().contentToString()} binder=${scaled.contentToString()}"
+                android.util.Log.d("GlyphFill", report)
+                runOnUiThread { if (started && steppedTest) status.text = report }
+            }) { hardware, level ->
+                GlyphSteppedFillDiagnostic.play(hardware, level, onStep = { stage = it })
+            }
+        }
         label("Real CSV animation playback")
         patterns = listOf("glyph/flip.csv") + listOf("call", "notification").flatMap { group ->
             assets.list("glyph/$group").orEmpty().filter { it.endsWith(".csv") }
@@ -142,7 +160,8 @@ class GlyphDiagnosticsActivity : Activity() {
             val level = intensity
             val reversed = reverse.isChecked
             val count = if (repeat.isChecked) 2 else 1
-            runTest("Playing ${path.substringAfterLast('/')}…") { engine ->
+            runTest("Playing ${path.substringAfterLast('/')}…") { hardware, _ ->
+                val engine = GlyphPlaybackEngine(hardware)
                 val animation = withContext(Dispatchers.IO) {
                     assets.open(path).reader().use { GlyphAnimation.parseCsv(it) }
                 }
@@ -272,6 +291,7 @@ class GlyphDiagnosticsActivity : Activity() {
 
     override fun onPause() {
         audioDiagnostics.onPause()
+        if (steppedTest) playback?.cancel()
         super.onPause()
     }
 
@@ -287,29 +307,37 @@ class GlyphDiagnosticsActivity : Activity() {
         allButton.isEnabled = ready
         channelButton.isEnabled = ready
         playButton.isEnabled = ready
+        steppedButton.isEnabled = ready
         stopButton.isEnabled = started && busy
     }
 
     private fun pulse(selected: Int?) {
         val frame = GlyphFrame.of(IntArray(36) { if (selected == null || it == selected) 1024 else 0 })
-        runTest("Sending test pulse…") { engine ->
-            engine.play(GlyphAnimation(List(45) { frame }), brightnessLevel = 8)
+        runTest("Sending test pulse…") { hardware, _ ->
+            GlyphPlaybackEngine(hardware).play(GlyphAnimation(List(45) { frame }), brightnessLevel = 8)
         }
     }
 
-    private fun runTest(message: String, action: suspend (GlyphPlaybackEngine) -> Unit) {
+    private fun runTest(
+        message: String, savedPolicy: Boolean = false,
+        observer: ((GlyphFrame, IntArray) -> Unit)? = null,
+        action: suspend (GlyphAdapterHardware, Int) -> Unit,
+    ) {
         val service = remote ?: return
         if (busy || !started) return
         busy = true
+        steppedTest = savedPolicy
         updateButtons()
         status.text = message
         // Lazy start ensures the job reference is installed before its finally block can run.
         playback = scope.launch(start = CoroutineStart.LAZY) {
             var result = "Playback complete. Did the physical LEDs react?"
             try {
-                val outcome = GlyphController.get(applicationContext).playDiagnostic {
-                    action(GlyphPlaybackEngine(GlyphAdapterHardware(service, packageName)))
-                }
+                val controller = GlyphController.get(applicationContext)
+                val hardware = GlyphAdapterHardware(service, packageName, onFrameSent = observer)
+                val outcome = if (savedPolicy) controller.play { level -> action(hardware, level) }
+                    else controller.playDiagnostic { action(hardware, intensity) }
+                if (outcome is GlyphPlaybackResult.Blocked) result = "Blocked: ${outcome.reason}"
                 if (outcome == GlyphPlaybackResult.Preempted) result = "Reserved for incoming call"
             } catch (e: CancellationException) {
                 result = if (e.suppressed.isEmpty()) "Playback stopped" else "Stopped; LED cleanup failed"
@@ -319,6 +347,7 @@ class GlyphDiagnosticsActivity : Activity() {
             } finally {
                 playback = null
                 busy = false
+                steppedTest = false
                 if (started) {
                     status.text = result
                     updateButtons()

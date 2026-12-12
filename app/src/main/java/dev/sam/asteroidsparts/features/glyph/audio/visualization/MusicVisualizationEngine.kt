@@ -6,6 +6,7 @@ import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 internal enum class MusicVisualizationMode(val label: String) {
     BEAT_TRIGGER("Beat trigger"),
@@ -32,21 +33,26 @@ internal data class MusicVisualizationConfig(
 
 /** Single-owner, Android-free frame generator. Offer EVERY processed result before any UI/
  * StateFlow conflation. Rendering may then run independently at any monotonic cadence.
- * Latest band targets are coalesced; accepted onset envelopes survive later non-beat updates.
+ * Latest strip-length targets are coalesced; accepted onset envelopes survive later non-beat updates.
  * Cumulative beat metadata also recovers a known last event if its flag was conflated.
  * Missing earlier event timestamps cannot be reconstructed and are never invented.
- * No hardware, brightness setting, audio capture, periodic beat clock or I/O lives here.
+ * Bass/mid/treble control upper-left/right/lower-left respectively. Style projects
+ * the SAME smoothed level to either uniform strip brightness or contiguous length.
+ * Fill uses raw 4095 with one eased fractional boundary and exact zeros beyond it.
+ * Beat pulses share one envelope, projected as brightness or synchronized length. No hardware, brightness setting,
+ * audio capture, periodic beat clock or I/O lives here.
  */
 internal class MusicVisualizationEngine(private val config: MusicVisualizationConfig = MusicVisualizationConfig()) {
     var mode = MusicVisualizationMode.BEAT_TRIGGER
         private set
+    var style = MusicAnimationStyle.BRIGHTNESS_PULSE
+        private set
     var observedBeatEvents = 0L
         private set
-    private val starts = DoubleArray(BANDS)
-    private val targets = DoubleArray(BANDS)
-    private val startedAt = LongArray(BANDS)
-    private val durations = LongArray(BANDS)
-    private val renderedBands = DoubleArray(BANDS)
+    private val starts = DoubleArray(STRIPS)
+    private val targets = DoubleArray(STRIPS)
+    private val startedAt = LongArray(STRIPS)
+    private val durations = LongArray(STRIPS)
     private val channels = IntArray(Phone3aGlyphProfile.CHANNEL_COUNT)
     private val previousChannels = IntArray(Phone3aGlyphProfile.CHANNEL_COUNT)
     private var cachedFrame = GlyphFrame.Off
@@ -61,13 +67,17 @@ internal class MusicVisualizationEngine(private val config: MusicVisualizationCo
     private val pulseTimes = LongArray(MAX_PULSES) { -1L }
     private val pulsePeaks = DoubleArray(MAX_PULSES)
     private val pulseFadeAt = LongArray(MAX_PULSES) { -1L }
-    private val pulseProfiles = Array(MAX_PULSES) { DoubleArray(BANDS) }
     private var nextPulse = 0
 
-    fun setMode(value: MusicVisualizationMode, nowMs: Long) {
-        if (value == mode) return
+    fun setMode(value: MusicVisualizationMode, nowMs: Long) = configure(value, style, nowMs)
+
+    fun setStyle(value: MusicAnimationStyle, nowMs: Long) = configure(mode, value, nowMs)
+
+    fun configure(mode: MusicVisualizationMode, style: MusicAnimationStyle, nowMs: Long) {
+        if (mode == this.mode && style == this.style) return
         reset(nowMs)
-        mode = value
+        this.mode = mode
+        this.style = style
     }
 
     /** Returns false for invalid/stale data. Invalid data fades out; poisoned values or
@@ -91,14 +101,26 @@ internal class MusicVisualizationEngine(private val config: MusicVisualizationCo
         lastInput = sampledAt
         expired = false
         val activity = if (frame.silent || frame.normalizedAmplitude <= 0) 0.0 else frame.smoothedIntensity
-        for (band in 0 until BANDS) {
-            val level = frame.bandLevel(band)
-            val target = when (mode) {
-                MusicVisualizationMode.BAND_INTENSITY -> activity * (0.10 + 0.90 * level)
-                MusicVisualizationMode.INVERTED_BAND_INTENSITY -> activity * (0.10 + 0.90 * (1.0 - level))
+        // Exact Phase 9C regional powers preserve 250/4000 Hz boundaries; no re-binning
+        // or modification of the 15 processed UI bands. A square-root share expresses
+        // relative spectral amplitude; the existing global activity controls fill length.
+        // Scale before summing to stay finite even for malformed extreme finite powers.
+        val maximumPower = maxOf(frame.bassEnergy, frame.midrangeEnergy, frame.trebleEnergy)
+        val relativeTotal = if (maximumPower > 0)
+            frame.bassEnergy / maximumPower + frame.midrangeEnergy / maximumPower + frame.trebleEnergy / maximumPower else 0.0
+        for (strip in GlyphStrip.entries) {
+            val power = when (strip) {
+                GlyphStrip.UPPER_LEFT -> frame.bassEnergy
+                GlyphStrip.RIGHT -> frame.midrangeEnergy
+                GlyphStrip.LOWER_LEFT -> frame.trebleEnergy
+            }
+            val spectralAmplitude = if (relativeTotal > 0) sqrt((power / maximumPower / relativeTotal).coerceIn(0.0, 1.0)) else 0.0
+            val target = if (relativeTotal == 0.0) 0.0 else when (mode) {
+                MusicVisualizationMode.BAND_INTENSITY -> activity * spectralAmplitude
+                MusicVisualizationMode.INVERTED_BAND_INTENSITY -> activity * (1.0 - spectralAmplitude)
                 MusicVisualizationMode.BEAT_TRIGGER -> 0.0
             }
-            retarget(band, target, nowMs)
+            retarget(strip.ordinal, target, nowMs)
         }
         val previousCount = beatCount
         val eventTime = frame.lastBeatTimeMs
@@ -116,10 +138,6 @@ internal class MusicVisualizationEngine(private val config: MusicVisualizationCo
                     pulseTimes[nextPulse] = eventTime
                     pulsePeaks[nextPulse] = energy
                     pulseFadeAt[nextPulse] = -1
-                    for (band in 0 until BANDS) {
-                        // Retain the demo's broad pulse with band-dependent spatial contrast.
-                        pulseProfiles[nextPulse][band] = 0.13 + 0.87 * (0.45 + 0.55 * frame.bandLevel(band))
-                    }
                     nextPulse = (nextPulse + 1) % MAX_PULSES
                 }
                 lastBeatTime = eventTime
@@ -132,7 +150,7 @@ internal class MusicVisualizationEngine(private val config: MusicVisualizationCo
     /** Full 12-bit pattern intensities. Global brightness belongs to the eventual transport. */
     fun render(nowMs: Long): GlyphFrame {
         if (!advanceClock(nowMs)) return GlyphFrame.Off
-        renderedBands.fill(0.0)
+        var pulseIntensity = 0.0
         if (mode == MusicVisualizationMode.BEAT_TRIGGER) {
             for (pulse in pulseTimes.indices) {
                 val time = pulseTimes[pulse]
@@ -144,20 +162,28 @@ internal class MusicVisualizationEngine(private val config: MusicVisualizationCo
                 val shape = if (age < config.pulseAttackMs) smooth(age.toDouble() / config.pulseAttackMs)
                     else 1 - smooth((age - config.pulseAttackMs).toDouble() / config.pulseDecayMs)
                 val fade = if (fadeAt < 0) 1.0 else 1 - smooth((nowMs - fadeAt).toDouble() / config.releaseMs)
-                for (band in 0 until BANDS) renderedBands[band] = maxOf(renderedBands[band],
-                    pulsePeaks[pulse] * shape * fade * pulseProfiles[pulse][band])
+                // One shared envelope, no independently modulated neighbouring LEDs.
+                pulseIntensity = maxOf(pulseIntensity, pulsePeaks[pulse] * shape * fade)
             }
-        } else for (band in 0 until BANDS) renderedBands[band] = levelAt(band, nowMs)
-        // Iterate the shared physical groups; keep the demo's frequency projection in driver order.
-        for (strip in GlyphStrip.entries) for (channel in strip.channels) {
-            channels[channel] = (renderedBands[GlyphGeneratedPatterns.audioBandForChannel(channel)]
-                .coerceIn(0.0, 1.0) * Phone3aGlyphProfile.FRAME_MAX).roundToInt()
-        }
+            for (strip in GlyphStrip.entries) project(strip, pulseIntensity)
+        } else for (strip in GlyphStrip.entries) project(strip, levelAt(strip.ordinal, nowMs))
         if (!channels.contentEquals(previousChannels)) {
             channels.copyInto(previousChannels)
             cachedFrame = if (channels.all { it == 0 }) GlyphFrame.Off else GlyphFrame.of(channels)
         }
         return cachedFrame
+    }
+
+    private fun project(strip: GlyphStrip, level: Double) {
+        val bounded = level.coerceIn(0.0, 1.0)
+        when (style) {
+            MusicAnimationStyle.BRIGHTNESS_PULSE -> {
+                val intensity = (bounded * Phone3aGlyphProfile.FRAME_MAX).roundToInt()
+                for (channel in strip.channels) channels[channel] = intensity
+            }
+            MusicAnimationStyle.PROGRESS_FILL -> GlyphGeneratedPatterns.writeLevel(
+                channels, strip, bounded.toFloat(), softEdge = true)
+        }
     }
 
     /** Allows debug scheduling to stop completely once the output has settled off. */
@@ -190,21 +216,21 @@ internal class MusicVisualizationEngine(private val config: MusicVisualizationCo
     }
 
     private fun fadeOut(nowMs: Long) {
-        for (band in 0 until BANDS) retarget(band, 0.0, nowMs)
+        for (strip in GlyphStrip.entries) retarget(strip.ordinal, 0.0, nowMs)
         for (pulse in pulseTimes.indices) if (pulseTimes[pulse] >= 0 && pulseFadeAt[pulse] < 0) pulseFadeAt[pulse] = nowMs
     }
 
-    private fun retarget(band: Int, target: Double, nowMs: Long) {
-        if (target == targets[band]) return
-        val current = levelAt(band, nowMs)
-        starts[band] = current; targets[band] = target; startedAt[band] = nowMs
-        durations[band] = if (target > current) config.attackMs else config.releaseMs
+    private fun retarget(stripIndex: Int, target: Double, nowMs: Long) {
+        if (target == targets[stripIndex]) return
+        val current = levelAt(stripIndex, nowMs)
+        starts[stripIndex] = current; targets[stripIndex] = target; startedAt[stripIndex] = nowMs
+        durations[stripIndex] = if (target > current) config.attackMs else config.releaseMs
     }
 
-    private fun levelAt(band: Int, nowMs: Long): Double {
-        val duration = durations[band]
-        if (duration == 0L || nowMs - startedAt[band] >= duration) return targets[band]
-        return starts[band] + (targets[band] - starts[band]) * smooth((nowMs - startedAt[band]).toDouble() / duration)
+    private fun levelAt(stripIndex: Int, nowMs: Long): Double {
+        val duration = durations[stripIndex]
+        if (duration == 0L || nowMs - startedAt[stripIndex] >= duration) return targets[stripIndex]
+        return starts[stripIndex] + (targets[stripIndex] - starts[stripIndex]) * smooth((nowMs - startedAt[stripIndex]).toDouble() / duration)
     }
 
     private fun valid(frame: AudioAnalysisFrame): Boolean {
@@ -222,6 +248,7 @@ internal class MusicVisualizationEngine(private val config: MusicVisualizationCo
 
     private companion object {
         const val BANDS = GlyphGeneratedPatterns.AUDIO_BANDS
+        val STRIPS = GlyphStrip.entries.size
         const val MAX_PULSES = 16
     }
 }

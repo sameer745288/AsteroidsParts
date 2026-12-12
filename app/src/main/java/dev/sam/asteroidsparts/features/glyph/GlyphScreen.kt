@@ -215,7 +215,7 @@ private fun GlyphScreenContent(
             "Charging" -> ChargingScreen(settings, repository, onBack)
             "Progress" -> ProgressScreen(settings, repository, onBack)
             "Charging & progress" -> ChargingProgressScreen(settings, repository, onBack)
-            "Music & audio" -> MusicAudioScreen(glyphEnabled, brightness, onBack)
+            "Music & audio" -> MusicAudioScreen(settings, repository, onBack)
             "Schedules" -> ScheduleGlyphScreen(onBack)
             "Auto Generator" -> AutoGeneratorScreen(glyphEnabled, brightness, onBack)
             "Flip to Glyph" -> FlipToGlyphScreen(

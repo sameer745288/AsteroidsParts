@@ -20,6 +20,10 @@ internal class GlyphFrame private constructor(private val channels: IntArray) {
         val Off = uniform(0)
     }
 
+    fun isOff(): Boolean = channels.all { it == 0 }
+
+    fun sameChannels(other: GlyphFrame): Boolean = this === other || channels.contentEquals(other.channels)
+
     /** A transport receives its own snapshot, never the backing array. */
     fun copyChannels(): IntArray = channels.copyOf()
 

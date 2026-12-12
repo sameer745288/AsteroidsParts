@@ -37,15 +37,33 @@ internal object GlyphGeneratedPatterns {
         fraction: Float,
         direction: GlyphFillDirection = GlyphFillDirection.FORWARD,
     ): GlyphFrame {
-        require(fraction.isFinite() && fraction in 0f..1f)
         val values = IntArray(Phone3aGlyphProfile.CHANNEL_COUNT)
-        val amount = fraction * strip.channels.count()
-        val channels = if (direction == GlyphFillDirection.FORWARD) strip.channels else strip.channels.reversed()
-        channels.forEachIndexed { index, channel ->
-            values[channel] = ((amount - index).coerceIn(0f, 1f) *
-                Phone3aGlyphProfile.FRAME_MAX).roundToInt()
-        }
+        writeLevel(values, strip, fraction, direction)
         return GlyphFrame.of(values)
+    }
+
+    /** Write one strip into reusable full-frame storage without touching other strips.
+     * Default coverage matches level's established linear edge. Audio can ease just
+     * the fractional boundary LED, keeping all covered LEDs at the same raw intensity.
+     */
+    fun writeLevel(
+        values: IntArray,
+        strip: GlyphStrip,
+        fraction: Float,
+        direction: GlyphFillDirection = GlyphFillDirection.FORWARD,
+        softEdge: Boolean = false,
+    ) {
+        require(values.size == Phone3aGlyphProfile.CHANNEL_COUNT)
+        require(fraction.isFinite() && fraction in 0f..1f)
+        val count = strip.channels.count()
+        val amount = fraction * count
+        for (index in 0 until count) {
+            val coverage = (amount - index).coerceIn(0f, 1f)
+            val edge = if (softEdge) coverage * coverage * (3f - 2f * coverage) else coverage
+            val channel = if (direction == GlyphFillDirection.FORWARD) strip.channels.first + index
+                else strip.channels.last - index
+            values[channel] = (edge * Phone3aGlyphProfile.FRAME_MAX).roundToInt()
+        }
     }
 
     /** Spatial progress uses whole LEDs at uniform intensity. The nearest channel count
@@ -102,7 +120,7 @@ internal object GlyphGeneratedPatterns {
     }
 
     const val AUDIO_BANDS = 15
-    /** Shared projection for the established demo and live audio frames, in driver order. */
+    /** Legacy simulated demo projection, in driver order. Live music uses coherent strip fills. */
     fun audioBandForChannel(channel: Int): Int {
         require(channel in 0 until Phone3aGlyphProfile.CHANNEL_COUNT)
         return channel * AUDIO_BANDS / Phone3aGlyphProfile.CHANNEL_COUNT

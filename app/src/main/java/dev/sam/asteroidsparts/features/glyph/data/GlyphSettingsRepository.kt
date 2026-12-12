@@ -112,6 +112,9 @@ internal class GlyphSettingsRepository(
         progressEnabled = prefs[Keys.progress] ?: false,
         mediaProgressEnabled = prefs[Keys.mediaProgress] ?: false,
         mediaProgressApps = prefs[Keys.mediaProgressApps].orEmpty().filter { it.isNotBlank() }.toSet(),
+        musicVisualizerEnabled = MusicVisualizationPreferences.enabled(prefs),
+        musicAnimationStyle = MusicVisualizationPreferences.style(prefs),
+        musicVisualizerMode = MusicVisualizationPreferences.mode(prefs),
         volumeIndicatorEnabled = prefs[Keys.volume] ?: false,
     )
 
@@ -306,6 +309,7 @@ internal class GlyphSettingsRepository(
             prefs[Keys.progress] = next.progressEnabled
             prefs[Keys.mediaProgress] = next.mediaProgressEnabled
             prefs[Keys.mediaProgressApps] = next.mediaProgressApps.toSet()
+            MusicVisualizationPreferences.write(prefs, next.musicVisualizerEnabled, next.musicVisualizerMode, next.musicAnimationStyle)
             prefs[Keys.volume] = next.volumeIndicatorEnabled
         }
     }
