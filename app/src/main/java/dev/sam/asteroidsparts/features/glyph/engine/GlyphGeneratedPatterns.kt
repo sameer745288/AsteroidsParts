@@ -102,7 +102,11 @@ internal object GlyphGeneratedPatterns {
     }
 
     const val AUDIO_BANDS = 15
-    private fun bandForChannel(channel: Int): Int = channel * AUDIO_BANDS / Phone3aGlyphProfile.CHANNEL_COUNT
+    /** Shared projection for the established demo and live audio frames, in driver order. */
+    fun audioBandForChannel(channel: Int): Int {
+        require(channel in 0 until Phone3aGlyphProfile.CHANNEL_COUNT)
+        return channel * AUDIO_BANDS / Phone3aGlyphProfile.CHANNEL_COUNT
+    }
 
     fun idleBands(): List<Float> = List(AUDIO_BANDS) { index ->
         0.12f + 0.20f * abs(sin(index * 0.74)).toFloat()
@@ -124,7 +128,7 @@ internal object GlyphGeneratedPatterns {
                 }.coerceIn(0f, 1f)
             }
             GlyphFrame.of(IntArray(Phone3aGlyphProfile.CHANNEL_COUNT) { channel ->
-                (bands[bandForChannel(channel)] * Phone3aGlyphProfile.FRAME_MAX).roundToInt()
+                (bands[audioBandForChannel(channel)] * Phone3aGlyphProfile.FRAME_MAX).roundToInt()
             })
         })
     }
@@ -132,7 +136,7 @@ internal object GlyphGeneratedPatterns {
     fun audioBands(frame: GlyphFrame): List<Float> {
         val channels = frame.copyChannels()
         return List(AUDIO_BANDS) { band ->
-            val channel = channels.indices.first { bandForChannel(it) == band }
+            val channel = channels.indices.first { audioBandForChannel(it) == band }
             channels[channel].toFloat() / Phone3aGlyphProfile.FRAME_MAX
         }
     }

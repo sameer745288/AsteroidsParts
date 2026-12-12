@@ -49,6 +49,7 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
     private val metrics = TextView(activity)
     private val startButton = Button(activity)
     private val stopButton = Button(activity)
+    private lateinit var visualization: GlyphMusicVisualizationPreview
     private var latest = AudioProbeSnapshot()
     private var lastWaveformAt = 0L
     private var lastFftAt = 0L
@@ -99,6 +100,7 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
         stopButton.text = "Stop audio capture"
         stopButton.setOnClickListener { pendingPermissionStart = false; probe.stop() }
         layout.addView(stopButton)
+        visualization = GlyphMusicVisualizationPreview(activity, layout)
         metrics.setTextIsSelectable(true)
         layout.addView(metrics)
         render()
@@ -107,6 +109,7 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
     fun onResume() {
         if (closed) return
         resumed = true
+        visualization.setResumed(true)
         try {
             registered = true
             audio.registerAudioPlaybackCallback(playbackCallback, handler)
@@ -127,6 +130,7 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
 
     fun onPause() {
         resumed = false
+        visualization.setResumed(false)
         policyJob?.cancel(); policyJob = null
         unregisterPlayback()
         environment = environment.copy(foreground = false)
@@ -175,6 +179,7 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
     }
 
     private fun onChanged(value: AudioProbeSnapshot) {
+        visualization.onSnapshot(value)
         val now = SystemClock.uptimeMillis()
         val statusChanged = latest.status != value.status
         if (value.waveformCallbacks != latest.waveformCallbacks || statusChanged) lastWaveformAt = now
@@ -257,6 +262,7 @@ internal class GlyphAudioDiagnostics(private val activity: Activity, layout: Lin
         pendingPermissionStart = false
         closed = true
         probe.close()
+        visualization.close()
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
     }

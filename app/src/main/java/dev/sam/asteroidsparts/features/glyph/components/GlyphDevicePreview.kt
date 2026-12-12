@@ -37,7 +37,7 @@ import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
  * Draws the original Clover body and a true circular camera-ring boundary
  * with three independent Glyphs in one uniformly scaled coordinate system.
  */
-private class ScaledGlyphPreview(context: Context) : View(context) {
+internal class ScaledGlyphPreview(context: Context) : View(context) {
 
     companion object {
         private const val VIEWPORT_WIDTH = 120f
