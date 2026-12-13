@@ -5,6 +5,7 @@ import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicVisualizat
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
+import dev.sam.asteroidsparts.features.glyph.volume.VolumeIndicatorStyle
 
 /** Saved user intent, not the current LED state or a service's effective policy. */
 internal data class GlyphSettings(
@@ -41,6 +42,7 @@ internal data class GlyphSettings(
     val musicAnimationStyle: MusicAnimationStyle = MusicAnimationStyle.BRIGHTNESS_PULSE,
     val musicVisualizerMode: MusicVisualizationMode = MusicVisualizationMode.BEAT_TRIGGER,
     val volumeIndicatorEnabled: Boolean = false,
+    val volumeIndicatorStyle: VolumeIndicatorStyle = VolumeIndicatorStyle.FRACTIONAL_FILL,
 ) {
     init {
         require(brightnessLevel in 1..Phone3aGlyphProfile.BRIGHTNESS_LEVEL_COUNT)

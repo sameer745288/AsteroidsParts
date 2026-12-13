@@ -36,6 +36,7 @@ internal sealed interface GlyphPlaybackResult {
 internal class GlyphPlaybackCoordinator(
     private val policy: StateFlow<GlyphRuntimePolicy>,
     private val outputLock: Mutex = Mutex(),
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val callReservation = Mutex()
     private val callPending = MutableStateFlow(false)
@@ -55,17 +56,20 @@ internal class GlyphPlaybackCoordinator(
 
     private val musicEpoch = MutableStateFlow(0L)
     val musicPresentationEpoch: Long get() = musicEpoch.value
-    private val persistentFrames = MutableStateFlow<Map<GlyphPersistentSource, GlyphFrame>>(emptyMap())
+    private data class Request(val frame: GlyphFrame, val expiresAtMs: Long?) {
+        fun eligible(nowMs: Long) = expiresAtMs == null || nowMs < expiresAtMs
+    }
+    private val persistentFrames = MutableStateFlow<Map<GlyphPersistentSource, Request>>(emptyMap())
 
     /** Availability ignores this source's own request, so an absent music frame can resume. */
     fun canPresent(source: GlyphPersistentSource): Boolean =
         policy.value is GlyphRuntimePolicy.Allowed && !callPending.value && !transientActive.value &&
-            persistentFrames.value.keys.none { it.ordinal < source.ordinal }
+            persistentFrames.value.none { (key, request) -> key.ordinal < source.ordinal && request.eligible(nowMillis()) }
 
     fun presentationState(source: GlyphPersistentSource): Flow<GlyphPresentationState> =
         combine(persistentFrames, policy, callPending, transientActive, musicEpoch) { frames, runtime, call, transient, epoch ->
             GlyphPresentationState(runtime is GlyphRuntimePolicy.Allowed && !call && !transient &&
-                frames.keys.none { it.ordinal < source.ordinal }, epoch)
+                frames.none { (key, request) -> key.ordinal < source.ordinal && request.eligible(nowMillis()) }, epoch)
         }.distinctUntilChanged()
 
     private fun discardMusicFrame(reason: String) {
@@ -79,8 +83,9 @@ internal class GlyphPlaybackCoordinator(
     }
 
     fun setPersistentFrame(source: GlyphPersistentSource, frame: GlyphFrame?, keepOff: Boolean = false,
-        releaseReason: String = "released") {
+        releaseReason: String = "released", expiresAtMs: Long? = null) {
         require(!keepOff || source == GlyphPersistentSource.MUSIC_VISUALIZATION)
+        require(expiresAtMs == null || source == GlyphPersistentSource.VOLUME_INDICATOR)
         if (source == GlyphPersistentSource.MUSIC_VISUALIZATION && frame == null &&
             GlyphPersistentSource.MUSIC_VISUALIZATION in persistentFrames.value) musicReleaseReason = releaseReason
         // Never retain hidden music pulses for restoration. The monitor must publish fresh input.
@@ -88,10 +93,11 @@ internal class GlyphPlaybackCoordinator(
             if (source == GlyphPersistentSource.MUSIC_VISUALIZATION && frame != null && !canPresent(source)) return
             val current = persistentFrames.value
             val previous = current[source]
-            val desired = frame?.takeUnless { it.isOff() && !keepOff }
+            val desired = frame?.takeUnless { it.isOff() && !keepOff ||
+                expiresAtMs?.let { deadline -> nowMillis() >= deadline } == true }?.let { Request(it, expiresAtMs) }
             if (previous == null && desired == null) return
             if (previous != null && desired != null &&
-                previous.sameChannels(desired)) return
+                previous.expiresAtMs == desired.expiresAtMs && previous.frame.sameChannels(desired.frame)) return
             val next = if (desired == null) current - source else current + (source to desired)
             val withoutStaleMusic = if (desired != null && source.ordinal < GlyphPersistentSource.MUSIC_VISUALIZATION.ordinal)
                 next - GlyphPersistentSource.MUSIC_VISUALIZATION else next
@@ -108,12 +114,14 @@ internal class GlyphPlaybackCoordinator(
     private data class PersistentSession(val source: GlyphPersistentSource, val brightness: Int)
 
     private fun desiredOutput(
-        frames: Map<GlyphPersistentSource, GlyphFrame>, runtime: GlyphRuntimePolicy,
+        frames: Map<GlyphPersistentSource, Request>, runtime: GlyphRuntimePolicy,
         call: Boolean, transient: Boolean,
     ): GlyphPersistentOutput? {
         if (call || transient || runtime !is GlyphRuntimePolicy.Allowed) return null
-        val source = GlyphPersistentSource.entries.firstOrNull { it in frames } ?: return null
-        return GlyphPersistentOutput(source, checkNotNull(frames[source]), runtime.brightnessLevel)
+        val now = nowMillis()
+        val source = GlyphPersistentSource.entries.firstOrNull { frames[it]?.eligible(now) == true } ?: return null
+        val request = checkNotNull(frames[source])
+        return GlyphPersistentOutput(source, request.frame, runtime.brightnessLevel, request.expiresAtMs)
     }
 
     private fun GlyphPersistentOutput.session() = PersistentSession(source, brightness)
@@ -131,6 +139,8 @@ internal class GlyphPlaybackCoordinator(
             if (session == null) {
                 if (policy.value !is GlyphRuntimePolicy.Allowed &&
                     GlyphPersistentSource.MUSIC_VISUALIZATION in persistentFrames.value) discardMusicFrame("policy_blocked")
+                if (policy.value !is GlyphRuntimePolicy.Allowed)
+                    setPersistentFrame(GlyphPersistentSource.VOLUME_INDICATOR, null)
                 return@collectLatest
             }
             for (attempt in 0..PERSISTENT_RETRY_DELAYS.size) {
@@ -231,13 +241,14 @@ internal class GlyphPlaybackCoordinator(
 
 /** Ordered priority for persistent sources; temporary playback always wins. */
 internal enum class GlyphPersistentSource {
-    ESSENTIAL_NOTIFICATIONS, NOTIFICATION_PROGRESS, MEDIA_PROGRESS, MUSIC_VISUALIZATION, DIAGNOSTIC
+    ESSENTIAL_NOTIFICATIONS, VOLUME_INDICATOR, NOTIFICATION_PROGRESS, MEDIA_PROGRESS, MUSIC_VISUALIZATION, DIAGNOSTIC
 }
 
 internal data class GlyphPersistentOutput(
     val source: GlyphPersistentSource,
     val frame: GlyphFrame,
     val brightness: Int,
+    val expiresAtMs: Long? = null,
 )
 
 /** Epoch survives conflated short preemptions so music cannot restore an old envelope. */

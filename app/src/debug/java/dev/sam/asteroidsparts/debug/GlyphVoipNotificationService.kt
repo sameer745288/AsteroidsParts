@@ -18,6 +18,7 @@ import dev.sam.asteroidsparts.features.glyph.data.ObservedNotificationChannel
 import dev.sam.asteroidsparts.features.glyph.progress.GlyphProgressNotificationMonitor
 import dev.sam.asteroidsparts.features.glyph.progress.GlyphMediaProgressMonitor
 import dev.sam.asteroidsparts.features.glyph.progress.ProgressNotificationSignal
+import dev.sam.asteroidsparts.features.glyph.volume.GlyphVolumeMonitor
 
 /** Shared, system-bound development listener for calls and normal notifications. */
 class GlyphVoipNotificationService : NotificationListenerService() {
@@ -26,9 +27,12 @@ class GlyphVoipNotificationService : NotificationListenerService() {
     private var essential: GlyphEssentialNotificationMonitor? = null
     private var progress: GlyphProgressNotificationMonitor? = null
     private var media: GlyphMediaProgressMonitor? = null
+    private var volume: GlyphVolumeMonitor? = null
 
     override fun onListenerConnected() {
         super.onListenerConnected()
+        if (volume == null) volume = GlyphVolumeMonitor(this)
+        volume?.connect()
         if (monitor == null) monitor = GlyphVoipMonitor(this) { action ->
             withGlyphPreviewHardware(applicationContext, action)
         }
@@ -124,6 +128,7 @@ class GlyphVoipNotificationService : NotificationListenerService() {
         progress?.remove(sbn.key)
     }
     override fun onListenerDisconnected() {
+        volume?.disconnect()
         monitor?.disconnect()
         notifications?.disconnect()
         essential?.disconnect()
@@ -133,6 +138,7 @@ class GlyphVoipNotificationService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        volume?.close(); volume = null
         monitor?.close(); monitor = null
         notifications?.close(); notifications = null
         essential?.close(); essential = null

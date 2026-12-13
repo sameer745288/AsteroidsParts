@@ -36,7 +36,8 @@ class GlyphMusicOutputTest {
 
     @Test fun priorityIsBelowMediaProgressAndAbovePersistentDiagnostics() {
         assertEquals(listOf(
-            GlyphPersistentSource.ESSENTIAL_NOTIFICATIONS, GlyphPersistentSource.NOTIFICATION_PROGRESS,
+            GlyphPersistentSource.ESSENTIAL_NOTIFICATIONS, GlyphPersistentSource.VOLUME_INDICATOR,
+            GlyphPersistentSource.NOTIFICATION_PROGRESS,
             GlyphPersistentSource.MEDIA_PROGRESS, music, GlyphPersistentSource.DIAGNOSTIC,
         ), GlyphPersistentSource.entries)
     }

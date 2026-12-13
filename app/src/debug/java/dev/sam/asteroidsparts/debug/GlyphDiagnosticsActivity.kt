@@ -34,6 +34,8 @@ class GlyphDiagnosticsActivity : Activity() {
     private var persistentTest: Job? = null
     private var steppedTest = false
     private lateinit var steppedButton: Button
+    private lateinit var volumeStepsUp: Button
+    private lateinit var volumeStepsDown: Button
     private lateinit var audioDiagnostics: GlyphAudioDiagnostics
     private lateinit var playButton: Button
     private lateinit var stopButton: Button
@@ -130,6 +132,14 @@ class GlyphDiagnosticsActivity : Activity() {
                 GlyphSteppedFillDiagnostic.play(hardware, level, onStep = { stage = it })
             }
         }
+        label("Native volume spatial alignment (debug only)")
+        label("Uses the current native media-volume range without changing system volume. " +
+            "Select Indicator style in Progress; each step uses the SAME selected mapping as live volume. At 0–15 this takes " +
+            "24 seconds per direction. Saved brightness/policy and incoming-call priority apply. " +
+            "Compare rawRight/binderRight in GlyphVolumeStep logs; isolate competing ROM effects. " +
+            "Stop playback or leaving diagnostics cancels.")
+        volumeStepsUp = button("Run native volume steps ascending") { runVolumeSteps(false) }
+        volumeStepsDown = button("Run native volume steps descending") { runVolumeSteps(true) }
         label("Real CSV animation playback")
         patterns = listOf("glyph/flip.csv") + listOf("call", "notification").flatMap { group ->
             assets.list("glyph/$group").orEmpty().filter { it.endsWith(".csv") }
@@ -218,6 +228,22 @@ class GlyphDiagnosticsActivity : Activity() {
             Toast.makeText(this, "Call monitor stopped", Toast.LENGTH_SHORT).show()
         }
         label("Calls and notifications test (debug only)")
+        label("Live media volume indicator (debug only)")
+        label("Enable Volume indicator in Progress and grant notification access below. " +
+            "The shared listener monitors local media volume without music capture. Use volume buttons, " +
+            "the system media-volume slider or headphones. Right strip expires 1.5 seconds after a change. " +
+            "At mute it releases volume ownership. Revoke notification access to stop monitoring. Logs: GlyphVolume.")
+        val volumeStatus = label("Tap Read volume status to inspect registration and current local media volume.")
+        button("Read volume status") {
+            val reading = runCatching {
+                dev.sam.asteroidsparts.features.glyph.volume.AndroidMediaVolumeEventSource(this).read()
+            }.getOrNull()
+            val counters = GlyphController.get(this).volumeOutputMetrics
+            volumeStatus.text = "${dev.sam.asteroidsparts.features.glyph.volume.GlyphVolumeMonitor.status}\n" +
+                "Current=$reading fraction=${reading?.fraction}\n" +
+                "Volume transport opens=${counters.opened.get()} closes=${counters.closed.get()} " +
+                "writes=${counters.writes.get()} failures=${counters.failedWrites.get()}; API completions only"
+        }
         label("Enable an app under Calls or Notifications, then grant notification access. Revoke access to stop the listener.")
         button("Manage Glyph notification access") {
             startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
@@ -308,7 +334,32 @@ class GlyphDiagnosticsActivity : Activity() {
         channelButton.isEnabled = ready
         playButton.isEnabled = ready
         steppedButton.isEnabled = ready
+        volumeStepsUp.isEnabled = ready
+        volumeStepsDown.isEnabled = ready
         stopButton.isEnabled = started && busy
+    }
+
+    private fun runVolumeSteps(descending: Boolean) {
+        val steps = try {
+            val reading = dev.sam.asteroidsparts.features.glyph.volume.AndroidMediaVolumeEventSource(this).read()
+            check(reading.fraction != null) { "Local media volume is unavailable or fixed" }
+            val settings = (dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository.get(this).state.value
+                as? dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState.Ready)?.settings
+                ?: error("Glyph settings are not ready")
+            GlyphSteppedVolumeDiagnostic.steps(reading.minimum, reading.maximum, descending, settings.volumeIndicatorStyle)
+        } catch (error: RuntimeException) {
+            status.text = "Volume diagnostic unavailable: ${error.message}"
+            return
+        }
+        var stage: GlyphVolumeStep? = null
+        runTest("Starting native volume steps; system volume unchanged…", savedPolicy = true,
+            observer = { raw, binder ->
+                val report = stage?.report(raw, binder) ?: "No volume step metadata"
+                android.util.Log.d("GlyphVolumeStep", report)
+                runOnUiThread { if (started && steppedTest) status.text = report }
+            }) { hardware, brightness ->
+            GlyphSteppedVolumeDiagnostic.play(hardware, brightness, steps, onStep = { stage = it })
+        }
     }
 
     private fun pulse(selected: Int?) {

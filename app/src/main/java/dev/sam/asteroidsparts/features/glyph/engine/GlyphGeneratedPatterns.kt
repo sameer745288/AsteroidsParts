@@ -2,6 +2,7 @@ package dev.sam.asteroidsparts.features.glyph.engine
 
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
+import dev.sam.asteroidsparts.features.glyph.volume.VolumeIndicatorStyle
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -91,14 +92,14 @@ internal object GlyphGeneratedPatterns {
     })
 
     /** A rising and falling indicator, not a reading of the current audio volume. */
-    fun volume(strip: GlyphStrip): GlyphAnimation = GlyphAnimation(List(180) { index ->
+    fun volume(strip: GlyphStrip, style: VolumeIndicatorStyle = VolumeIndicatorStyle.FRACTIONAL_FILL): GlyphAnimation = GlyphAnimation(List(180) { index ->
         val amount = when {
             index < 60 -> index / 59f
             index < 90 -> 1f
             index < 150 -> 1f - (index - 90) / 59f
             else -> 0f
         }
-        level(strip, amount.coerceIn(0f, 1f))
+        style.frame(strip, amount.coerceIn(0f, 1f))
     })
 
     /** Explicit replay of the established A1 -> B1 -> A2 choreography. */

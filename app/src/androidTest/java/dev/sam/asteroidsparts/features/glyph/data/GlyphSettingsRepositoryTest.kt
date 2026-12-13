@@ -9,6 +9,7 @@ import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicAnimationS
 import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicVisualizationMode
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
+import dev.sam.asteroidsparts.features.glyph.volume.VolumeIndicatorStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,6 +36,7 @@ class GlyphSettingsRepositoryTest {
         val old = context.getSharedPreferences(oldName, Context.MODE_PRIVATE)
         check(old.edit().putString("charging_strip", "RIGHT").commit())
         val expected = GlyphSettings(
+            volumeIndicatorStyle = VolumeIndicatorStyle.ROUNDED_FILL,
             musicAnimationStyle = MusicAnimationStyle.PROGRESS_FILL,
             musicVisualizerEnabled = true, musicVisualizerMode = MusicVisualizationMode.INVERTED_BAND_INTENSITY,
             enabled = false, brightnessLevel = 8, batterySaver = true,
@@ -77,6 +79,8 @@ class GlyphSettingsRepositoryTest {
                     repo.state.filterIsInstance<GlyphSettingsState.Ready>().first().settings
                 }
                 assertEquals(GlyphSettings(chargingStrip = GlyphStrip.RIGHT), ready)
+                // Later unrelated transactions must preserve this independent new preference.
+                repo.submit { it.copy(volumeIndicatorStyle = VolumeIndicatorStyle.ROUNDED_FILL) }
                 repo.submit { it.copy(enabled = false) }
                 repo.submit { it.copy(brightnessLevel = 1) }
                 repo.submit { it.copy(brightnessLevel = 8) }
@@ -104,7 +108,9 @@ class GlyphSettingsRepositoryTest {
                 repo.submit { it.copy(musicVisualizerEnabled = true) }
                 repo.submit { it.copy(musicAnimationStyle = MusicAnimationStyle.PROGRESS_FILL) }
                 repo.submit { it.copy(musicVisualizerMode = MusicVisualizationMode.INVERTED_BAND_INTENSITY) }
+                repo.submit { it.copy(volumeIndicatorStyle = VolumeIndicatorStyle.FRACTIONAL_FILL) }
                 repo.submit { it.copy(volumeIndicatorEnabled = true) }
+                repo.submit { it.copy(volumeIndicatorStyle = VolumeIndicatorStyle.ROUNDED_FILL) }
                 withTimeout(10_000) {
                     repo.state.filterIsInstance<GlyphSettingsState.Ready>().first { it.settings == expected }
                 }

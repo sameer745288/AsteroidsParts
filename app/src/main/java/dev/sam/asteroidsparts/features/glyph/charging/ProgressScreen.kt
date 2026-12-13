@@ -34,6 +34,7 @@ import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
+import dev.sam.asteroidsparts.features.glyph.volume.VolumeIndicatorStylePreference
 import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
 import dev.sam.asteroidsparts.features.glyph.engine.indicatorPreviewLevels
 import dev.sam.asteroidsparts.ui.components.SettingsPreference
@@ -87,15 +88,17 @@ internal fun ProgressScreen(
         }
     }
     val animationDirection = if (previewVolume) GlyphFillDirection.FORWARD else direction
-    val animation = remember(strip, previewVolume, animationDirection) {
-        if (previewVolume) GlyphGeneratedPatterns.volume(strip) else GlyphGeneratedPatterns.progress(strip, animationDirection)
+    val previewStyle = settings.volumeIndicatorStyle.takeIf { previewVolume }
+    val animation = remember(strip, previewVolume, animationDirection, previewStyle) {
+        if (previewVolume) GlyphGeneratedPatterns.volume(strip, settings.volumeIndicatorStyle)
+        else GlyphGeneratedPatterns.progress(strip, animationDirection)
     }
     val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled && !pickingApps, brightness, animation) {
         playing = false
     }
     val idleFraction = if (glyphEnabled && (glyphProgress || volumeIndicator)) 0.6f else 0f
     val idleFrame = if (glyphProgress) GlyphGeneratedPatterns.indicatorLevel(progressStrip, idleFraction, direction)
-        else GlyphGeneratedPatterns.level(GlyphStrip.RIGHT, idleFraction)
+        else settings.volumeIndicatorStyle.frame(GlyphStrip.RIGHT, idleFraction)
     val demoLevel = if (previewVolume) null else frame?.let { (strip.fraction(it) * 100).roundToInt() }
     val colors = MaterialTheme.colorScheme
 
@@ -195,13 +198,16 @@ internal fun ProgressScreen(
                     summary = "Show volume level when adjusting",
                     checked = volumeIndicator,
                     enabled = glyphEnabled,
-                    index = 0, count = 2,
+                    index = 0, count = 3,
                     onCheckedChange = { value -> repository.submit { it.copy(volumeIndicatorEnabled = value) } }
                 )
+                VolumeIndicatorStylePreference(settings.volumeIndicatorStyle, glyphEnabled && volumeIndicator) { selected ->
+                    repository.submit { it.copy(volumeIndicatorStyle = selected) }
+                }
                 SettingsPreference(
                     title = "Preview volume indicator",
                     summary = if (playing && previewVolume) "Tap to stop" else "Play a rising and falling LED level",
-                    index = 1, count = 2, enabled = glyphEnabled,
+                    index = 2, count = 3, enabled = glyphEnabled,
                     onClick = {
                         if (playing && previewVolume) playing = false
                         else { previewVolume = true; playing = true }

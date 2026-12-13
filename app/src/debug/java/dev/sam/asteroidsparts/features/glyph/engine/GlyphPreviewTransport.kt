@@ -27,7 +27,7 @@ internal suspend fun withGlyphPreviewHardware(
 
 internal suspend fun withGlyphPreviewHardware(
     context: Context,
-    musicMetrics: GlyphStreamMetrics?,
+    streamMetrics: GlyphStreamMetrics?,
     action: suspend (GlyphHardware, Boolean) -> Unit,
 ) = withContext(Dispatchers.Main.immediate) {
     val ready = CompletableDeferred<IGlyphService?>()
@@ -50,7 +50,7 @@ internal suspend fun withGlyphPreviewHardware(
         val service = if (bound) withTimeoutOrNull(2000) { ready.await() } else null
         if (service == null) action(VisualOnlyGlyphHardware, false)
         else coroutineScope {
-            val playback = async { action(GlyphAdapterHardware(service, context.packageName, musicMetrics), true) }
+            val playback = async { action(GlyphAdapterHardware(service, context.packageName, streamMetrics), true) }
             try {
                 select<Unit> {
                     lost.onAwait { throw IOException("GlyphAdapter connection lost") }

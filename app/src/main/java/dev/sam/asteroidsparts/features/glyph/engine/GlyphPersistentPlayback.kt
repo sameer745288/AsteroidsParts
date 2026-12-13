@@ -14,12 +14,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal suspend fun holdGlyphFrames(
     hardware: GlyphHardware, frames: Flow<GlyphPersistentOutput>, metrics: GlyphStreamMetrics? = null,
+    trackedSource: GlyphPersistentSource = GlyphPersistentSource.MUSIC_VISUALIZATION,
+    nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
 ): Unit = withContext(Dispatchers.IO) {
     var failure: Throwable? = null
     val closing = AtomicBoolean(false)
-    fun music(output: GlyphPersistentOutput) = output.source == GlyphPersistentSource.MUSIC_VISUALIZATION
+    fun tracked(output: GlyphPersistentOutput) = output.source == trackedSource
     val latest = Channel<GlyphPersistentOutput>(Channel.CONFLATED, onUndeliveredElement = {
-        if (music(it)) {
+        if (tracked(it)) {
             if (closing.get()) metrics?.cancelled?.incrementAndGet()
             else metrics?.conflated?.incrementAndGet()
         }
@@ -29,36 +31,38 @@ internal suspend fun holdGlyphFrames(
             launch {
                 try {
                     frames.collect {
-                        if (music(it)) metrics?.offered?.incrementAndGet()
+                        if (tracked(it)) metrics?.offered?.incrementAndGet()
                         latest.send(it)
                     }
                 } finally { latest.close() }
             }
             var previous: GlyphPersistentOutput? = null
-            var firstMusicWrite = true
+            var firstTrackedWrite = true
             for (output in latest) {
                 // Buffered receive may complete without suspension. Never drain a queued
                 // frame after cancellation while the preceding Binder write was blocked.
                 try { currentCoroutineContext().ensureActive() }
                 catch (cancelled: CancellationException) {
-                    if (music(output)) metrics?.cancelled?.incrementAndGet()
+                    if (tracked(output)) metrics?.cancelled?.incrementAndGet()
                     throw cancelled
                 }
+                // A slow bind/write must never deliver an already expired volume event.
+                if (output.expiresAtMs?.let { nowMillis() >= it } == true) continue
                 val prior = previous
                 if (prior != null && prior.brightness == output.brightness && prior.frame.sameChannels(output.frame)) {
-                    if (music(output)) metrics?.duplicateWrites?.incrementAndGet()
+                    if (tracked(output)) metrics?.duplicateWrites?.incrementAndGet()
                     continue
                 }
                 val began = System.nanoTime()
                 try { hardware.render(output.frame, output.brightness) }
                 catch (error: Exception) {
-                    if (music(output)) metrics?.failedWrites?.incrementAndGet()
+                    if (tracked(output)) metrics?.failedWrites?.incrementAndGet()
                     throw error
                 }
                 previous = output
-                if (music(output)) {
+                if (tracked(output)) {
                     metrics?.recordWrite(System.nanoTime() - began)
-                    if (firstMusicWrite) { metrics?.sessions?.incrementAndGet(); firstMusicWrite = false }
+                    if (firstTrackedWrite) { metrics?.sessions?.incrementAndGet(); firstTrackedWrite = false }
                 }
             }
         }

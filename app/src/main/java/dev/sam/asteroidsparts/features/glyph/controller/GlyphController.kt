@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStreamMetrics
 import java.io.IOException
@@ -56,8 +57,9 @@ internal class GlyphController private constructor(context: Context) {
     fun setCellularRinging(ringing: Boolean) { cellularState.value = ringing }
 
     val musicOutputMetrics = GlyphStreamMetrics()
+    val volumeOutputMetrics = GlyphStreamMetrics()
 
-    private val coordinator = GlyphPlaybackCoordinator(policy)
+    private val coordinator = GlyphPlaybackCoordinator(policy, nowMillis = SystemClock::elapsedRealtime)
 
     init { musicOutputMetrics.closeReason = { coordinator.musicCloseReason(musicOutputMetrics.brightness.get()) } }
 
@@ -66,10 +68,27 @@ internal class GlyphController private constructor(context: Context) {
             coordinator.maintainPersistentOutput(onFailure = { error ->
                 Log.w("GlyphController", "Persistent output failed", error)
             }) { frames ->
-                val music = frames.first().source == GlyphPersistentSource.MUSIC_VISUALIZATION
-                withGlyphPreviewHardware(app, musicMetrics = musicOutputMetrics.takeIf { music }) { hardware, physical ->
-                    if (physical) holdGlyphFrames(hardware, frames, musicOutputMetrics.takeIf { music })
-                    else throw IOException("Persistent Glyph transport unavailable")
+                val source = frames.first().source
+                val volume = source == GlyphPersistentSource.VOLUME_INDICATOR
+                val metrics = when (source) {
+                    GlyphPersistentSource.MUSIC_VISUALIZATION -> musicOutputMetrics
+                    GlyphPersistentSource.VOLUME_INDICATOR -> volumeOutputMetrics
+                    else -> null
+                }
+                try {
+                    withGlyphPreviewHardware(app, streamMetrics = metrics) { hardware, physical ->
+                        if (physical) holdGlyphFrames(hardware, frames, metrics,
+                            trackedSource = source, nowMillis = SystemClock::elapsedRealtime)
+                        else throw IOException("Persistent Glyph transport unavailable")
+                    }
+                } catch (error: Exception) {
+                    if (volume && error !is kotlinx.coroutines.CancellationException)
+                        Log.w("GlyphVolume", "Transport failed; shared bounded recovery applies", error)
+                    throw error
+                } finally {
+                    if (volume) Log.d("GlyphVolume", "Transport released: opens=${volumeOutputMetrics.opened.get()} " +
+                        "closes=${volumeOutputMetrics.closed.get()} writes=${volumeOutputMetrics.writes.get()} " +
+                        "failed=${volumeOutputMetrics.failedWrites.get()} conflated=${volumeOutputMetrics.conflated.get()}; API completions only")
                 }
             }
         }
@@ -81,6 +100,9 @@ internal class GlyphController private constructor(context: Context) {
     fun setMusicFrame(frame: GlyphFrame?, releaseReason: String = "released") =
         coordinator.setPersistentFrame(GlyphPersistentSource.MUSIC_VISUALIZATION, frame,
             keepOff = frame != null, releaseReason = releaseReason)
+
+    fun setVolumeFrame(frame: GlyphFrame?, expiresAtMs: Long?) =
+        coordinator.setPersistentFrame(GlyphPersistentSource.VOLUME_INDICATOR, frame, expiresAtMs = expiresAtMs)
 
     fun musicPresentationChanges() = coordinator.presentationState(GlyphPersistentSource.MUSIC_VISUALIZATION)
     val musicPresentationEpoch: Long get() = coordinator.musicPresentationEpoch

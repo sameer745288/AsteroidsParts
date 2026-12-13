@@ -11,6 +11,6 @@ internal suspend fun withGlyphPreviewHardware(
 
 internal suspend fun withGlyphPreviewHardware(
     context: Context,
-    musicMetrics: GlyphStreamMetrics?,
+    streamMetrics: GlyphStreamMetrics?,
     action: suspend (GlyphHardware, Boolean) -> Unit,
 ) = action(VisualOnlyGlyphHardware, false)

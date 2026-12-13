@@ -116,6 +116,7 @@ internal class GlyphSettingsRepository(
         musicAnimationStyle = MusicVisualizationPreferences.style(prefs),
         musicVisualizerMode = MusicVisualizationPreferences.mode(prefs),
         volumeIndicatorEnabled = prefs[Keys.volume] ?: false,
+        volumeIndicatorStyle = VolumeIndicatorPreferences.style(prefs),
     )
 
     private fun decodeEssentialRules(raw: String?): List<EssentialNotificationRule> {
@@ -311,6 +312,7 @@ internal class GlyphSettingsRepository(
             prefs[Keys.mediaProgressApps] = next.mediaProgressApps.toSet()
             MusicVisualizationPreferences.write(prefs, next.musicVisualizerEnabled, next.musicVisualizerMode, next.musicAnimationStyle)
             prefs[Keys.volume] = next.volumeIndicatorEnabled
+            VolumeIndicatorPreferences.write(prefs, next.volumeIndicatorStyle)
         }
     }
 

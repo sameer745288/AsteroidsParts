@@ -2,7 +2,7 @@ package dev.sam.asteroidsparts.features.glyph.engine
 
 import java.util.concurrent.atomic.AtomicLong
 
-/** Music-only counters. Driver acknowledgement is unavailable; these measure our calls. */
+/** Per-source counters. Driver acknowledgement is unavailable; these measure our calls. */
 internal class GlyphStreamMetrics {
     val offered = AtomicLong()
     val writes = AtomicLong()
