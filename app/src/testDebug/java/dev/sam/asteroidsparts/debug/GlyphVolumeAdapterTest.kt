@@ -56,8 +56,9 @@ class GlyphVolumeAdapterTest {
                     }
                     assertEquals(1, bridge.opens.get())
                     assertEquals(0, bridge.closes.get())
-                    assertEquals(4L, metrics.writes.get())
                 } finally { job.cancelAndJoin() }
+                // The fake sends from inside render(). The writer records completion after it returns.
+                assertEquals(4L, metrics.writes.get())
                 assertTrue(bridge.sent.receive().all { it == 0 })
                 assertEquals(1, bridge.closes.get())
             }

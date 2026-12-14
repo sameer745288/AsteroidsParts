@@ -234,7 +234,7 @@ internal class ScaledGlyphPreview(context: Context) : View(context) {
         require(colors.size == Phone3aGlyphProfile.CHANNEL_COUNT)
         if (channelColors?.contentEquals(colors) == true) return
         channelColors = colors.copyOf()
-        fun zone(strip: GlyphStrip): IntArray = strip.channels.map { colors[it] }.toIntArray()
+        fun zone(strip: GlyphStrip): IntArray = colors.copyOfRange(strip.channels.first, strip.channels.last + 1)
         val upper = zone(GlyphStrip.UPPER_LEFT)
         val right = zone(GlyphStrip.RIGHT)
         val lower = zone(GlyphStrip.LOWER_LEFT)
@@ -308,7 +308,8 @@ fun GlyphDevicePreview(
     brightness: Float,
     modifier: Modifier = Modifier,
     previewHeight: Dp = 344.dp,
-    levels: GlyphPreviewLevels? = null
+    levels: GlyphPreviewLevels? = null,
+    levelsProvider: (() -> GlyphPreviewLevels?)? = null,
 ) {
     val darkTheme = isSystemInDarkTheme()
 
@@ -351,15 +352,18 @@ fun GlyphDevicePreview(
                 ),
                 factory = { context -> ScaledGlyphPreview(context) },
                 update = { view ->
-                    if (levels == null) {
+                    // Read dynamic frame state in the View update, outside composition.
+                    val currentLevels = levelsProvider?.invoke() ?: levels
+                    if (currentLevels == null) {
                         view.setGlyphColor(glyphColor)
-                    } else if (levels.channels != null) {
-                        view.setChannelColors(levels.channels.map { tint(it) }.toIntArray())
+                    } else if (currentLevels.channels != null) {
+                        val channels = currentLevels.channels
+                        view.setChannelColors(IntArray(channels.size) { tint(channels[it]) })
                     } else {
                         view.setGlyphColors(
-                            tint(levels.upperLeft),
-                            tint(levels.right),
-                            tint(levels.lowerLeft)
+                            tint(currentLevels.upperLeft),
+                            tint(currentLevels.right),
+                            tint(currentLevels.lowerLeft)
                         )
                     }
                 }

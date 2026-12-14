@@ -42,8 +42,10 @@ internal fun glyphCardPreviewLevels(
 }
 
 internal fun GlyphFrame.toPreviewLevels(brightness: Float): GlyphPreviewLevels {
-    val strips = previewStrips(brightness)
-    return GlyphPreviewLevels(strips.upperLeft, strips.right, strips.lowerLeft, previewChannels(brightness))
+    val channels = previewChannels(brightness)
+    fun peak(strip: GlyphStrip) = strip.channels.maxOf { channels[it] }
+    return GlyphPreviewLevels(peak(GlyphStrip.UPPER_LEFT), peak(GlyphStrip.RIGHT),
+        peak(GlyphStrip.LOWER_LEFT), channels)
 }
 
 /** Generated previews reuse the exact same lifecycle and exclusive playback path as CSV cards. */

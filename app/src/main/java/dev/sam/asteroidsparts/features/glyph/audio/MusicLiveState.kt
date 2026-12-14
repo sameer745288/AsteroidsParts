@@ -44,10 +44,13 @@ internal class MusicPreviewSelection(private val fallbackDelayMs: Long = 750) {
     private var missingSince: Long? = null
     private var wasLive = false
 
-    fun select(playing: Boolean, enabled: Boolean, live: MusicLiveSnapshot, nowMs: Long): Kind {
+    fun select(playing: Boolean, enabled: Boolean, live: MusicLiveSnapshot, nowMs: Long): Kind =
+        select(playing, enabled, live.available(nowMs), nowMs)
+
+    fun select(playing: Boolean, enabled: Boolean, liveAvailable: Boolean, nowMs: Long): Kind {
         if (!playing || !enabled) {
             missingSince = null; wasLive = false; kind = Kind.STOPPED
-        } else if (live.available(nowMs)) {
+        } else if (liveAvailable) {
             wasLive = true; missingSince = null; kind = Kind.LIVE
         } else if (!wasLive) {
             kind = Kind.DEMO

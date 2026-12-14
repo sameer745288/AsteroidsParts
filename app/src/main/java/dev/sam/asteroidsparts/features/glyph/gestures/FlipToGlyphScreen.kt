@@ -350,7 +350,8 @@ fun GlyphOptionPreviewCard(
     playing: Boolean,
     previewEnabled: Boolean,
     onPreview: () -> Unit,
-    levels: GlyphPreviewLevels? = null
+    levels: GlyphPreviewLevels? = null,
+    levelsProvider: (() -> GlyphPreviewLevels?)? = null,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -370,6 +371,7 @@ fun GlyphOptionPreviewCard(
                 brightness = brightness,
                 previewHeight = phoneHeight,
                 levels = levels,
+                levelsProvider = levelsProvider,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(top = 32.dp)

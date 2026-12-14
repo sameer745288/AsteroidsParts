@@ -9,10 +9,13 @@ import kotlin.math.sin
  */
 internal object MusicVisualizationDemo {
     const val FRAME_COUNT = 504 // Preserve the existing 8.4-second demo duration.
-    fun create(mode: MusicVisualizationMode, style: MusicAnimationStyle): GlyphAnimation {
+    fun create(mode: MusicVisualizationMode, style: MusicAnimationStyle,
+        checkCancellation: () -> Unit = {},
+    ): GlyphAnimation {
         val engine = MusicVisualizationEngine().apply { configure(mode, style, 0) }
         var nextAnalysisAt = 0L
         return GlyphAnimation(List(FRAME_COUNT) { index ->
+            checkCancellation()
             val now = index * 1000L / GlyphAnimation.FPS
             if (now >= nextAnalysisAt) {
                 engine.offer(sample(now), now)
