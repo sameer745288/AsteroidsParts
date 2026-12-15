@@ -1,12 +1,12 @@
 package dev.sam.asteroidsparts.features.glyph.notifications
 
+import dev.sam.asteroidsparts.features.glyph.engine.loadPattern
 import android.content.Context
 import android.os.PowerManager
 import android.util.Log
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
-import dev.sam.asteroidsparts.features.glyph.engine.GlyphAnimation
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphPlaybackEngine
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphPreviewSource
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphHardware
@@ -68,7 +68,7 @@ internal class GlyphNotificationMonitor(context: Context,
                     val task = launch {
                         val animation = withContext(Dispatchers.IO) {
                             val path = GlyphPreviewSource.resolve("notification", config.pattern).path
-                            app.assets.open(path).reader().use { GlyphAnimation.parseCsv(it) }
+                            app.loadPattern(path)
                         }
                         if (resolve(signal) != config || controller.cellularRinging.value) return@launch
                         val result = controller.tryPlay { level ->

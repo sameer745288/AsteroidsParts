@@ -45,7 +45,8 @@ The Assist Key settings interface includes single press, double press and long p
 | App-specific and channel-specific notifications | Implemented; physical testing pending |
 | Essential Notifications | UI only; backend planned |
 | Progress, volume and music visualizer | Previews implemented; live event/audio integration planned |
-| Glyph scheduling | UI only; backend planned |
+| Glyph scheduling and Quick Settings | Implemented · [Quiet hours and master tile](docs/glyph-phase10.md) |
+| Auto Generator | Implemented · [Local audio, limits and CSV export](docs/glyph-phase10.md) |
 | Assist Key | UI implemented; backend planned |
 | Native sysfs transport | Implemented; privileged integration and device testing pending |
 | Nothing Glyph SDK compatibility | Planned |
@@ -176,7 +177,7 @@ For implementation details, see the [hardware boundary](docs/glyph-hardware.md),
 - [ ] Refine hardware ownership and persistent LED state.
 - [ ] Implement Essential Notifications with restoration after temporary animations.
 - [ ] Complete live progress, volume and music visualization.
-- [ ] Implement Glyph scheduling and Quick Settings integration.
+- [x] Implement Glyph scheduling and Quick Settings integration.
 - [ ] Complete Assist Key gesture recognition and action execution.
 - [ ] Integrate the native backend into LineageOS with appropriate signing, permissions and SELinux policy.
 - [ ] Provide compatibility for third-party Glyph SDK clients.

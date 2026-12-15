@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.data
 
+import dev.sam.asteroidsparts.features.glyph.schedule.GlyphSchedule
 import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicAnimationStyle
 import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicVisualizationMode
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
@@ -43,6 +44,7 @@ internal data class GlyphSettings(
     val musicVisualizerMode: MusicVisualizationMode = MusicVisualizationMode.BEAT_TRIGGER,
     val volumeIndicatorEnabled: Boolean = false,
     val volumeIndicatorStyle: VolumeIndicatorStyle = VolumeIndicatorStyle.FRACTIONAL_FILL,
+    val schedule: GlyphSchedule = GlyphSchedule(),
 ) {
     init {
         require(brightnessLevel in 1..Phone3aGlyphProfile.BRIGHTNESS_LEVEL_COUNT)

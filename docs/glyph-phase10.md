@@ -1,0 +1,72 @@
+# Quiet hours, Quick Settings and Auto Generator
+
+## Quiet hours
+
+Open Glyph settings → Schedules. The initial window is 22:00–07:00 daily, disabled.
+The weekday mask starts with Monday in bit 0. A selected day includes the start
+minute and excludes the end minute. A Monday night carries into Tuesday even if
+Tuesday is clear. Equal times or no days disable enforcement until corrected.
+
+The evaluator uses the device zone. A repeated local time uses its first occurrence.
+A missing time moves to the first valid instant after the gap. A window collapsed
+by the gap is skipped. Touching intervals are merged. The repository stores the
+window independently of the master switch.
+
+GlyphController observes the relevant settings and system power, time and zone
+changes. It schedules one non-waking RTC listener at the next effective change
+and checks for overdue boundaries at admission. A late callback always evaluates
+the current clock. The listener uses no exact-alarm access request. Doze, sleep,
+cached-process restrictions and process death can delay or discard delivery.
+An already lit frame may persist until cleanup runs. Screen wake, settings resume
+and controller initialization reconcile state. Reboot retains preferences and
+does not start debug monitors. No boot receiver, periodic worker or new wake lock.
+
+Quiet hours block ordinary physical output including calls. Active sessions cancel
+and clear before another owner acquires output. On resume the master and Battery
+Saver still apply. Current calls and persistent indicators are eligible again,
+music needs fresh input, and old volume pulses and temporary animations are dropped.
+The explicit raw debug diagnostic still bypasses policy.
+
+## Quick Settings
+
+Add **Glyph lights** manually in the system tile editor. Its active state follows
+the saved master switch. A subtitle reports schedule or Battery Saver restrictions.
+Loading and unavailable states disable interaction. Long press opens Glyph settings
+on hosts supporting tile preferences. The service only observes while listening.
+
+## Auto Generator
+
+Choose a readable system tone or a document. Analysis is local. The app copies at
+most 32 MiB into private cache for seekable input and deletes the copy on exit
+from the import operation. The first audio track must decode to contiguous mono
+or stereo PCM at 8–96 kHz, signed 16-bit or floating point. The limit is 30 seconds
+of decoded samples. The Android extractor and installed codecs determine container
+and codec support. Raw WAV PCM and compressed tracks such as MP3, AAC/M4A, FLAC
+or Ogg are candidates. Device support, protected media and provider access vary.
+A provider may block during a read. Cancellation is cooperative between reads,
+decoder calls and output rows. Unsaved results survive rotation but die with the
+process. No microphone, system capture, upload or broad storage permission is used.
+
+The generator averages stereo samples, uses a Hann-windowed FFT and converts the
+waveform and spectrum separately for the existing analysis engine. Its adaptive
+gain, onset detection and smoothing feed the music renderer at CSV frame times.
+Bass drives channels 0–19, midrange 20–30 and treble 31–35 in band intensity mode.
+Pattern rotates these regions on beats. Frequency groups the spectrum into seven
+bands. Brightness pulse and progress fill are available for each mode. A partial
+last window produces one final frame. Timing follows decoded sample count, including
+any padding exposed by the codec. Discontinuous tracks are unsupported.
+
+Press Play to preview. There is no source audio playback or audio-clock sync.
+Only debug builds with a working bridge can light the phone. Release previews
+are visual. The controller applies global brightness once. CSV export creates a
+document with 36 decimal values per row in driver order, 0–4095, no header,
+60 rows per second, at most 1,800 rows. Failed export cleanup depends on provider
+delete support.
+
+Save or assign to retain a clip. A private library holds up to 64 CSV files with
+version, mode, style, frame count and a random suffix in each key. Assignment
+sets forward playback and turns sync off for that category. It leaves the feature
+switch and specific rules unchanged. Saved clips appear in Custom patterns.
+Flip's forward/reverse option mirrors at most the first 15 seconds. Remove a clip
+from Auto Generator to reset its assignments. Unreadable generated selections
+fall back to Dolphin for calls or Sharp for notifications.

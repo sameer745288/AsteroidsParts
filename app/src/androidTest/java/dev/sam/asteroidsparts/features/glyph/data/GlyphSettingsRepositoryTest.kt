@@ -36,6 +36,7 @@ class GlyphSettingsRepositoryTest {
         val old = context.getSharedPreferences(oldName, Context.MODE_PRIVATE)
         check(old.edit().putString("charging_strip", "RIGHT").commit())
         val expected = GlyphSettings(
+            schedule = dev.sam.asteroidsparts.features.glyph.schedule.GlyphSchedule(true, 1380, 375, 65),
             volumeIndicatorStyle = VolumeIndicatorStyle.ROUNDED_FILL,
             musicAnimationStyle = MusicAnimationStyle.PROGRESS_FILL,
             musicVisualizerEnabled = true, musicVisualizerMode = MusicVisualizationMode.INVERTED_BAND_INTENSITY,

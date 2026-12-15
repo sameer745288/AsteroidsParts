@@ -25,10 +25,8 @@ internal suspend fun playGlyphPreview(
     onFrame: (GlyphFrame) -> Unit,
 ) {
     val animation = withContext(Dispatchers.IO) {
-        val original = context.assets.open(path).reader().use { GlyphAnimation.parseCsv(it) }
-        if (forwardReverse) GlyphAnimation(List(original.frameCount * 2) { i ->
-            original[if (i < original.frameCount) i else original.frameCount * 2 - 1 - i]
-        }) else original
+        val original = context.loadPattern(path)
+        if (forwardReverse) original.forwardReverse() else original
     }
     playGeneratedGlyphPreview(context, animation, reverse && !forwardReverse, onTransport, onFrame)
 }
@@ -57,6 +55,7 @@ internal suspend fun playGeneratedGlyphPreview(
     val message = if (result == GlyphPlaybackResult.Preempted) "Glyph reserved for incoming call" else when (reason) {
         GlyphRuntimePolicy.Blocked.SETTINGS_UNAVAILABLE -> "Glyph settings are not ready"
         GlyphRuntimePolicy.Blocked.MASTER_DISABLED -> "Glyph interface is disabled"
+        GlyphRuntimePolicy.Blocked.SCHEDULE -> "Glyph paused by schedule"
         GlyphRuntimePolicy.Blocked.POWER_SAVE -> "Glyph paused by Battery Saver"
         null -> null
     }

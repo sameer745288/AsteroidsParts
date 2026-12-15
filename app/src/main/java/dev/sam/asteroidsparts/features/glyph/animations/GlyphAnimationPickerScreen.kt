@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import android.content.Context
+import dev.sam.asteroidsparts.features.glyph.engine.generatedLibrary
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.LocalContext
@@ -85,9 +86,11 @@ fun GlyphAnimationPickerScreen(
     val bundled = remember(bundledPatterns) {
         bundledPatterns.distinct().sortedBy { it.lowercase() }
     }
-    // Custom entries will be supplied with distinct identifiers when import is implemented.
-    val custom = remember(customPatterns, bundled) {
-        customPatterns.distinct().filterNot { it in bundled }.sortedBy { it.lowercase() }
+    val retained by produceState<List<String>>(emptyList(), context) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { context.generatedLibrary().list() }
+    }
+    val custom = remember(customPatterns, bundled, retained) {
+        (customPatterns + retained).distinct().filterNot { it in bundled }.sortedBy { it.lowercase() }
     }
     val allPatterns = bundled + custom
     val filteredBundled = bundled.filter { it.contains(query.trim(), ignoreCase = true) }
@@ -104,7 +107,7 @@ fun GlyphAnimationPickerScreen(
         requestId++
         activeJob[0]?.cancel()
         previewStatus = null
-        previewPattern = if (glyphEnabled && pattern in bundled &&
+        previewPattern = if (glyphEnabled && pattern in allPatterns &&
             activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) pattern else null
     }
 
@@ -195,7 +198,7 @@ fun GlyphAnimationPickerScreen(
                         illuminated = glyphEnabled && draft in allPatterns,
                         brightness = brightness,
                         playing = previewPattern != null,
-                        previewEnabled = glyphEnabled && (draft in bundled || previewPattern != null),
+                        previewEnabled = glyphEnabled && (draft in allPatterns || previewPattern != null),
                         levels = if (previewPattern != null) levels else null,
                         onPreview = {
                             val playing = previewPattern
@@ -320,7 +323,7 @@ fun GlyphAnimationPickerScreen(
                                     color = colors.settingsPreferenceBackground) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text("No custom patterns", style = MaterialTheme.typography.titleMedium)
-                                        Text("CSV importing will be added after the UI is complete.",
+                                        Text("Save a clip in Auto Generator to use it here.",
                                             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                                     }
                                 }
@@ -370,7 +373,7 @@ private fun GlyphPatternRow(
     }
 }
 
-private tailrec fun Context.previewActivity(): ComponentActivity? = when (this) {
+internal tailrec fun Context.previewActivity(): ComponentActivity? = when (this) {
     is ComponentActivity -> this
     is ContextWrapper -> if (baseContext === this) null else baseContext.previewActivity()
     else -> null

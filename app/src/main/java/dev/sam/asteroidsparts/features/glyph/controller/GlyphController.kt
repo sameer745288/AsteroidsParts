@@ -1,5 +1,9 @@
 package dev.sam.asteroidsparts.features.glyph.controller
 
+import android.app.AlarmManager
+import java.time.Instant
+import java.time.ZoneId
+import dev.sam.asteroidsparts.features.glyph.schedule.ScheduleStatus
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -18,11 +22,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /** Shared by every Glyph Activity and future event controllers, in the application process. */
@@ -31,26 +33,57 @@ internal class GlyphController private constructor(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val settings = GlyphSettingsRepository.get(app)
     private val power = requireNotNull(app.getSystemService(PowerManager::class.java))
-    private val powerSave = MutableStateFlow(power.isPowerSaveMode)
-    private val powerReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
-                powerSave.value = power.isPowerSaveMode
+    private val alarms = requireNotNull(app.getSystemService(AlarmManager::class.java))
+    private val runtime = MutableStateFlow<GlyphRuntimePolicy>(GlyphRuntimePolicy.Blocked.SETTINGS_UNAVAILABLE)
+    val policy: StateFlow<GlyphRuntimePolicy> = runtime
+    private val status = MutableStateFlow(ScheduleStatus())
+    val schedule: StateFlow<ScheduleStatus> = status
+    private val boundary = AlarmManager.OnAlarmListener { refresh() }
+    @Volatile private var evaluatedAt = Long.MAX_VALUE
+    @Volatile private var deadline = Long.MIN_VALUE
+
+    @Synchronized
+    fun refresh() {
+        val saved = (settings.state.value as? GlyphSettingsState.Ready)?.settings
+        val now = System.currentTimeMillis()
+        val result = saved?.schedule?.evaluate(Instant.ofEpochMilli(now), ZoneId.systemDefault()) ?: ScheduleStatus()
+        if (status.value.next != null) alarms.cancel(boundary)
+        result.next?.let {
+            // A process-bound listener never wakes the phone. No special access is requested.
+            try {
+                alarms.setExact(AlarmManager.RTC, it.toEpochMilli(), "Glyph schedule", boundary, null)
+            } catch (_: SecurityException) {
+                alarms.set(AlarmManager.RTC, it.toEpochMilli(), "Glyph schedule", boundary, null)
             }
         }
+        evaluatedAt = now
+        deadline = result.next?.toEpochMilli() ?: Long.MAX_VALUE
+        status.value = result
+        runtime.value = GlyphRuntimePolicy.evaluate(saved, power.isPowerSaveMode, result.paused)
+    }
+
+    private fun checkDeadline() {
+        val now = System.currentTimeMillis()
+        if (now < evaluatedAt || now >= deadline) refresh()
     }
 
     init {
-        // Process-lifetime receiver. The system is authoritative; no broadcast extras are trusted.
-        app.registerReceiver(powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
-            Context.RECEIVER_NOT_EXPORTED)
-        powerSave.value = power.isPowerSaveMode
+        app.registerReceiver(object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = refresh()
+        }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED).apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }, Context.RECEIVER_NOT_EXPORTED)
+        scope.launch {
+            settings.state.distinctUntilChanged { before, after ->
+                val a = (before as? GlyphSettingsState.Ready)?.settings
+                val b = (after as? GlyphSettingsState.Ready)?.settings
+                a != null && b != null && a.schedule == b.schedule && a.enabled == b.enabled &&
+                    a.batterySaver == b.batterySaver && a.brightnessLevel == b.brightnessLevel
+            }.collect { refresh() }
+        }
     }
-
-    val policy: StateFlow<GlyphRuntimePolicy> = combine(settings.state, powerSave) { state, saving ->
-        GlyphRuntimePolicy.evaluate((state as? GlyphSettingsState.Ready)?.settings, saving)
-    }.stateIn(scope, SharingStarted.Eagerly,
-        GlyphRuntimePolicy.evaluate((settings.state.value as? GlyphSettingsState.Ready)?.settings, powerSave.value))
 
     private val cellularState = MutableStateFlow(false)
     val cellularRinging: StateFlow<Boolean> = cellularState
@@ -59,7 +92,7 @@ internal class GlyphController private constructor(context: Context) {
     val musicOutputMetrics = GlyphStreamMetrics()
     val volumeOutputMetrics = GlyphStreamMetrics()
 
-    private val coordinator = GlyphPlaybackCoordinator(policy, nowMillis = SystemClock::elapsedRealtime)
+    private val coordinator = GlyphPlaybackCoordinator(policy, checkDeadline = ::checkDeadline, nowMillis = SystemClock::elapsedRealtime)
 
     init { musicOutputMetrics.closeReason = { coordinator.musicCloseReason(musicOutputMetrics.brightness.get()) } }
 
@@ -122,7 +155,7 @@ internal class GlyphController private constructor(context: Context) {
     companion object {
         @Volatile private var instance: GlyphController? = null
 
-        fun get(context: Context): GlyphController = instance ?: synchronized(this) {
+        fun get(context: Context): GlyphController = instance?.also { it.checkDeadline() } ?: synchronized(this) {
             instance ?: GlyphController(context).also { instance = it }
         }
     }

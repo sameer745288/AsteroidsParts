@@ -136,7 +136,7 @@ private val glyphCategories = listOf(
     ),
     GlyphCategory(
         "Auto Generator",
-        "Generate Glyph animations from any audio",
+        "Generate Glyph animations from local audio",
         R.drawable.ic_glyph_generator
     )
 )

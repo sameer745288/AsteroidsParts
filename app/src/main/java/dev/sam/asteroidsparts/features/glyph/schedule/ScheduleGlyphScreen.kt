@@ -27,16 +27,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import kotlinx.coroutines.delay
-import java.time.LocalDateTime
-import java.util.Calendar
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
-import dev.sam.asteroidsparts.features.glyph.navigation.rememberGlyphState
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
@@ -44,20 +45,6 @@ import dev.sam.asteroidsparts.ui.components.preferenceShape
 
 private val scheduleDays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 private val scheduleDayNames = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-
-// Prototype convention: overnight windows belong to the day on which they start.
-private fun scheduleActive(now: LocalDateTime, start: Int, end: Int, days: Int): Boolean {
-    if (start == end) return false
-    val minute = now.hour * 60 + now.minute
-    val today = now.dayOfWeek.value - 1
-    val previous = (today + 6) % 7
-    fun selected(day: Int) = days and (1 shl day) != 0
-    return if (start < end) {
-        selected(today) && minute >= start && minute < end
-    } else {
-        (selected(today) && minute >= start) || (selected(previous) && minute < end)
-    }
-}
 
 private fun scheduleDaySummary(days: Int): String = when (days) {
     0 -> "No days selected"
@@ -72,42 +59,41 @@ private fun scheduleDaySummary(days: Int): String = when (days) {
 fun ScheduleGlyphScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    // Initial times are prototype defaults, not verified upstream defaults.
-    var enabled by rememberGlyphState("ScheduleGlyphScreen/enabled") { mutableStateOf(false) }
-    var start by rememberGlyphState("ScheduleGlyphScreen/start") { mutableIntStateOf(22 * 60) }
-    var end by rememberGlyphState("ScheduleGlyphScreen/end") { mutableIntStateOf(7 * 60) }
-    var days by rememberGlyphState("ScheduleGlyphScreen/days") { mutableIntStateOf(127) }
-    var editingTime by rememberSaveable { mutableStateOf<String?>(null) }
-    var now by remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = LocalDateTime.now()
-            delay(1000)
-        }
+    val repository = remember(context) { GlyphSettingsRepository.get(context) }
+    val controller = remember(context) { GlyphController.get(context) }
+    val state by repository.state.collectAsState()
+    val saved = (state as? GlyphSettingsState.Ready)?.settings
+    if (saved == null) {
+        SettingsPage(title = "Schedule Glyph", onBack = onBack) { Text("Waiting for settings", Modifier.padding(it)) }
+        return
     }
-    val valid = start != end && days != 0
-    val active = enabled && valid && scheduleActive(now, start, end, days)
+    val (enabled, start, end, days) = saved.schedule
+    fun change(transform: GlyphSchedule.() -> GlyphSchedule) {
+        repository.submit { it.copy(schedule = it.schedule.transform()) }
+    }
+    var editingTime by rememberSaveable { mutableStateOf<String?>(null) }
+    val timing by controller.schedule.collectAsState()
+    val active = timing.paused
+    val valid = saved.schedule.valid
+    val next = timing.next?.let {
+        DateTimeFormatter.ofPattern("EEE d MMM, HH:mm z")
+            .format(it.atZone(java.time.ZoneId.systemDefault()))
+    }
     val status = when {
         !enabled -> "Schedule disabled"
         !valid -> "Schedule incomplete"
-        active -> "Schedule active"
+        active -> "Glyph lighting paused by schedule"
         else -> "Schedule inactive"
     }
     val statusSummary = when {
         !enabled -> "Turn on the schedule to set quiet hours."
         start == end -> "Choose different start and end times."
         days == 0 -> "Select at least one active day."
-        active -> "Glyph features would be disabled now. Torch stays available."
-        else -> "Glyph features are not restricted by the schedule now."
+        active -> "Next scheduled resume · $next"
+        else -> "Next scheduled pause · $next"
     }
-    fun formatTime(minutes: Int): String {
-        val calendar = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, minutes / 60)
-            set(Calendar.MINUTE, minutes % 60)
-            set(Calendar.SECOND, 0)
-        }
-        return DateFormat.getTimeFormat(context).format(calendar.time)
-    }
+    val formatter = DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a")
+    fun formatTime(minutes: Int) = LocalTime.of(minutes / 60, minutes % 60).format(formatter)
 
     SettingsPage(title = "Schedule Glyph", onBack = onBack) { padding ->
         Column(
@@ -143,6 +129,7 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
                         }
                         if (start < end) interval(start, end)
                         else if (start > end) { interval(start, 1440); interval(0, end) }
+                        val now = LocalTime.now()
                         drawCircle(if (active) colors.onPrimaryContainer else colors.onSurface,
                             radius = 4.dp.toPx(), center = androidx.compose.ui.geometry.Offset(x(now.hour * 60 + now.minute), y))
                     }
@@ -151,13 +138,13 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
                         Text("12:00", style = MaterialTheme.typography.labelSmall)
                         Text("24:00", style = MaterialTheme.typography.labelSmall)
                     }
-                    Text("Status preview · no system schedule applied", style = MaterialTheme.typography.bodySmall)
+                    Text(if (saved.enabled) "Glyph master switch on" else "Glyph master switch off", style = MaterialTheme.typography.bodySmall)
                 }
             }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp),
                 color = if (enabled) colors.settingsMasterOn else colors.settingsMasterOff,
                 contentColor = if (enabled) colors.settingsMasterOnContent else colors.settingsMasterOffContent) {
-                Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) { enabled = it }
+                Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) { value -> change { copy(enabled = value) } }
                     .heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Enable schedule", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
@@ -183,17 +170,17 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
                                 range = range,
                                 days = days,
                                 enabled = enabled,
-                                onDayClick = { index -> days = days xor (1 shl index) }
+                                onDayClick = { index -> change { copy(days = days xor (1 shl index)) } }
                             )
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = { days = 127 }, enabled = enabled) { Text("Every day") }
-                            TextButton(onClick = { days = 0 }, enabled = enabled) { Text("Clear all") }
+                            TextButton(onClick = { change { copy(days = 127) } }, enabled = enabled) { Text("Every day") }
+                            TextButton(onClick = { change { copy(days = 0) } }, enabled = enabled) { Text("Clear all") }
                         }
                     }
                 }
             }
-            Text("During scheduled hours, Glyph features will be disabled except the Glyph torch. The torch tile will remain available.",
+            Text("Quiet hours pause Glyph lighting, including calls. Overnight hours belong to the starting day.",
                 Modifier.padding(horizontal = 12.dp), color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall)
         }
@@ -204,7 +191,7 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
             initialMinutes = if (target == "start") start else end,
             onDismiss = { editingTime = null },
             onConfirm = { minutes ->
-                if (target == "start") start = minutes else end = minutes
+                change { if (target == "start") copy(start = minutes) else copy(end = minutes) }
                 editingTime = null
             }
         )

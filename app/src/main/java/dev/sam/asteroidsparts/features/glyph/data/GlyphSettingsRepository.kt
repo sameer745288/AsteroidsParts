@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.data
 
+import dev.sam.asteroidsparts.features.glyph.schedule.GlyphSchedule
 import android.content.Context
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
 import android.util.Log
@@ -50,6 +51,10 @@ internal class GlyphSettingsRepository(
     private val onWriteFailure: (Exception) -> Unit = {},
 ) {
     private object Keys {
+        val schedule = booleanPreferencesKey("schedule_enabled")
+        val start = intPreferencesKey("schedule_start")
+        val end = intPreferencesKey("schedule_end")
+        val days = intPreferencesKey("schedule_days")
         val enabled = booleanPreferencesKey("enabled")
         val brightness = intPreferencesKey("brightness_level")
         val batterySaver = booleanPreferencesKey("battery_saver")
@@ -82,7 +87,14 @@ internal class GlyphSettingsRepository(
         val volume = booleanPreferencesKey("volume_indicator_enabled")
     }
 
+    private fun decodeSchedule(prefs: Preferences): GlyphSchedule {
+        val fields = prefs.asMap()
+        return GlyphSchedule.restore(fields[Keys.schedule] as? Boolean, fields[Keys.start] as? Int,
+            fields[Keys.end] as? Int, fields[Keys.days] as? Int)
+    }
+
     private fun decode(prefs: Preferences): GlyphSettings = GlyphSettings(
+        schedule = decodeSchedule(prefs),
         enabled = prefs[Keys.enabled] ?: true,
         brightnessLevel = GlyphSettings.restoreBrightness(prefs[Keys.brightness]),
         batterySaver = prefs[Keys.batterySaver] ?: false,
@@ -281,6 +293,10 @@ internal class GlyphSettingsRepository(
     suspend fun update(transform: (GlyphSettings) -> GlyphSettings) {
         store.edit { prefs ->
             val next = transform(decode(prefs))
+            prefs[Keys.schedule] = next.schedule.enabled
+            prefs[Keys.start] = next.schedule.start
+            prefs[Keys.end] = next.schedule.end
+            prefs[Keys.days] = next.schedule.days
             prefs[Keys.enabled] = next.enabled
             prefs[Keys.brightness] = next.brightnessLevel
             prefs[Keys.batterySaver] = next.batterySaver

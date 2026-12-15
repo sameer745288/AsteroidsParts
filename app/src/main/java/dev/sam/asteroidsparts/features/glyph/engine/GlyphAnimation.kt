@@ -11,6 +11,12 @@ internal class GlyphAnimation(frames: List<GlyphFrame>) {
     val frameCount: Int get() = frames.size
     operator fun get(index: Int): GlyphFrame = frames[index]
 
+    /** Flip and its preview share the 30-second physical session limit. */
+    fun forwardReverse(): GlyphAnimation {
+        val count = minOf(frameCount, 15 * FPS)
+        return GlyphAnimation(List(count * 2) { i -> get(if (i < count) i else count * 2 - 1 - i) })
+    }
+
     companion object {
         const val FPS = 60
         const val MAX_FRAMES = FPS * 60

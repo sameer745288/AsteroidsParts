@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.features.glyph.engine.GeneratedLibrary
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,6 +64,7 @@ fun ContactCallSettingsScreen(
     val state by repository.state.collectAsState()
     val settings = (state as? GlyphSettingsState.Ready)?.settings
     val rules = settings?.contactCalls.orEmpty()
+    fun available(name: String) = name in bundledPatterns || GeneratedLibrary.isId(name)
     var granted by remember { mutableStateOf(CallContacts.allowed(context)) }
     var refresh by remember { mutableIntStateOf(0) }
     val lifecycle = (context as? LifecycleOwner)?.lifecycle
@@ -109,7 +111,7 @@ fun ContactCallSettingsScreen(
         val key = "ContactCallSettingsScreen/draft/${contact.key}"
         val rule = rules[contact.key]
         session.state("$key/pattern") { mutableStateOf("") }.value =
-            rule?.pattern?.takeIf { it in bundledPatterns } ?: defaultPattern.takeIf { it in bundledPatterns }
+            rule?.pattern?.takeIf { available(it) } ?: defaultPattern.takeIf { available(it) }
                 ?: bundledPatterns.firstOrNull() ?: defaultPattern
         session.state("$key/reverse") { mutableStateOf(false) }.value = rule?.reverse ?: false
         navigation.open("contact", "key:${contact.key}")
@@ -131,8 +133,8 @@ fun ContactCallSettingsScreen(
         }
         if (draftPattern.isEmpty()) {
             val rule = rules[activeKey]
-            val initial = rule?.pattern?.takeIf { it in bundledPatterns }
-                ?: defaultPattern.takeIf { it in bundledPatterns }
+            val initial = rule?.pattern?.takeIf { available(it) }
+                ?: defaultPattern.takeIf { available(it) }
                 ?: bundledPatterns.firstOrNull() ?: defaultPattern
             LaunchedEffect(activeKey) { draftPattern = initial; draftReverse = rule?.reverse ?: false }
             SettingsPage(title = "Contact", onBack = onBack) { padding ->
@@ -162,7 +164,7 @@ fun ContactCallSettingsScreen(
             pattern = draftPattern,
             reversed = draftReverse,
             configured = activeKey in rules,
-            canSave = glyphEnabled && draftPattern in bundledPatterns,
+            canSave = glyphEnabled && available(draftPattern),
             onPattern = { navigation.open("contact-pattern") },
             onReverse = { draftReverse = it },
             onSave = {

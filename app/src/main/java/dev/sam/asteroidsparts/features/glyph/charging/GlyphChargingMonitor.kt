@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.charging
 
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphRuntimePolicy
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -68,6 +69,7 @@ internal class GlyphChargingMonitor(
     }
 
     private suspend fun play(fraction: Float) {
+        if (controller.policy.value == GlyphRuntimePolicy.Blocked.SCHEDULE) return
         // Keep CPU awake only for this bounded event (not while monitoring).
         val wake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AsteroidsParts:ChargingPulse")
         try {

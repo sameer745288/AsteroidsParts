@@ -64,6 +64,7 @@ internal class GlyphEssentialNotificationMonitor(context: Context) {
             addAction(Intent.ACTION_SCREEN_ON)
         }, Context.RECEIVER_NOT_EXPORTED)
         scope.launch { repository.state.collect { refresh() } }
+        scope.launch { controller.policy.collect { refresh() } }
     }
 
     fun connect(existing: List<EssentialNotificationSignal>) {

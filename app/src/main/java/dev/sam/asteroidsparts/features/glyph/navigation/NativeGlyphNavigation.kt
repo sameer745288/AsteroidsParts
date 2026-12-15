@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.navigation
 
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -105,6 +106,7 @@ abstract class GlyphWindowActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        GlyphController.get(this).refresh()
         openingChild = false
     }
 

@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.features.glyph.engine.loadPattern
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
@@ -8,7 +9,6 @@ import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphPlaybackResult
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
-import dev.sam.asteroidsparts.features.glyph.engine.GlyphAnimation
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphPlaybackEngine
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphPreviewSource
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphHardware
@@ -65,7 +65,7 @@ internal class GlyphVoipMonitor(context: Context,
         try {
             val animation = withContext(Dispatchers.IO) {
                 val path = GlyphPreviewSource.resolve("call", config.pattern).path
-                app.assets.open(path).reader().use { GlyphAnimation.parseCsv(it) }
+                app.loadPattern(path)
             }
             Log.d(TAG, "Playing app call animation: app=${config.event.packageName}, pattern=${config.pattern}, reverse=${config.reverse}")
             while (currentCoroutineContext().isActive) {

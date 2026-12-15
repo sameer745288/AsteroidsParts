@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.gestures
 
+import dev.sam.asteroidsparts.features.glyph.engine.loadPattern
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -17,7 +18,6 @@ import dev.sam.asteroidsparts.features.glyph.controller.GlyphRuntimePolicy
 import dev.sam.asteroidsparts.features.glyph.data.FlipRingerMode
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
-import dev.sam.asteroidsparts.features.glyph.engine.GlyphAnimation
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphPlaybackEngine
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphPreviewSource
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphHardware
@@ -114,10 +114,8 @@ internal class GlyphFlipMonitor(
             wake.acquire(35_000L)
             val source = GlyphPreviewSource.resolve("flip", config.pattern, config.notificationPattern)
             val animation = withContext(Dispatchers.IO) {
-                val original = app.assets.open(source.path).reader().use { GlyphAnimation.parseCsv(it) }
-                val count = original.frameCount * if (source.forwardReverse) 2 else 1
-                require(count <= 30 * GlyphAnimation.FPS)
-                if (source.forwardReverse) GlyphAnimation(List(count) { i -> original[if (i < original.frameCount) i else count - 1 - i] }) else original
+                val original = app.loadPattern(source.path)
+                if (source.forwardReverse) original.forwardReverse() else original
             }
             val result = controller.tryPlay { level ->
                 withHardware { hardware, physical ->

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -36,6 +37,7 @@ internal sealed interface GlyphPlaybackResult {
 internal class GlyphPlaybackCoordinator(
     private val policy: StateFlow<GlyphRuntimePolicy>,
     private val outputLock: Mutex = Mutex(),
+    private val checkDeadline: () -> Unit = {},
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private val callReservation = Mutex()
@@ -84,6 +86,10 @@ internal class GlyphPlaybackCoordinator(
 
     fun setPersistentFrame(source: GlyphPersistentSource, frame: GlyphFrame?, keepOff: Boolean = false,
         releaseReason: String = "released", expiresAtMs: Long? = null) {
+        if (frame != null) {
+            checkDeadline()
+            if (source == GlyphPersistentSource.VOLUME_INDICATOR && policy.value !is GlyphRuntimePolicy.Allowed) return
+        }
         require(!keepOff || source == GlyphPersistentSource.MUSIC_VISUALIZATION)
         require(expiresAtMs == null || source == GlyphPersistentSource.VOLUME_INDICATOR)
         if (source == GlyphPersistentSource.MUSIC_VISUALIZATION && frame == null &&
@@ -133,18 +139,21 @@ internal class GlyphPlaybackCoordinator(
         onFailure: (Exception) -> Unit,
         hold: suspend (Flow<GlyphPersistentOutput>) -> Unit,
     ) {
-        val targets = combine(persistentFrames, policy, callPending, transientActive, ::desiredOutput)
+        // Drop perishable frames before waiting for cancellation and hardware cleanup.
+        // The policy can reopen while a slow Binder clear is still in flight.
+        val observed = policy.onEach { runtime ->
+            if (runtime is GlyphRuntimePolicy.Blocked) {
+                if (GlyphPersistentSource.MUSIC_VISUALIZATION in persistentFrames.value) discardMusicFrame("policy_blocked")
+                setPersistentFrame(GlyphPersistentSource.VOLUME_INDICATOR, null)
+            }
+        }
+        val targets = combine(persistentFrames, observed, callPending, transientActive, ::desiredOutput)
             .distinctUntilChanged()
         targets.map { it?.session() }.distinctUntilChanged().collectLatest { session ->
-            if (session == null) {
-                if (policy.value !is GlyphRuntimePolicy.Allowed &&
-                    GlyphPersistentSource.MUSIC_VISUALIZATION in persistentFrames.value) discardMusicFrame("policy_blocked")
-                if (policy.value !is GlyphRuntimePolicy.Allowed)
-                    setPersistentFrame(GlyphPersistentSource.VOLUME_INDICATOR, null)
-                return@collectLatest
-            }
+            if (session == null) return@collectLatest
             for (attempt in 0..PERSISTENT_RETRY_DELAYS.size) {
                 val failed = outputLock.withLock {
+                    checkDeadline()
                     if (session != desiredOutput(persistentFrames.value, policy.value,
                             callPending.value, transientActive.value)?.session()) return@withLock false
                     try {
@@ -214,6 +223,7 @@ internal class GlyphPlaybackCoordinator(
 
     private suspend fun playOwned(action: suspend (Int) -> Unit, isCall: Boolean = false, diagnostic: Boolean = false): GlyphPlaybackResult {
         if (!isCall && callPending.value) return GlyphPlaybackResult.Preempted
+        if (!diagnostic) checkDeadline()
         val initial = if (diagnostic) null else policy.value
         if (initial is GlyphRuntimePolicy.Blocked) return GlyphPlaybackResult.Blocked(initial)
         val level = (initial as? GlyphRuntimePolicy.Allowed)?.brightnessLevel ?: 1

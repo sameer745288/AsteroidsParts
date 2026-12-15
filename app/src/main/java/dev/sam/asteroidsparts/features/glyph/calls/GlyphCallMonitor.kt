@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.features.glyph.engine.loadPattern
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -172,7 +173,7 @@ internal class GlyphCallMonitor(
             val embedded = if (config.sync && singleSimConfirmed) CallRingtoneSource.load(app, config.contactKey) else null
             val animation = embedded ?: withContext(Dispatchers.IO) {
                 val path = GlyphPreviewSource.resolve("call", config.pattern).path
-                app.assets.open(path).reader().use { GlyphAnimation.parseCsv(it) }
+                app.loadPattern(path)
             }
             if (embedded != null) Log.d(TAG, "Playing embedded ringtone animation: frames=${animation.frameCount}, reverse=${config.reverse}")
             else Log.d(TAG, "Playing configured call animation: ${config.pattern}, reverse=${config.reverse}")

@@ -1,0 +1,145 @@
+package dev.sam.asteroidsparts.features.glyph.animations
+
+import android.app.Application
+import android.media.RingtoneManager
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicAnimationStyle
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
+import dev.sam.asteroidsparts.features.glyph.engine.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+
+internal class GeneratorModel(private val app: Application) : AndroidViewModel(app) {
+    private val repository = GlyphSettingsRepository.get(app)
+    private var job: Job? = null
+    var source by mutableIntStateOf(0)
+    var uri by mutableStateOf<Uri?>(null)
+    var name by mutableStateOf("")
+    var mode by mutableIntStateOf(1)
+    var style by mutableStateOf(MusicAnimationStyle.BRIGHTNESS_PULSE)
+    var clip by mutableStateOf<GeneratedClip?>(null)
+    var saved by mutableStateOf<String?>(null)
+    var library by mutableStateOf(emptyList<String>())
+    var busy by mutableStateOf(false)
+    var status by mutableStateOf("")
+    val progress = MutableStateFlow(-1f)
+    private var exportClip: GlyphAnimation? = null
+
+    init {
+        viewModelScope.launch { reload() }
+    }
+
+    private suspend fun reload() {
+        library = withContext(Dispatchers.IO) { app.generatedLibrary().list() }
+    }
+
+    fun reset() {
+        clip = null
+        saved = null
+        status = ""
+    }
+
+    private fun runTask(label: String, action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        status = label
+        progress.value = -1f
+        job = viewModelScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                status = "Cancelled"
+                throw e
+            } catch (e: Exception) {
+                status = when (e) {
+                    is SecurityException -> "Access denied. Choose the document again."
+                    is IllegalArgumentException, is IllegalStateException -> "Failed · ${e.message ?: "Unsupported audio"}"
+                    else -> "Failed · Check file access, format and free space."
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun select(document: Uri) = runTask("Loading…") {
+        reset()
+        source = 2
+        uri = document
+        name = "Selected audio"
+        name = withContext(Dispatchers.IO) {
+            app.contentResolver.query(document, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            } ?: "Selected audio"
+        }
+    }
+
+    fun generate() = runTask("Loading audio…") {
+        saved = null
+        clip = null
+        val selected = uri
+        val input = source
+        val choice = GeneratorMode.entries[mode]
+        val projection = style
+        clip = withContext(Dispatchers.IO) {
+            val document = if (input == 2) selected else RingtoneManager.getActualDefaultRingtoneUri(
+                app, if (input == 0) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION)
+            importAudio(app, requireNotNull(document) { "No tone selected" }, choice, projection) {
+                progress.value = it
+            }
+        }
+        status = "Completed"
+    }
+
+    fun cancel() = job?.cancel()
+
+    fun save(call: Boolean? = null) = runTask("Saving…") {
+        val result = checkNotNull(clip)
+        val choice = GeneratorMode.entries[mode]
+        val projection = style
+        val id = saved ?: withContext(Dispatchers.IO) {
+            val task = currentCoroutineContext()
+            app.generatedLibrary().save(result.animation, choice.name, projection.name) { task.ensureActive() }
+        }
+        saved = id
+        reload()
+        if (call != null) repository.submit { it.assignClip(id, call) }
+        status = if (call == null) "Saved" else "Assignment queued · Feature switch unchanged"
+    }
+
+    fun remove(id: String) = runTask("Removing…") {
+        check(withContext(Dispatchers.IO) { app.generatedLibrary().remove(id) })
+        repository.submit { it.withoutClip(id) }
+        if (saved == id) saved = null
+        reload()
+        status = "Removed"
+    }
+
+    fun prepareExport() { exportClip = clip?.animation }
+
+    fun export(destination: Uri?) {
+        val animation = exportClip
+        exportClip = null
+        if (destination == null || animation == null) return
+        runTask("Exporting…") {
+            withContext(Dispatchers.IO) {
+                val task = currentCoroutineContext()
+                val resolver = app.contentResolver
+                try {
+                    checkNotNull(resolver.openOutputStream(destination, "wt")).bufferedWriter().use { writer ->
+                        animation.writeCsv(writer) { task.ensureActive() }
+                    }
+                } catch (e: Exception) {
+                    runCatching { DocumentsContract.deleteDocument(resolver, destination) }
+                    throw e
+                }
+            }
+            status = "CSV exported"
+        }
+    }
+}
