@@ -301,7 +301,7 @@ class GlyphDiagnosticsActivity : Activity() {
         }
         status.text = "Connecting…"
         try {
-            bound = bindService(Intent("com.nothing.thirdparty.IGlyphService").apply {
+            bound = dev.sam.asteroidsparts.BuildConfig.LEGACY_GLYPH_BRIDGE && bindService(Intent("com.nothing.thirdparty.IGlyphService").apply {
                 component = ComponentName("com.nothing.thirdparty", "com.nothing.thirdparty.GlyphService")
             }, connection, Context.BIND_AUTO_CREATE)
             if (!bound) disconnected("Could not bind to GlyphAdapter")

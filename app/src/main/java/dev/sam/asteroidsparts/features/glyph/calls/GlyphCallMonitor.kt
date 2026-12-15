@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.*
 /** Per-subscription cellular events, with optional caller identity broadcasts. Main-thread lifecycle. */
 internal class GlyphCallMonitor(
     context: Context,
+    private val identityAllowed: () -> Boolean = { true },
     private val withHardware: suspend (suspend (GlyphHardware, Boolean) -> Unit) -> Unit,
 ) {
     private val app = context.applicationContext
@@ -40,7 +41,7 @@ internal class GlyphCallMonitor(
     private var started = false
     private var subscriptionListenerRegistered = false
     private var identityReceiverRegistered = false
-    private fun canIdentify(): Boolean = CallContacts.allowed(app) &&
+    private fun canIdentify(): Boolean = identityAllowed() && CallContacts.allowed(app) &&
         app.checkSelfPermission(Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED &&
         app.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
 

@@ -10,7 +10,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 
-/** Debug compatibility adapter. SDK 37 volume-group callbacks are privileged @SystemApi.
+/** Compatibility adapter for debug and the gated ROM variant. SDK 37 volume-group callbacks are privileged @SystemApi.
  * These internal broadcast strings are hints only, not a public Android compatibility
  * contract. No reflection or broadcast volume values. Only AudioManager is authoritative.
  * Local stream changes include supported Bluetooth/headphone absolute-volume updates;

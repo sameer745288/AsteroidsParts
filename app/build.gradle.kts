@@ -21,7 +21,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val legacy = providers.gradleProperty("legacyGlyphBridge").orNull == "true"
     buildTypes {
+        debug {
+            buildConfigField("boolean", "LEGACY_GLYPH_BRIDGE", legacy.toString())
+        }
+        create("rom") {
+            isDebuggable = false
+            matchingFallbacks += "release"
+        }
         release {
             optimization {
                 enable = true
@@ -29,11 +37,16 @@ android {
             }
         }
     }
+    sourceSets["debug"].kotlin.srcDir("src/monitors/java")
+    sourceSets["rom"].apply {
+        kotlin.srcDir("src/monitors/java")
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
+        buildConfig = true
         compose = true
         aidl = true
     }

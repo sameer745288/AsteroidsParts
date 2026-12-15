@@ -46,7 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 
 /** One visible-screen analysis subscription, separate from explicitly playing phone frames.
- * Capture and physical rendering remain owned by the existing debug music monitor.
+ * Capture and physical rendering remain owned by the shared music monitor.
  */
 @Composable
 internal fun MusicAudioPreview(enabled: Boolean, glyphEnabled: Boolean, brightness: Float,

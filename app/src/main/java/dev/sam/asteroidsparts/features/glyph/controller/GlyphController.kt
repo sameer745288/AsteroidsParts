@@ -119,12 +119,23 @@ internal class GlyphController private constructor(context: Context) {
                         Log.w("GlyphVolume", "Transport failed; shared bounded recovery applies", error)
                     throw error
                 } finally {
-                    if (volume) Log.d("GlyphVolume", "Transport released: opens=${volumeOutputMetrics.opened.get()} " +
+                    if (volume && LEGACY_DIAGNOSTICS) Log.d("GlyphVolume", "Transport released: opens=${volumeOutputMetrics.opened.get()} " +
                         "closes=${volumeOutputMetrics.closed.get()} writes=${volumeOutputMetrics.writes.get()} " +
                         "failed=${volumeOutputMetrics.failedWrites.get()} conflated=${volumeOutputMetrics.conflated.get()}; API completions only")
                 }
             }
         }
+    }
+
+    fun transportChanged() {
+        refresh()
+        coordinator.invalidateTransport()
+    }
+
+    /** Recheck after a potentially slow bind. Never use Binder to query power per frame. */
+    fun eligibleForOutput(level: Int): Boolean {
+        checkDeadline()
+        return (policy.value as? GlyphRuntimePolicy.Allowed)?.brightnessLevel == level
     }
 
     fun setPersistentFrame(source: GlyphPersistentSource, frame: GlyphFrame?) =

@@ -1,6 +1,5 @@
 package dev.sam.asteroidsparts.features.glyph.audio
 
-import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
@@ -10,7 +9,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
-import dev.sam.asteroidsparts.debug.GlyphVoipNotificationService
+import dev.sam.asteroidsparts.features.glyph.runtime.listenerComponent
 import kotlinx.coroutines.*
 
 /** Visible-screen observer using the existing listener's consent, never another listener.
@@ -25,7 +24,7 @@ private class MusicAudioSourceObserver(
     private val handler = Handler(Looper.getMainLooper())
     private val audio = requireNotNull(context.getSystemService(AudioManager::class.java))
     private val sessions = requireNotNull(context.getSystemService(MediaSessionManager::class.java))
-    private val listener = ComponentName(context, GlyphVoipNotificationService::class.java)
+    private val listener = listenerComponent(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val entries = linkedMapOf<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
     private var closed = false

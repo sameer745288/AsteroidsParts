@@ -54,8 +54,14 @@ internal suspend fun holdGlyphFrames(
                     continue
                 }
                 val began = System.nanoTime()
-                try { hardware.render(output.frame, output.brightness) }
-                catch (error: Exception) {
+                try {
+                    val job = currentCoroutineContext()
+                    val written = hardware.renderIfCurrent(output.frame, output.brightness) {
+                        job.ensureActive()
+                        output.expiresAtMs?.let { nowMillis() < it } != false
+                    }
+                    if (!written) continue
+                } catch (error: Exception) {
                     if (tracked(output)) metrics?.failedWrites?.incrementAndGet()
                     throw error
                 }

@@ -1,6 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.hardware
 
-/** Verified Phone (3a) driver contract; independent of UI and feature policies. */
+/** Reference Phone (3a) driver contract; independent of UI and feature policies. */
 internal object Phone3aGlyphProfile {
     const val CHANNEL_COUNT = 36
     const val FRAME_MAX = 4095

@@ -40,6 +40,16 @@ internal class GlyphPlaybackCoordinator(
     private val checkDeadline: () -> Unit = {},
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
+    private val transportEpoch = MutableStateFlow(0L)
+
+    /** Main-thread readiness edge. Recreate the session and its duplicate cache, including
+     * after the last retry. An epoch never renews a transient or a volume deadline.
+     */
+    fun invalidateTransport() {
+        discardMusicFrame("transport_invalidated")
+        transportEpoch.value++
+    }
+
     private val callReservation = Mutex()
     private val callPending = MutableStateFlow(false)
     // Admission is separate from actual hardware ownership. Persistent output can be
@@ -58,7 +68,8 @@ internal class GlyphPlaybackCoordinator(
 
     private val musicEpoch = MutableStateFlow(0L)
     val musicPresentationEpoch: Long get() = musicEpoch.value
-    private data class Request(val frame: GlyphFrame, val expiresAtMs: Long?) {
+    @Volatile private var failedMusic: Request? = null
+    private class Request(val frame: GlyphFrame, val expiresAtMs: Long?) {
         fun eligible(nowMs: Long) = expiresAtMs == null || nowMs < expiresAtMs
     }
     private val persistentFrames = MutableStateFlow<Map<GlyphPersistentSource, Request>>(emptyMap())
@@ -103,7 +114,7 @@ internal class GlyphPlaybackCoordinator(
                 expiresAtMs?.let { deadline -> nowMillis() >= deadline } == true }?.let { Request(it, expiresAtMs) }
             if (previous == null && desired == null) return
             if (previous != null && desired != null &&
-                previous.expiresAtMs == desired.expiresAtMs && previous.frame.sameChannels(desired.frame)) return
+                previous !== failedMusic && previous.expiresAtMs == desired.expiresAtMs && previous.frame.sameChannels(desired.frame)) return
             val next = if (desired == null) current - source else current + (source to desired)
             val withoutStaleMusic = if (desired != null && source.ordinal < GlyphPersistentSource.MUSIC_VISUALIZATION.ordinal)
                 next - GlyphPersistentSource.MUSIC_VISUALIZATION else next
@@ -147,23 +158,35 @@ internal class GlyphPlaybackCoordinator(
                 setPersistentFrame(GlyphPersistentSource.VOLUME_INDICATOR, null)
             }
         }
-        val targets = combine(persistentFrames, observed, callPending, transientActive, ::desiredOutput)
-            .distinctUntilChanged()
-        targets.map { it?.session() }.distinctUntilChanged().collectLatest { session ->
+        val targets = combine(persistentFrames, observed, callPending, transientActive, transportEpoch) {
+                frames, runtime, call, transient, epoch ->
+            desiredOutput(frames, runtime, call, transient) to epoch
+        }
+        targets.map { (output, epoch) -> output?.session() to epoch }
+            .distinctUntilChanged().collectLatest { (session, epoch) ->
             if (session == null) return@collectLatest
+            if (session.source == GlyphPersistentSource.MUSIC_VISUALIZATION) failedMusic = null
             for (attempt in 0..PERSISTENT_RETRY_DELAYS.size) {
+                // After loss, a failed music sample must never be the first frame of a new
+                // session. Wait without holding the output lock for another publication.
+                val stale = if (session.source == GlyphPersistentSource.MUSIC_VISUALIZATION) failedMusic else null
+                if (stale != null) persistentFrames.first { it[session.source] !== stale }
                 val failed = outputLock.withLock {
                     checkDeadline()
-                    if (session != desiredOutput(persistentFrames.value, policy.value,
+                    if (epoch != transportEpoch.value || session != desiredOutput(persistentFrames.value, policy.value,
                             callPending.value, transientActive.value)?.session()) return@withLock false
                     try {
                         // Cold flow: start from the latest request after acquiring the lock.
                         // The outer collector cancels the session if the owner changes.
-                        hold(targets.filterNotNull().filter { it.session() == session })
+                        hold(targets.filter { it.second == epoch }.map { it.first }
+                            .filterNotNull().filter { it.session() == session }.distinctUntilChanged())
                         false
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        if (session.source == GlyphPersistentSource.MUSIC_VISUALIZATION) {
+                            failedMusic = persistentFrames.value[session.source]
+                        }
                         onFailure(e)
                         true
                     }
@@ -223,8 +246,8 @@ internal class GlyphPlaybackCoordinator(
 
     private suspend fun playOwned(action: suspend (Int) -> Unit, isCall: Boolean = false, diagnostic: Boolean = false): GlyphPlaybackResult {
         if (!isCall && callPending.value) return GlyphPlaybackResult.Preempted
-        if (!diagnostic) checkDeadline()
-        val initial = if (diagnostic) null else policy.value
+        if (!diagnostic || !LEGACY_DIAGNOSTICS) checkDeadline()
+        val initial = if (diagnostic && LEGACY_DIAGNOSTICS) null else policy.value
         if (initial is GlyphRuntimePolicy.Blocked) return GlyphPlaybackResult.Blocked(initial)
         val level = (initial as? GlyphRuntimePolicy.Allowed)?.brightnessLevel ?: 1
         return coroutineScope {

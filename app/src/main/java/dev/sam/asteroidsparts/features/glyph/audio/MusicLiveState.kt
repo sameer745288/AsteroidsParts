@@ -7,7 +7,7 @@ import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Immutable publication boundary. Debug producers own capture/analysis/rendering;
+/** Immutable publication boundary. Monitor hosts own capture/analysis/rendering;
  * UI observers have no capture, playback or hardware ownership.
  */
 internal data class MusicLiveSnapshot(

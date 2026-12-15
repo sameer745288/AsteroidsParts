@@ -1,0 +1,30 @@
+# Independent Glyph transport for A059
+
+The Android builds are ready for integration work. Physical activation is gated. An APK alone cannot establish exclusive ownership, confirm a successful I²C transfer or guarantee cleanup after the writer dies.
+
+## Build targets
+
+| Task | Result |
+| --- | --- |
+| :app:assembleDebug | Visual by default. Only an explicit -PlegacyGlyphBridge=true build may use the old debug adapter. |
+| :app:assembleRelease | Standalone visual transport. |
+| :app:assembleRom | Non-debug client, shared event monitors and signature-protected AIDL client. Disabled by default. |
+| :glyphowner:assembleRelease | Separate non-debug bound writer. Disabled in the manifest. |
+
+Both ROM APKs require the same dedicated product signer and separate application UIDs. Neither requests the system UID. The pair must be in the image, with the product feature dev.sam.asteroidsparts.GLYPH_HOST, the client's glyph_rom_enabled resource, the enabled owner and a foreground unlocked system user on Asteroids / A059. Treat these as deployment gates. Keep all disabled until the product has exclusive ownership and an authorized migration plan.
+
+The controller remains responsible for saved intent, power, scheduling and priorities. The ROM host binds the non-exported GlyphRuntimeService for the unlocked primary user. No application boot receiver starts a foreground service. Charging, Flip, cellular and volume registrations follow settings. Notification access stays user-controlled and hosts VoIP, alerts, Essential, transfers and media sessions. Music needs a visible start with audio permission and runs as a stoppable nonsticky foreground service. The volume adapter still needs confirmation of the product's broadcast delivery. User switch, permission and package events require validation on the actual image.
+
+## Session contract
+
+A bound owner isolates sysfs from all rendering, notification, audio and settings code. CONTROL is a signature bind permission. The service checks its peer's package, unique UID, image status and signing relationship and verifies Binder caller UID on transactions. DRIVER is a separate owner permission for dedicated DAC group assignment. No client-supplied node, register or shell command crosses this boundary.
+
+One fresh token per playback, protocol v2 with a fixed 36-element AIDL array. Acquire links client death and requires successful initial blanking on a cold or failed driver. The owner serializes writes, release and recovery. Old tokens cannot release a newer lease. The application sends 36 raw integers in logical order with a brightness level of 1–8. The writer computes floor(raw × ceiling / 4095) once, using ceilings 31, 62, 93, 124, 155, 186, 217, 255. Upper-left, right and lower-left occupy 0–19, 20–30 and 31–35. The reference driver performs the physical permutation. A single complete ASCII write contains 36 decimal bytes separated by single spaces. Mode 1 selects active. The existing one-second refresh on writes is a software policy. No idle refresh timer runs.
+
+Persistent output uses one serial consumer and one conflated pending frame. A new lease starts with an empty operating-mode cache. A generation change rebuilds the session and duplicate cache. Unchanged eligible output can return after bounded retry exhaustion. Music waits for fresh input and volume retains its original elapsed-time deadline. Schedule deadlines are checked again after binding. Protected dev.sam.glyphowner.RESET events must be wired to verified resets in the ROM. Screen wake is a conservative reconciliation opportunity and does not observe every resume.
+
+Release, unbind and client death attempt zero output. The owner also retires its binding on shutdown or user backgrounding. After uncertain cleanup, the client keeps the original binding for one recovery attempt. It can wait up to two seconds for Android to reconnect a dead writer. The replacement clears only cold or faulted idle state under the same session lock. A late recovery cannot overwrite a newer lease. The timeout bounds the connection wait only. Hardware IO can still block. A failed clear blocks handoff until a fresh clear succeeds. A blocked kernel call retains exclusivity. Binder death cannot guarantee blanking when the writer itself dies. Require a verified lower-level fail-off contract before deployment. A full-length sysfs return alone is insufficient evidence of electrical success.
+
+## Integration gates
+
+Verify the pinned kernel, board overlay, effective DAC, enforcing SELinux labels, HAL and every alternative writer. Retire competing paths atomically. Restrict the writer to operating_mode and frame_brightness. Keep unrelated lights functional. Verify reset delivery, abandoned output cleanup, boot, unlock, consent loss and rollback against the matching product before enabling. Preserve development installations and signing identities. No device test should uninstall the configured application.

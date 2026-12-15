@@ -1,0 +1,27 @@
+plugins {
+    alias(libs.plugins.android.application)
+}
+
+android {
+    namespace = "dev.sam.glyphowner"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    defaultConfig {
+        applicationId = "dev.sam.glyphowner"
+        minSdk = 37
+        targetSdk = 37
+        versionCode = 1
+        versionName = "1.0"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+    buildFeatures { aidl = true }
+    sourceSets["main"].apply {
+        // Share the device contract, never the application's UI, preferences or event handlers.
+        kotlin.srcDir("../app/src/main/java/dev/sam/asteroidsparts/features/glyph/hardware")
+        aidl.srcDir("../app/src/rom/aidl")
+    }
+}

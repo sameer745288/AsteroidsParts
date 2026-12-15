@@ -633,6 +633,8 @@ private fun GlyphOverview(
                                             }
                                         }
 
+                                        dev.sam.asteroidsparts.features.glyph.runtime.RuntimeControls()
+
                                         SettingsGroup(
                                             title = "Personalization"
                                         ) {

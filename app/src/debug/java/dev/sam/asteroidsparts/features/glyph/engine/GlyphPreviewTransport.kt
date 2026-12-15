@@ -30,6 +30,9 @@ internal suspend fun withGlyphPreviewHardware(
     streamMetrics: GlyphStreamMetrics?,
     action: suspend (GlyphHardware, Boolean) -> Unit,
 ) = withContext(Dispatchers.Main.immediate) {
+    if (!dev.sam.asteroidsparts.BuildConfig.LEGACY_GLYPH_BRIDGE) {
+        return@withContext action(VisualOnlyGlyphHardware, false)
+    }
     val ready = CompletableDeferred<IGlyphService?>()
     val lost = CompletableDeferred<Unit>()
     val connection = object : ServiceConnection {

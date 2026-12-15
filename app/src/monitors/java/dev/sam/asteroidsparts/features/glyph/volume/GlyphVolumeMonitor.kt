@@ -13,8 +13,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
 
-/** Reuses the existing debug notification listener host. No FGS/capture/wake lock of its own.
- * Notification access is required for host lifetime, not for reading local stream volume.
+/** Shares a notification listener in debug and uses the runtime host on ROM. No FGS/capture/wake lock of its own.
+ * Local stream observation itself needs no notification access.
  * Main-thread confined. Observer exists only while connected, enabled and policy-allowed.
  */
 internal class GlyphVolumeMonitor(context: Context) : AutoCloseable {
@@ -45,7 +45,7 @@ internal class GlyphVolumeMonitor(context: Context) : AutoCloseable {
         if (closed) return
         status = "Listener connected; waiting for enabled volume preference and allowed policy"
         monitor.start()
-        Log.d(TAG, "Listener connected; volume independent of music/progress")
+        if (dev.sam.asteroidsparts.BuildConfig.DEBUG) Log.d(TAG, "Listener connected; volume independent of music/progress")
     }
 
     fun disconnect() {
@@ -53,7 +53,7 @@ internal class GlyphVolumeMonitor(context: Context) : AutoCloseable {
         monitor.stop()
         handler.removeCallbacks(expiry)
         status = "Listener disconnected; volume output released"
-        Log.d(TAG, status)
+        if (dev.sam.asteroidsparts.BuildConfig.DEBUG) Log.d(TAG, status)
     }
 
     private fun schedule() {
@@ -74,7 +74,7 @@ internal class GlyphVolumeMonitor(context: Context) : AutoCloseable {
             if (lastDuplicateLogAt?.let { now - it < 1000 } == true) return
             lastDuplicateLogAt = now
         }
-        Log.d(TAG, message)
+        if (dev.sam.asteroidsparts.BuildConfig.DEBUG) Log.d(TAG, message)
     }
 
     override fun close() {

@@ -1,6 +1,7 @@
 package dev.sam.asteroidsparts.features.glyph.hardware
 
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -14,13 +15,16 @@ internal fun interface GlyphNodeWriter {
 /** Never creates nodes or appends text; the driver owns all sysfs attributes. */
 internal object SysfsGlyphNodeWriter : GlyphNodeWriter {
     override fun write(node: Path, payload: String) {
-        Files.newOutputStream(node, StandardOpenOption.WRITE).use { stream ->
-            stream.write(payload.toByteArray(Charsets.US_ASCII))
+        val bytes = ByteBuffer.wrap(payload.toByteArray(Charsets.US_ASCII))
+        Files.newByteChannel(node, StandardOpenOption.WRITE).use { channel ->
+            // Each sysfs write is one command. Never submit a short write's suffix.
+            channel.write(bytes)
+            if (bytes.hasRemaining()) throw IOException("Incomplete Glyph command")
         }
     }
 }
 
-/** Explicitly constructed by the future exclusive hardware owner; not wired to any UI/service yet. */
+/** Only the gated ROM owner constructs this writer. */
 internal class Phone3aGlyphHardware(
     private val writer: GlyphNodeWriter = SysfsGlyphNodeWriter,
     private val monotonicMillis: () -> Long = { System.nanoTime() / 1_000_000L },

@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="dev.sam.glyphowner.CONTROL" android:protectionLevel="signature" />
+    <permission android:name="dev.sam.glyphowner.DRIVER" android:protectionLevel="signature" />
+    <uses-permission android:name="dev.sam.glyphowner.DRIVER" />
+    <queries>
+        <package android:name="dev.sam.asteroidsparts" />
+    </queries>
+    <application android:allowBackup="false" android:enabled="false" android:label="Glyph hardware">
+        <service android:name=".GlyphOwnerService" android:exported="true"
+            android:permission="dev.sam.glyphowner.CONTROL" />
+    </application>
+</manifest>
