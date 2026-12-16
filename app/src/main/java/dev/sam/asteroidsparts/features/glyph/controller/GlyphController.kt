@@ -14,6 +14,7 @@ import android.util.Log
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStreamMetrics
 import java.io.IOException
 import dev.sam.asteroidsparts.features.glyph.engine.holdGlyphFrames
+import dev.sam.asteroidsparts.features.glyph.engine.glyphTorchPreviewOnly
 import dev.sam.asteroidsparts.features.glyph.engine.withGlyphPreviewHardware
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
@@ -42,6 +43,11 @@ internal class GlyphController private constructor(context: Context) {
     @Volatile private var evaluatedAt = Long.MAX_VALUE
     @Volatile private var deadline = Long.MIN_VALUE
 
+    private val coordinator = GlyphPlaybackCoordinator(policy, checkDeadline = ::checkDeadline, nowMillis = SystemClock::elapsedRealtime)
+    val torchState = coordinator.torchState
+    val torchPreviewOnly: Boolean get() = app.glyphTorchPreviewOnly()
+    fun toggleTorch() = coordinator.toggleTorch()
+
     @Synchronized
     fun refresh() {
         val saved = (settings.state.value as? GlyphSettingsState.Ready)?.settings
@@ -59,12 +65,16 @@ internal class GlyphController private constructor(context: Context) {
         evaluatedAt = now
         deadline = result.next?.toEpochMilli() ?: Long.MAX_VALUE
         status.value = result
-        runtime.value = GlyphRuntimePolicy.evaluate(saved, power.isPowerSaveMode, result.paused)
+        val nextPolicy = GlyphRuntimePolicy.evaluate(saved, power.isPowerSaveMode, result.paused)
+        runtime.value = nextPolicy
+        if (nextPolicy is GlyphRuntimePolicy.Blocked) coordinator.clearTorch()
+        coordinator.expireTorch()
     }
 
     private fun checkDeadline() {
         val now = System.currentTimeMillis()
         if (now < evaluatedAt || now >= deadline) refresh()
+        coordinator.expireTorch()
     }
 
     init {
@@ -92,7 +102,7 @@ internal class GlyphController private constructor(context: Context) {
     val musicOutputMetrics = GlyphStreamMetrics()
     val volumeOutputMetrics = GlyphStreamMetrics()
 
-    private val coordinator = GlyphPlaybackCoordinator(policy, checkDeadline = ::checkDeadline, nowMillis = SystemClock::elapsedRealtime)
+    init { scope.launch { coordinator.maintainTorchTimeout() } }
 
     init { musicOutputMetrics.closeReason = { coordinator.musicCloseReason(musicOutputMetrics.brightness.get()) } }
 
@@ -110,7 +120,7 @@ internal class GlyphController private constructor(context: Context) {
                 }
                 try {
                     withGlyphPreviewHardware(app, streamMetrics = metrics) { hardware, physical ->
-                        if (physical) holdGlyphFrames(hardware, frames, metrics,
+                        if (physical || (source == GlyphPersistentSource.GLYPH_TORCH && torchPreviewOnly)) holdGlyphFrames(hardware, frames, metrics,
                             trackedSource = source, nowMillis = SystemClock::elapsedRealtime)
                         else throw IOException("Persistent Glyph transport unavailable")
                     }

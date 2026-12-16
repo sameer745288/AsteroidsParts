@@ -14,3 +14,6 @@ internal suspend fun withGlyphPreviewHardware(
     streamMetrics: GlyphStreamMetrics?,
     action: suspend (GlyphHardware, Boolean) -> Unit,
 ) = action(VisualOnlyGlyphHardware, false)
+
+/** Explicit visual builds can exercise the Torch UI without physical output. */
+internal fun Context.glyphTorchPreviewOnly(): Boolean = true

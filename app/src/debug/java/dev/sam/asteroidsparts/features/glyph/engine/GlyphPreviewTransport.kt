@@ -67,3 +67,6 @@ internal suspend fun withGlyphPreviewHardware(
         if (bound) context.unbindService(connection)
     }
 }
+
+/** Explicit visual builds can exercise the Torch UI without physical output. */
+internal fun Context.glyphTorchPreviewOnly(): Boolean = !dev.sam.asteroidsparts.BuildConfig.LEGACY_GLYPH_BRIDGE

@@ -52,7 +52,7 @@ class GlyphVolumeOutputTest {
     }
 
     @Test fun volumeHasTheAgreedPriorityBelowEssentialAndAboveBothProgressSources() {
-        assertEquals(listOf(GlyphPersistentSource.ESSENTIAL_NOTIFICATIONS, volume,
+        assertEquals(listOf(GlyphPersistentSource.GLYPH_TORCH, GlyphPersistentSource.ESSENTIAL_NOTIFICATIONS, volume,
             GlyphPersistentSource.NOTIFICATION_PROGRESS, GlyphPersistentSource.MEDIA_PROGRESS,
             GlyphPersistentSource.MUSIC_VISUALIZATION, GlyphPersistentSource.DIAGNOSTIC), GlyphPersistentSource.entries)
     }

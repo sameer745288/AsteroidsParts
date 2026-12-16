@@ -1,6 +1,7 @@
 package dev.sam.asteroidsparts.features.glyph.controller
 
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
+import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -39,6 +40,7 @@ internal class GlyphPlaybackCoordinator(
     private val outputLock: Mutex = Mutex(),
     private val checkDeadline: () -> Unit = {},
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val torchDurationMs: Long = 60_000L,
 ) {
     private val transportEpoch = MutableStateFlow(0L)
 
@@ -46,6 +48,7 @@ internal class GlyphPlaybackCoordinator(
      * after the last retry. An epoch never renews a transient or a volume deadline.
      */
     fun invalidateTransport() {
+        setPersistentFrame(GlyphPersistentSource.GLYPH_TORCH, null)
         discardMusicFrame("transport_invalidated")
         transportEpoch.value++
     }
@@ -74,6 +77,56 @@ internal class GlyphPlaybackCoordinator(
     }
     private val persistentFrames = MutableStateFlow<Map<GlyphPersistentSource, Request>>(emptyMap())
 
+    private val torch = GlyphPersistentSource.GLYPH_TORCH
+
+    private fun torchRequested(): Boolean = persistentFrames.value[torch]?.eligible(nowMillis()) == true
+    private fun reservedForHigherPriority(): Boolean = callPending.value || torchRequested()
+
+    val torchState: Flow<GlyphTorchState> = combine(persistentFrames, policy, callPending, transientActive) { frames, runtime, call, transient ->
+        when {
+            runtime !is GlyphRuntimePolicy.Allowed -> GlyphTorchState.BLOCKED
+            frames[torch]?.eligible(nowMillis()) != true -> GlyphTorchState.OFF
+            call || transient -> GlyphTorchState.PAUSED
+            else -> GlyphTorchState.ON
+        }
+    }.distinctUntilChanged()
+
+    /** Manual intent is process-local, never persisted or automatically restored after a block. */
+    fun toggleTorch() {
+        checkDeadline()
+        expireTorch()
+        if (torchRequested()) setPersistentFrame(torch, null)
+        else if (policy.value is GlyphRuntimePolicy.Allowed) {
+            setPersistentFrame(torch, GlyphFrame.uniform(Phone3aGlyphProfile.FRAME_MAX),
+                expiresAtMs = nowMillis() + torchDurationMs)
+        }
+    }
+
+    private fun removeTorch(request: Request) {
+        while (true) {
+            val current = persistentFrames.value
+            if (current[torch] !== request || persistentFrames.compareAndSet(current, current - torch)) return
+        }
+    }
+
+    fun expireTorch() {
+        persistentFrames.value[torch]?.let { if (!it.eligible(nowMillis())) removeTorch(it) }
+    }
+
+    fun clearTorch() = setPersistentFrame(torch, null)
+
+    /** One cancellable deadline per activation; no periodic frame or timer polling. */
+    suspend fun maintainTorchTimeout() {
+        persistentFrames.map { it[torch] }.distinctUntilChanged().collectLatest { request ->
+            if (request != null) {
+                while (request.eligible(nowMillis())) {
+                    delay((checkNotNull(request.expiresAtMs) - nowMillis()).coerceAtLeast(1L))
+                }
+                removeTorch(request)
+            }
+        }
+    }
+
     /** Availability ignores this source's own request, so an absent music frame can resume. */
     fun canPresent(source: GlyphPersistentSource): Boolean =
         policy.value is GlyphRuntimePolicy.Allowed && !callPending.value && !transientActive.value &&
@@ -99,10 +152,12 @@ internal class GlyphPlaybackCoordinator(
         releaseReason: String = "released", expiresAtMs: Long? = null) {
         if (frame != null) {
             checkDeadline()
-            if (source == GlyphPersistentSource.VOLUME_INDICATOR && policy.value !is GlyphRuntimePolicy.Allowed) return
+            if ((source == GlyphPersistentSource.VOLUME_INDICATOR || source == torch) &&
+                policy.value !is GlyphRuntimePolicy.Allowed) return
         }
         require(!keepOff || source == GlyphPersistentSource.MUSIC_VISUALIZATION)
-        require(expiresAtMs == null || source == GlyphPersistentSource.VOLUME_INDICATOR)
+        require(expiresAtMs == null || source == GlyphPersistentSource.VOLUME_INDICATOR || source == torch)
+        require(source != torch || frame == null || expiresAtMs != null)
         if (source == GlyphPersistentSource.MUSIC_VISUALIZATION && frame == null &&
             GlyphPersistentSource.MUSIC_VISUALIZATION in persistentFrames.value) musicReleaseReason = releaseReason
         // Never retain hidden music pulses for restoration. The monitor must publish fresh input.
@@ -128,7 +183,7 @@ internal class GlyphPlaybackCoordinator(
         }
     }
 
-    private data class PersistentSession(val source: GlyphPersistentSource, val brightness: Int)
+    private data class PersistentSession(val source: GlyphPersistentSource, val brightness: Int, val torchDeadline: Long?)
 
     private fun desiredOutput(
         frames: Map<GlyphPersistentSource, Request>, runtime: GlyphRuntimePolicy,
@@ -141,7 +196,7 @@ internal class GlyphPlaybackCoordinator(
         return GlyphPersistentOutput(source, request.frame, runtime.brightnessLevel, request.expiresAtMs)
     }
 
-    private fun GlyphPersistentOutput.session() = PersistentSession(source, brightness)
+    private fun GlyphPersistentOutput.session() = PersistentSession(source, brightness, expiresAtMs.takeIf { source == torch })
 
     /** One live session per source and brightness. Frame changes are delivered in-place;
      * cancellation, policy changes and preemption still clear before releasing ownership.
@@ -156,6 +211,7 @@ internal class GlyphPlaybackCoordinator(
             if (runtime is GlyphRuntimePolicy.Blocked) {
                 if (GlyphPersistentSource.MUSIC_VISUALIZATION in persistentFrames.value) discardMusicFrame("policy_blocked")
                 setPersistentFrame(GlyphPersistentSource.VOLUME_INDICATOR, null)
+                clearTorch()
             }
         }
         val targets = combine(persistentFrames, observed, callPending, transientActive, transportEpoch) {
@@ -191,6 +247,10 @@ internal class GlyphPlaybackCoordinator(
                         true
                     }
                 }
+                if (failed && attempt == PERSISTENT_RETRY_DELAYS.size && session.source == torch) {
+                    // A failure from an earlier session must not clear a newer activation.
+                    persistentFrames.value[torch]?.takeIf { it.expiresAtMs == session.torchDeadline }?.let(::removeTorch)
+                }
                 if (!failed || attempt == PERSISTENT_RETRY_DELAYS.size) break
                 delay(PERSISTENT_RETRY_DELAYS[attempt])
             }
@@ -220,39 +280,43 @@ internal class GlyphPlaybackCoordinator(
         outputLock.withLock { check(callPending.value); playOwned(action, isCall = true) }
 
     suspend fun play(action: suspend (brightnessLevel: Int) -> Unit): GlyphPlaybackResult {
-        if (callPending.value) return GlyphPlaybackResult.Preempted
+        if (reservedForHigherPriority()) return GlyphPlaybackResult.Preempted
         return transientLock.withLock {
-            if (callPending.value) GlyphPlaybackResult.Preempted
+            if (reservedForHigherPriority()) GlyphPlaybackResult.Preempted
             else admitted { playOwned(action) }
         }
     }
 
     /** Automatic events must not queue behind an unrelated preview. */
     suspend fun tryPlay(action: suspend (Int) -> Unit): GlyphPlaybackResult? {
-        if (callPending.value || !transientLock.tryLock()) return null
+        if (reservedForHigherPriority() || !transientLock.tryLock()) return null
         return try {
-            if (callPending.value) null else admitted { playOwned(action) }
+            if (reservedForHigherPriority()) null else admitted { playOwned(action) }
         } finally { transientLock.unlock() }
     }
 
     /** Raw diagnostics bypass the saved policy, but not call preemption or ownership. */
     suspend fun playDiagnostic(action: suspend () -> Unit): GlyphPlaybackResult {
-        if (callPending.value) return GlyphPlaybackResult.Preempted
+        if (reservedForHigherPriority()) return GlyphPlaybackResult.Preempted
         return transientLock.withLock {
-            if (callPending.value) GlyphPlaybackResult.Preempted
+            if (reservedForHigherPriority()) GlyphPlaybackResult.Preempted
             else admitted { playOwned({ action() }, diagnostic = true) }
         }
     }
 
     private suspend fun playOwned(action: suspend (Int) -> Unit, isCall: Boolean = false, diagnostic: Boolean = false): GlyphPlaybackResult {
-        if (!isCall && callPending.value) return GlyphPlaybackResult.Preempted
+        if (!isCall && reservedForHigherPriority()) return GlyphPlaybackResult.Preempted
         if (!diagnostic || !LEGACY_DIAGNOSTICS) checkDeadline()
         val initial = if (diagnostic && LEGACY_DIAGNOSTICS) null else policy.value
         if (initial is GlyphRuntimePolicy.Blocked) return GlyphPlaybackResult.Blocked(initial)
         val level = (initial as? GlyphRuntimePolicy.Allowed)?.brightnessLevel ?: 1
         return coroutineScope {
             val change = if (initial == null) null else async { policy.first { it != initial } }
-            val preemption = if (isCall) null else async { callPending.first { it } }
+            val preemption = if (isCall) null else async {
+                combine(callPending, persistentFrames) { call, frames ->
+                    call || frames[torch]?.eligible(nowMillis()) == true
+                }.first { it }
+            }
             val playback = async { action(level) }
             try {
                 select<GlyphPlaybackResult> {
@@ -272,9 +336,9 @@ internal class GlyphPlaybackCoordinator(
     }
 }
 
-/** Ordered priority for persistent sources; temporary playback always wins. */
+/** Ordered persistent priority. Calls and admitted transients share the same output mutex. */
 internal enum class GlyphPersistentSource {
-    ESSENTIAL_NOTIFICATIONS, VOLUME_INDICATOR, NOTIFICATION_PROGRESS, MEDIA_PROGRESS, MUSIC_VISUALIZATION, DIAGNOSTIC
+    GLYPH_TORCH, ESSENTIAL_NOTIFICATIONS, VOLUME_INDICATOR, NOTIFICATION_PROGRESS, MEDIA_PROGRESS, MUSIC_VISUALIZATION, DIAGNOSTIC
 }
 
 internal data class GlyphPersistentOutput(
@@ -286,3 +350,8 @@ internal data class GlyphPersistentOutput(
 
 /** Epoch survives conflated short preemptions so music cannot restore an old envelope. */
 internal data class GlyphPresentationState(val available: Boolean, val epoch: Long)
+
+/** ON is requested output, not a physical LED acknowledgement. PAUSED retains intent for calls. */
+internal enum class GlyphTorchState(val requested: Boolean) {
+    BLOCKED(false), OFF(false), ON(true), PAUSED(true)
+}

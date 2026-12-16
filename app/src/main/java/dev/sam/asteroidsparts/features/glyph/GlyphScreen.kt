@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.collectLatest
 
 import android.provider.Settings
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -41,7 +42,11 @@ import kotlinx.coroutines.delay
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
@@ -55,8 +60,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
@@ -83,6 +94,8 @@ import dev.sam.asteroidsparts.features.glyph.gestures.FlipToGlyphScreen
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettings
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
+import dev.sam.asteroidsparts.features.glyph.controller.GlyphTorchState
+import dev.sam.asteroidsparts.features.glyph.controller.description
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import dev.sam.asteroidsparts.features.glyph.schedule.ScheduleGlyphScreen
@@ -236,7 +249,7 @@ private fun GlyphScreenContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun GlyphOverview(
     glyphEnabled: Boolean,
@@ -256,6 +269,8 @@ private fun GlyphOverview(
     val scope = rememberCoroutineScope()
     val settingsContentScrollState = rememberScrollState()
     val context = LocalContext.current
+    val controller = remember(context) { GlyphController.get(context) }
+    val torch by controller.torchState.collectAsState(initial = GlyphTorchState.BLOCKED)
 
     // Respect the Android system's animator-duration setting.
     val animationsEnabled = remember(context) {
@@ -267,6 +282,56 @@ private fun GlyphOverview(
     }
     val animateEntrance = playEntrance && animationsEnabled
     val settledBrightness = glyphPreviewIntensity(glyphEnabled, brightness)
+
+    // The idle artwork already shows the saved brightness. A separate visual-only
+    // halo makes Torch transitions visible even at maximum brightness.
+    val torchGlow by animateFloatAsState(
+        targetValue = if (torch == GlyphTorchState.ON) settledBrightness else 0f,
+        animationSpec = tween(if (animationsEnabled) 250 else 0),
+        label = "Glyph Torch glow"
+    )
+    val phoneInteractions = remember { MutableInteractionSource() }
+    val phonePressed by phoneInteractions.collectIsPressedAsState()
+    val phoneScale by animateFloatAsState(
+        targetValue = if (phonePressed && animationsEnabled) 0.985f else 1f,
+        animationSpec = tween(if (animationsEnabled) 120 else 0),
+        label = "Glyph phone press"
+    )
+    var torchHintShown by rememberSaveable { mutableStateOf(false) }
+    var torchMessage by remember { mutableStateOf<String?>(null) }
+    var messageRevision by remember { mutableIntStateOf(0) }
+    var previousTorch by remember { mutableStateOf<GlyphTorchState?>(null) }
+
+    fun showTorchMessage(message: String) {
+        torchMessage = message
+        messageRevision++
+    }
+
+    fun torchMessageFor(state: GlyphTorchState): String = when (state) {
+        GlyphTorchState.ON -> if (controller.torchPreviewOnly) "Glyph torch on · Preview only" else "Glyph torch on"
+        GlyphTorchState.PAUSED -> "Glyph torch paused"
+        GlyphTorchState.OFF -> "Glyph torch off"
+        GlyphTorchState.BLOCKED -> "Glyph torch unavailable"
+    }
+
+    // Observe the shared controller rather than guessing the result of a toggle.
+    // This also covers Quick Settings, call preemption and automatic expiry.
+    LaunchedEffect(torch) {
+        val previous = previousTorch
+        previousTorch = torch
+        if (previous != null && previous != torch) {
+            when {
+                torch.requested -> showTorchMessage(torchMessageFor(torch))
+                previous.requested -> showTorchMessage("Glyph torch off")
+            }
+        }
+    }
+    LaunchedEffect(messageRevision) {
+        if (torchMessage != null) {
+            delay(1500)
+            torchMessage = null
+        }
+    }
 
     val phoneOpacity = remember { Animatable(if (animateEntrance) 0f else 1f) }
     val upperLeft = remember { Animatable(if (animateEntrance) 0f else settledBrightness) }
@@ -283,8 +348,14 @@ private fun GlyphOverview(
     }
     // Explicit foreground replay only. The automatic entrance stays visual-only.
     val awakeningFrame = glyphGeneratedPreviewFrame(
-        hardwareReplay, glyphEnabled && entranceComplete && animationsEnabled, brightness, awakening
+        hardwareReplay,
+        glyphEnabled && entranceComplete && animationsEnabled && !torch.requested,
+        brightness, awakening
     ) { hardwareReplay = false }
+
+    LaunchedEffect(torch.requested) {
+        if (torch.requested) hardwareReplay = false
+    }
 
     // Visual-only choreography: A1 -> B1 -> A2; then return to saved state.
     suspend fun lightSequence() {
@@ -432,11 +503,16 @@ private fun GlyphOverview(
                         availableHeight - heroHeight * 0.50f
                         ).coerceIn(peekHeight, availableHeight)
 
+                // Reserve a small status area without shifting the normal centered
+                // artwork when there is already sufficient headroom.
+                val statusHeight = minOf(44.dp, heroHeight * 0.25f)
+                val sideGutter = if (maxWidth >= 176.dp) 128.dp else 40.dp
                 val deviceHeight = minOf(
-                    heroHeight - 12.dp,
+                    heroHeight - statusHeight - 12.dp,
                     420.dp,
-                    (maxWidth - 40.dp) * (344f / 163f)
+                    (maxWidth - sideGutter).coerceAtLeast(1.dp) * (254f / 120f)
                 ).coerceAtLeast(1.dp)
+                val deviceTop = maxOf(statusHeight, (heroHeight - deviceHeight) / 2f)
 
                 // Start entirely below the viewport and slide up only after
                 // the phone and LED entrance has finished. This avoids relying
@@ -455,7 +531,7 @@ private fun GlyphOverview(
                             .fillMaxWidth()
                             .height(heroHeight)
                             .align(Alignment.TopCenter),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.TopCenter
                     ) {
                         GlyphDevicePreview(
                             enabled = glyphEnabled,
@@ -463,22 +539,91 @@ private fun GlyphOverview(
                             previewHeight = deviceHeight,
                             // The original choreography peaks visually at white, then settles.
                             // Physical intensity remains capped by the selected brightness level.
-                            levels = awakeningFrame?.toPreviewLevels(1f) ?: GlyphPreviewLevels(
+                            levels = if (torch == GlyphTorchState.ON) GlyphPreviewLevels(
+                                upperLeft = settledBrightness,
+                                right = settledBrightness,
+                                lowerLeft = settledBrightness
+                            ) else awakeningFrame?.toPreviewLevels(1f) ?: GlyphPreviewLevels(
                                 upperLeft = upperLeft.value,
                                 right = right.value,
                                 lowerLeft = lowerLeft.value
                             ),
+                            torchGlow = torchGlow,
                             modifier = Modifier
-                                .graphicsLayer { alpha = phoneOpacity.value }
-                                .clickable(
-                                    enabled = entranceComplete,
-                                    role = Role.Button,
-                                    onClickLabel = "Replay Glyph awakening"
-                                ) {
-                                    if (glyphEnabled && animationsEnabled) hardwareReplay = !hardwareReplay
-                                    else previewReplay++
+                                .offset(y = deviceTop)
+                                .graphicsLayer {
+                                    alpha = phoneOpacity.value
+                                    scaleX = phoneScale
+                                    scaleY = phoneScale
                                 }
+                                .clip(RoundedCornerShape(deviceHeight * (14f / 254f)))
+                                .semantics {
+                                    contentDescription = "Glyph phone preview"
+                                    stateDescription = torch.description(controller.torchPreviewOnly)
+                                }
+                                .combinedClickable(
+                                    enabled = entranceComplete,
+                                    interactionSource = phoneInteractions,
+                                    indication = ripple(),
+                                    role = Role.Button,
+                                    onClickLabel = if (torch.requested) "Glyph Torch status" else "Replay Glyph awakening",
+                                    onLongClickLabel = if (torch.requested) "Turn off Glyph Torch" else "Turn on Glyph Torch",
+                                    onLongClick = {
+                                        torchHintShown = true
+                                        if (torch == GlyphTorchState.BLOCKED) {
+                                            showTorchMessage("Glyph torch unavailable")
+                                        } else {
+                                            controller.toggleTorch()
+                                        }
+                                    },
+                                    onClick = {
+                                        if (torch.requested) {
+                                            showTorchMessage(torchMessageFor(torch))
+                                        } else {
+                                            if (!torchHintShown && torch != GlyphTorchState.BLOCKED) {
+                                                torchHintShown = true
+                                                showTorchMessage("Long press to toggle Glyph torch")
+                                            }
+                                            if (glyphEnabled && animationsEnabled) hardwareReplay = !hardwareReplay
+                                            else previewReplay++
+                                        }
+                                    }
+                                )
                         )
+                        // Keep the message outside the artwork's gesture target.
+                        // Its appearance never moves the phone or the bottom sheet.
+                        Box(
+                            modifier = Modifier.fillMaxWidth().height(deviceTop),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = torchMessage != null && entranceComplete,
+                                enter = fadeIn(tween(if (animationsEnabled) 180 else 0)) +
+                                    slideInVertically(tween(if (animationsEnabled) 180 else 0)) { -it / 4 },
+                                exit = fadeOut(tween(if (animationsEnabled) 180 else 0))
+                            ) {
+                                // Retain text for the exit transition.
+                                var displayedMessage by remember { mutableStateOf(torchMessage.orEmpty()) }
+                                LaunchedEffect(torchMessage) {
+                                    torchMessage?.let { displayedMessage = it }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = colors.secondaryContainer,
+                                    contentColor = colors.onSecondaryContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                        .semantics { liveRegion = LiveRegionMode.Polite }
+                                ) {
+                                    Text(
+                                        text = displayedMessage,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // The whole sheet starts below the viewport. The parent

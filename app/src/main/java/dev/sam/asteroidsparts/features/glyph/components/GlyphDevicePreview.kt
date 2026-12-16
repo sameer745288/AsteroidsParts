@@ -95,6 +95,23 @@ internal class ScaledGlyphPreview(context: Context) : View(context) {
         strokeJoin = Paint.Join.ROUND
     }
 
+    // Soft concentric strokes provide a cheap visual-only Torch halo. No
+    // shaders, blur layers or per-frame allocations are needed for this effect.
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = android.graphics.Color.WHITE
+    }
+    private var torchGlow = 0f
+
+    fun setTorchGlow(intensity: Float) {
+        val value = intensity.coerceIn(0f, 1f)
+        if (torchGlow == value) return
+        torchGlow = value
+        invalidate()
+    }
+
     private val guidePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.rgb(114, 233, 170)
         style = Paint.Style.STROKE
@@ -151,6 +168,7 @@ internal class ScaledGlyphPreview(context: Context) : View(context) {
         canvas.scale(scale, scale)
 
         drawPhoneBody(canvas)
+        if (torchGlow > 0f) drawTorchGlow(canvas)
         drawGlyphs(canvas)
 
         if (SHOW_GEOMETRY_GUIDES) {
@@ -178,6 +196,23 @@ internal class ScaledGlyphPreview(context: Context) : View(context) {
         canvas.clipPath(originalRingInterior)
         phoneBody.draw(canvas)
         canvas.restoreToCount(checkpoint)
+    }
+
+    private fun drawTorchGlow(canvas: Canvas) {
+        // Draw the same three strip paths with two wider translucent strokes.
+        drawGlowStroke(canvas, LED_WIDTH + 5f, (32 * torchGlow).toInt())
+        drawGlowStroke(canvas, LED_WIDTH + 2.5f, (64 * torchGlow).toInt())
+    }
+
+    private fun drawGlowStroke(canvas: Canvas, width: Float, opacity: Int) {
+        glowPaint.strokeWidth = width
+        glowPaint.alpha = opacity
+        canvas.drawArc(ledCircle, A1_START, A1_SWEEP, false, glowPaint)
+        canvas.drawArc(ledCircle, B1_START, B1_SWEEP, false, glowPaint)
+        canvas.drawLine(
+            a2MiddleX - a2HalfX, a2MiddleY - a2HalfY,
+            a2MiddleX + a2HalfX, a2MiddleY + a2HalfY, glowPaint
+        )
     }
 
     private fun drawGlyphs(canvas: Canvas) {
@@ -309,6 +344,7 @@ fun GlyphDevicePreview(
     modifier: Modifier = Modifier,
     previewHeight: Dp = 344.dp,
     levels: GlyphPreviewLevels? = null,
+    torchGlow: Float = 0f,
     levelsProvider: (() -> GlyphPreviewLevels?)? = null,
 ) {
     val darkTheme = isSystemInDarkTheme()
@@ -352,6 +388,7 @@ fun GlyphDevicePreview(
                 ),
                 factory = { context -> ScaledGlyphPreview(context) },
                 update = { view ->
+                    view.setTorchGlow(torchGlow)
                     // Read dynamic frame state in the View update, outside composition.
                     val currentLevels = levelsProvider?.invoke() ?: levels
                     if (currentLevels == null) {

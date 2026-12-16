@@ -36,7 +36,7 @@ class GlyphMusicOutputTest {
 
     @Test fun priorityIsBelowMediaProgressAndAbovePersistentDiagnostics() {
         assertEquals(listOf(
-            GlyphPersistentSource.ESSENTIAL_NOTIFICATIONS, GlyphPersistentSource.VOLUME_INDICATOR,
+            GlyphPersistentSource.GLYPH_TORCH, GlyphPersistentSource.ESSENTIAL_NOTIFICATIONS, GlyphPersistentSource.VOLUME_INDICATOR,
             GlyphPersistentSource.NOTIFICATION_PROGRESS,
             GlyphPersistentSource.MEDIA_PROGRESS, music, GlyphPersistentSource.DIAGNOSTIC,
         ), GlyphPersistentSource.entries)
@@ -75,7 +75,7 @@ class GlyphMusicOutputTest {
             val h = Harness()
             val job = launch { h.run() }
             try {
-                for (source in GlyphPersistentSource.entries.takeWhile { it != music }) {
+                for (source in GlyphPersistentSource.entries.takeWhile { it != music }.filter { it != GlyphPersistentSource.GLYPH_TORCH }) {
                     h.music(100)
                     assertEquals("session", h.events.receive())
                     assertEquals("write:100:3", h.events.receive())

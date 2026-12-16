@@ -129,3 +129,6 @@ internal suspend fun withGlyphPreviewHardware(
         try { context.unbindService(connection) } catch (_: IllegalArgumentException) { check(!bound) }
     }
 }
+
+/** Explicit visual builds can exercise the Torch UI without physical output. */
+internal fun Context.glyphTorchPreviewOnly(): Boolean = !resources.getBoolean(R.bool.glyph_rom_enabled)
