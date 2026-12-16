@@ -9,6 +9,8 @@ internal sealed interface ActionSpec {
 
 /** These IDs can be persisted independently of enum names, order and translated labels. */
 internal enum class BuiltInFunction(val persistentId: String) {
+    OPEN_WALLET("open_wallet"),
+    OPEN_CAMERA("open_camera"),
     REAR_FLASHLIGHT("rear_flashlight"),
     GLYPH_TORCH("glyph_torch"),
     MEDIA_PLAY_PAUSE("media_play_pause"),
