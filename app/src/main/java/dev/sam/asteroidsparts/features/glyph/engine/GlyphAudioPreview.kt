@@ -122,7 +122,10 @@ private suspend fun playAudioClock(
                         previousPosition = position
                         lastProgress = now
                     }
-                    check(now - lastProgress < 3_000L && now - started < 35_000L) { "Audio preview stalled" }
+                    // Long system tones are deliberately clipped for foreground preview.
+                    if (position >= 30_000 ||
+                        now - started >= 35_000L) break
+                    check(now - lastProgress < 3_000L) { "Audio preview stalled" }
                     timeline.advance(position)?.let { index ->
                         val frame = if (index == animation.frameCount) GlyphFrame.Off else animation[index]
                         onFrame(frame)

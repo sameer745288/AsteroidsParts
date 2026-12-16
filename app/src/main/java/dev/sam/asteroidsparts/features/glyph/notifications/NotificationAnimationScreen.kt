@@ -1,6 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.notifications
 
-import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
+import dev.sam.asteroidsparts.features.glyph.engine.glyphAlertPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApp
 import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApps
 import dev.sam.asteroidsparts.features.glyph.data.AppNotificationRule
@@ -115,8 +115,9 @@ fun NotificationAnimationScreen(
         return
     }
 
-    val previewLevels = glyphCardPreviewLevels(
-        playing, glyphEnabled, brightness, category = "notification", pattern = selectedPattern, reverse = reversed,
+    val previewLevels = glyphAlertPreviewLevels(
+        playing, glyphEnabled, brightness, category = "notification", pattern = selectedPattern,
+        sync = syncWithNotificationSound, reverse = reversed,
         onFinished = { playing = false }
     )
 
@@ -161,7 +162,7 @@ fun NotificationAnimationScreen(
             SettingsGroup(title = "Animation") {
                 SwitchPreference(
                     title = "Sync with notification sound",
-                    summary = "Saved preference · sound synchronization coming later",
+                    summary = "Use embedded animation in preview when supported · live alerts use patterns",
                     checked = syncWithNotificationSound, enabled = glyphEnabled,
                     onCheckedChange = onSyncChange, index = 0, count = 4
                 )
@@ -176,7 +177,7 @@ fun NotificationAnimationScreen(
                 )
                 NotificationSettingRow(
                     title = "Live Preview",
-                    summary = "Play the selected Glyph pattern · Sound not connected",
+                    summary = "Play with the current default notification sound",
                     enabled = glyphEnabled, index = 2, count = 4, onClick = { playing = !playing }
                 )
                 SwitchPreference(

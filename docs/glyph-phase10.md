@@ -81,3 +81,21 @@ switch and specific rules unchanged. Saved clips appear in Custom patterns.
 Flip's forward/reverse option mirrors at most the first 15 seconds. Remove a clip
 from Auto Generator to reset its assignments. Unreadable generated selections
 fall back to Dolphin for calls or Sharp for notifications.
+
+### Phase 12B — Global call and notification sound previews
+
+The global Calls and Notifications preview cards now play the current default
+system tone using the same foreground audio clock as Auto Generator. The tone
+is copied to a bounded (32 MiB) private, temporary snapshot; embedded Ogg AUTHOR
+animation data is read from that same snapshot when sync is enabled. Otherwise
+the configured pattern (including retained CSV clips) follows the audio clock.
+Reverse affects only the Glyph frames, not sound. Preview playback is limited
+to 30 seconds, with LEDs off after the animation ends. Silent or inaccessible
+tones retain a light-only preview. Media audio attributes and transient audio
+focus are shared with Auto Generator. No tone assignment is changed.
+
+Pattern pickers and per-contact/per-app previews remain light-only. This is
+explicit preview playback, not live notification sound interception or exact
+Telecom synchronization. Notification runtime still uses configured patterns;
+ordinary tones without embedded animation are not automatically beat-matched.
+Native integration and measured audio-to-LED latency remain separate work.

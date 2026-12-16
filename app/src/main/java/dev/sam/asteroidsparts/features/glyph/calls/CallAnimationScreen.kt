@@ -1,6 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
-import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
+import dev.sam.asteroidsparts.features.glyph.engine.glyphAlertPreviewLevels
 import android.content.res.AssetManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -117,8 +117,9 @@ fun CallAnimationScreen(
         return
     }
 
-    val previewLevels = glyphCardPreviewLevels(
-        playing, glyphEnabled, brightness, category = "call", pattern = selectedPattern, reverse = reversed,
+    val previewLevels = glyphAlertPreviewLevels(
+        playing, glyphEnabled, brightness, category = "call", pattern = selectedPattern,
+        sync = syncWithRingtone, reverse = reversed,
         onFinished = { playing = false }
     )
 
@@ -178,7 +179,7 @@ fun CallAnimationScreen(
                 )
                 CallSettingRow(
                     title = "Live Preview",
-                    summary = "Play the selected Glyph pattern · Sound not connected",
+                    summary = "Play with the current default ringtone",
                     enabled = glyphEnabled, index = 2, count = 4, onClick = { playing = !playing }
                 )
                 SwitchPreference(

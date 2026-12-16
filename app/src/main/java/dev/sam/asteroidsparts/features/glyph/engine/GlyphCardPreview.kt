@@ -42,6 +42,28 @@ internal fun glyphCardPreviewLevels(
     return frame?.toPreviewLevels(brightness)
 }
 
+/** Sound is opt-in through the explicit global alert preview controls. Pickers
+ * and per-app/contact cards continue to preview just their selected patterns. */
+@Composable
+internal fun glyphAlertPreviewLevels(
+    playing: Boolean,
+    enabled: Boolean,
+    brightness: Float,
+    category: String,
+    pattern: String,
+    sync: Boolean,
+    reverse: Boolean,
+    onFinished: () -> Unit,
+): GlyphPreviewLevels? {
+    val request = remember(category, pattern, sync, reverse) {
+        listOf(category, pattern, sync, reverse)
+    }
+    val frame = glyphPreviewFrame(playing, enabled, brightness, request, onFinished) { context, onFrame ->
+        playAlertAudioPreview(context, category, pattern, sync, reverse, onFrame)
+    }
+    return frame?.toPreviewLevels(brightness)
+}
+
 internal fun GlyphFrame.toPreviewLevels(brightness: Float): GlyphPreviewLevels {
     val channels = previewChannels(brightness)
     fun peak(strip: GlyphStrip) = strip.channels.maxOf { channels[it] }
