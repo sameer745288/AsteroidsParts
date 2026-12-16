@@ -13,6 +13,25 @@
         <package android:name="dev.sam.glyphengine" />
     </queries>
     <application>
+        <!-- Keep the target before its alias in the merged product manifest. -->
+        <activity android:name=".features.glyph.navigation.GlyphActivity"
+            android:exported="false" />
+        <activity-alias android:name=".GlyphSettingsEntry"
+            android:targetActivity=".features.glyph.navigation.GlyphActivity"
+            android:enabled="@bool/glyph_rom_enabled"
+            android:label="Glyph lights" android:icon="@drawable/ic_glyph_tile"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.homepage" />
+            <meta-data android:name="com.android.settings.group_key"
+                android:value="top_level_personalize_category" />
+            <meta-data android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_glyph_tile" />
+            <meta-data android:name="com.android.settings.order" android:value="-255" />
+        </activity-alias>
         <service android:name=".features.glyph.runtime.GlyphRuntimeService"
             android:enabled="@bool/glyph_rom_enabled" android:exported="false" />
         <service android:name=".features.glyph.runtime.RomMusicService"

@@ -33,45 +33,54 @@ class RomMusicService : LiveMusicService() {
 
 /** Bound by the product's foreground-user lifecycle, never started from a boot receiver. */
 class GlyphRuntimeService : Service() {
-    private val scope = MainScope()
+    private val binding = RuntimeBindingScope(::MainScope)
+    private var receiverRegistered = false
     private val registry = MonitorRegistry(::startMonitor)
     private val settings by lazy { GlyphSettingsRepository.get(this).state }
     private val ops by lazy { requireNotNull(getSystemService(AppOpsManager::class.java)) }
     private val permissions = AppOpsManager.OnOpChangedListener { op, _ ->
-        scope.launch {
+        binding.current?.launch {
             if (op != AppOpsManager.OPSTR_RECORD_AUDIO) registry.remove(Monitor.CALL)
             reconcile()
         }
     }
     private val changes = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (binding.current == null) return
             if (intent.data != null && intent.data?.schemeSpecificPart != GlyphContract.ENGINE) return
             if (intent.action != Intent.ACTION_SCREEN_ON) generation.value++
             refresh()
         }
     }
 
-    override fun onBind(intent: Intent): Binder {
-        registerReceiver(changes, IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_USER_FOREGROUND)
-            addAction(Intent.ACTION_USER_BACKGROUND)
-            addAction(Intent.ACTION_USER_UNLOCKED)
-        }, RECEIVER_NOT_EXPORTED)
-        registerReceiver(changes, IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addAction(Intent.ACTION_PACKAGE_CHANGED)
-            addDataScheme("package")
-        }, RECEIVER_NOT_EXPORTED)
-        registerReceiver(changes, IntentFilter("dev.sam.glyphengine.RESET"),
-            "dev.sam.glyphengine.CONTROL", null, RECEIVER_EXPORTED)
-        for (permission in listOf(READ_PHONE_STATE, READ_CALL_LOG, READ_CONTACTS, RECORD_AUDIO)) {
-            AppOpsManager.permissionToOp(permission)?.let { ops.startWatchingMode(it, packageName, permissions) }
+    override fun onBind(intent: Intent): Binder? {
+        val scope = binding.open() ?: return Binder()
+        try {
+            registerReceiver(changes, IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_FOREGROUND)
+                addAction(Intent.ACTION_USER_BACKGROUND)
+                addAction(Intent.ACTION_USER_UNLOCKED)
+            }, RECEIVER_NOT_EXPORTED)
+            receiverRegistered = true
+            registerReceiver(changes, IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_CHANGED)
+                addDataScheme("package")
+            }, RECEIVER_NOT_EXPORTED)
+            registerReceiver(changes, IntentFilter("dev.sam.glyphengine.RESET"),
+                "dev.sam.glyphengine.CONTROL", null, RECEIVER_EXPORTED)
+            for (permission in listOf(READ_PHONE_STATE, READ_CALL_LOG, READ_CONTACTS, RECORD_AUDIO)) {
+                AppOpsManager.permissionToOp(permission)?.let { ops.startWatchingMode(it, packageName, permissions) }
+            }
+            refresh()
+            scope.launch { settings.collect { reconcile() } }
+            return Binder()
+        } catch (denied: SecurityException) {
+            stopBinding()
+            return null
         }
-        refresh()
-        scope.launch { settings.collect { reconcile() } }
-        return Binder()
     }
 
     private fun refresh() {
@@ -90,6 +99,7 @@ class GlyphRuntimeService : Service() {
     }
 
     private fun reconcile() {
+        if (binding.current == null) return
         val saved = (settings.value as? GlyphSettingsState.Ready)?.settings
         registry.reconcile(monitorPlan(saved, ready.value, granted(READ_PHONE_STATE)))
         if (!ready.value || !granted(RECORD_AUDIO)) stopService(Intent(this, RomMusicService::class.java))
@@ -129,16 +139,42 @@ class GlyphRuntimeService : Service() {
         }
     }
 
-    override fun onDestroy() {
-        generation.value++
+    // A last unbind can be followed by a new bind on the same Service instance.
+    // Do not wait for onDestroy to invalidate playback and remove registrations.
+    override fun onUnbind(intent: Intent): Boolean {
+        stopBinding()
+        return false
+    }
+
+    private fun stopBinding() {
+        if (!binding.close()) return
         ready.value = false
-        scope.cancel()
-        registry.close()
-        ops.stopWatchingMode(permissions)
-        unregisterReceiver(changes)
-        stopService(Intent(this, RomMusicService::class.java))
-        GlyphController.get(this).transportChanged()
-        super.onDestroy()
+        generation.value++
+        try {
+            registry.close()
+        } finally {
+            try {
+                ops.stopWatchingMode(permissions)
+            } finally {
+                try {
+                    if (receiverRegistered) {
+                        receiverRegistered = false
+                        unregisterReceiver(changes)
+                    }
+                } finally {
+                    stopService(Intent(this, RomMusicService::class.java))
+                    GlyphController.get(this).transportChanged()
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            stopBinding()
+        } finally {
+            super.onDestroy()
+        }
     }
 
     internal companion object {
