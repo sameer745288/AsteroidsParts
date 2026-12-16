@@ -68,3 +68,54 @@ and policy restrictions.
 - UI state describes the request, not a physical LED acknowledgement. Continuous
   illumination, thermal limits, fail-off and screen-off behavior require hardware
   qualification before production activation. Both native activation gates remain off.
+
+## Flip to Glyph Quick Settings (Phase 12C.1)
+
+- The Flip to Glyph tile reads and atomically toggles the same durable
+  `flipToGlyphEnabled` preference as the settings page. It does not change
+  the master switch, animation assignment, ringer mode or other features.
+- The active tile represents saved intent, including when the master switch,
+  schedule or Battery Saver blocks execution. Its subtitle reports that pause;
+  either saved state remains editable. Unavailable settings cannot be toggled.
+- Tile observation is scoped to SystemUI listening, and unchanged tile states
+  are suppressed. Long-press opens Flip settings when SystemUI supplies the
+  Flip tile component, otherwise the Glyph overview.
+  The tile neither starts a monitoring service nor requests sensor permissions;
+  actual Flip detection still requires the existing runtime/legacy monitor host.
+- Flip posture detection retains previous coordinates without allocating a
+  sample array. Only effective Flip configuration changes reset posture and
+  ringer ownership. Notification patterns affect Flip only when its animation
+  is enabled and explicitly inherits the notification pattern. No thresholds,
+  sampling rates, wake locks or hardware arbitration changed.
+
+### Tile icons and deferred motion
+
+- Torch off retains the center dot; on adds four rays. Paused Torch keeps
+  its requested-on icon with the existing Paused subtitle. Flip uses the
+  original Glyph silhouette and two circular arrows with solid tips.
+- The native Torch and Flip animation resources are retained for QPR2, but
+  custom tiles currently publish only static final-state icons. Physical
+  testing on the legacy ROM found missing or late animation playback.
+  No animation settlement callbacks or additional timed tile updates remain.
+  SystemUI still controls its normal state/tint transitions.
+- Master tile suppresses identical presentations. No hardware behavior changes.
+
+### Tile responsiveness follow-up
+
+- Master and Flip use the same ordered repository queue, with a targeted atomic
+  boolean edit instead of serializing all settings. A pending tap displays
+  Saving immediately; repeated taps for that preference are ignored until the
+  write completes. Confirmed state remains authoritative, and failures clear
+  pending feedback. Torch publishes its current coordinator state immediately.
+- Original outer strokes and inner shapes are retained; inner symbols are
+  scaled by 12% about the center for small-size legibility.
+  Subtitle-only updates keep the current icon; identical presentations are
+  suppressed. No polling or per-frame updates.
+- A Torch tap received while settings are loading can wait up to 750 ms for
+  readiness; current runtime policy is checked before execution. Timeout,
+  settings read failure or a second startup tap cancels the pending request.
+- On the legacy ROM, removing redundant Paranoid Glyph and Dolby tiles from
+  the panel substantially improved responsiveness during physical testing.
+  Custom tile binding contention is strongly suspected; the exact ROM binding
+  policy has not been verified. Preserve Dolby compatibility and review
+  native tile animation and binding behavior during QPR2 integration.

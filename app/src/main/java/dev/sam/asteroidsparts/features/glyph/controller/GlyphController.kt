@@ -46,7 +46,20 @@ internal class GlyphController private constructor(context: Context) {
     private val coordinator = GlyphPlaybackCoordinator(policy, checkDeadline = ::checkDeadline, nowMillis = SystemClock::elapsedRealtime)
     val torchState = coordinator.torchState
     val torchPreviewOnly: Boolean get() = app.glyphTorchPreviewOnly()
-    fun toggleTorch() = coordinator.toggleTorch()
+    // The pending startup tap belongs to the process, not a short-lived TileService binding.
+    private val torchTileTap = TorchTileTap(scope, settings.state) {
+        // Re-evaluate the latest saved policy before honoring a deferred user request.
+        refresh()
+        coordinator.toggleTorch()
+    }
+
+    fun toggleTorch() {
+        torchTileTap.cancel()
+        coordinator.toggleTorch()
+    }
+
+    fun toggleTorchFromTile() = torchTileTap.submit()
+    fun currentTorchState() = coordinator.currentTorchState()
 
     @Synchronized
     fun refresh() {

@@ -3,7 +3,7 @@ package dev.sam.asteroidsparts.features.glyph.engine
 /** Shared logical pattern resolver for settings cards and pickers. */
 internal data class GlyphPreviewSource(val path: String, val forwardReverse: Boolean = false) {
     companion object {
-        private const val FORWARD_REVERSE = "Use notification animation (forwards-reverse)"
+        const val FORWARD_REVERSE = "Use notification animation (forwards-reverse)"
 
         fun resolve(category: String, pattern: String, notificationPattern: String = "Sharp"): GlyphPreviewSource {
             fun assetName(name: String): String {

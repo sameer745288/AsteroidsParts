@@ -87,13 +87,17 @@ internal class GlyphPlaybackCoordinator(
     private fun torchRequested(): Boolean = persistentFrames.value[torch]?.eligible(nowMillis()) == true
     private fun reservedForHigherPriority(): Boolean = callPending.value || torchRequested()
 
+    private fun torchPresentation(requested: Boolean, runtime: GlyphRuntimePolicy, call: Boolean, transient: Boolean): GlyphTorchState = when {
+        runtime !is GlyphRuntimePolicy.Allowed -> GlyphTorchState.BLOCKED
+        !requested -> GlyphTorchState.OFF
+        call || transient -> GlyphTorchState.PAUSED
+        else -> GlyphTorchState.ON
+    }
+
+    fun currentTorchState(): GlyphTorchState = torchPresentation(torchRequested(), policy.value, callPending.value, transientActive.value)
+
     val torchState: Flow<GlyphTorchState> = combine(persistentFrames, policy, callPending, transientActive) { frames, runtime, call, transient ->
-        when {
-            runtime !is GlyphRuntimePolicy.Allowed -> GlyphTorchState.BLOCKED
-            frames[torch]?.eligible(nowMillis()) != true -> GlyphTorchState.OFF
-            call || transient -> GlyphTorchState.PAUSED
-            else -> GlyphTorchState.ON
-        }
+        torchPresentation(frames[torch]?.eligible(nowMillis()) == true, runtime, call, transient)
     }.distinctUntilChanged()
 
     /** Manual intent is process-local, never persisted or automatically restored after a block. */

@@ -1,0 +1,4 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_flip_to_glyph">
+    <target android:name="flip_arrows" android:animation="@animator/glyph_flip_on" />
+</animated-vector>

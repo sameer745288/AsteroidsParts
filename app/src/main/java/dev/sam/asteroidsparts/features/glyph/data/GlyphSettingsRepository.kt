@@ -269,13 +269,15 @@ internal class GlyphSettingsRepository(
         .stateIn(scope, SharingStarted.Eagerly, GlyphSettingsState.Loading)
 
     /** UI writes survive Activity destruction and are processed in submission order. */
-    private val writes = Channel<(GlyphSettings) -> GlyphSettings>(Channel.UNLIMITED)
+    private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private val pendingTiles = SavedGlyphTileWrites()
+    val pendingTileWrites = pendingTiles.state
 
     init {
         scope.launch {
-            for (transform in writes) {
+            for (write in writes) {
                 try {
-                    update(transform)
+                    write()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -286,7 +288,31 @@ internal class GlyphSettingsRepository(
     }
 
     fun submit(transform: (GlyphSettings) -> GlyphSettings) {
-        check(writes.trySend(transform).isSuccess) { "Glyph settings writer is unavailable" }
+        check(writes.trySend { update(transform) }.isSuccess) { "Glyph settings writer is unavailable" }
+    }
+
+    /** One outstanding tap per durable tile. A tap never rewrites unrelated preferences. */
+    fun toggleTile(tile: SavedGlyphTile): Boolean {
+        if (state.value == GlyphSettingsState.Unavailable) {
+            return false
+        }
+        if (!pendingTiles.tryBegin(tile)) {
+            return false
+        }
+        val accepted = writes.trySend {
+            try {
+                store.edit { prefs ->
+                    when (tile) {
+                        SavedGlyphTile.MASTER -> prefs[Keys.enabled] = !(prefs[Keys.enabled] ?: true)
+                        SavedGlyphTile.FLIP -> prefs[Keys.flip] = !(prefs[Keys.flip] ?: false)
+                    }
+                }
+            } finally {
+                pendingTiles.finish(tile)
+            }
+        }.isSuccess
+        if (!accepted) pendingTiles.finish(tile)
+        return accepted
     }
 
     /** Atomic read-modify-write; never overwrite unrelated settings with a stale UI snapshot. */

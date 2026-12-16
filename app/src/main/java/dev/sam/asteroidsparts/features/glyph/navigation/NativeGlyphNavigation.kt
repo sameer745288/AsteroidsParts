@@ -1,10 +1,12 @@
 package dev.sam.asteroidsparts.features.glyph.navigation
 
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.service.quicksettings.TileService
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +21,7 @@ import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.util.UUID
 import dev.sam.asteroidsparts.features.glyph.GlyphScreen
+import dev.sam.asteroidsparts.features.glyph.controller.FlipToGlyphTileService
 
 private const val EXTRA_SESSION = "dev.sam.asteroidsparts.GLYPH_SESSION"
 private const val EXTRA_ROUTE = "dev.sam.asteroidsparts.GLYPH_ROUTE"
@@ -100,6 +103,15 @@ abstract class GlyphWindowActivity : ComponentActivity() {
                     GlyphScreen(onBack = navigation::close)
                 }
             }
+        }
+        // SystemUI passes the originating tile component for QS preferences.
+        // Open only the known child; a missing/unknown component stays on the overview.
+        if (isRoot && savedInstanceState == null &&
+            intent.action == TileService.ACTION_QS_TILE_PREFERENCES &&
+            intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName::class.java) ==
+                ComponentName(this, FlipToGlyphTileService::class.java)
+        ) {
+            navigation.open("category", "Flip to Glyph")
         }
         // No back callback here: WindowManager owns cross-activity predictive back.
     }

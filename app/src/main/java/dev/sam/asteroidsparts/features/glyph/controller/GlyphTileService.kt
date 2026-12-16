@@ -5,6 +5,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
+import dev.sam.asteroidsparts.features.glyph.data.SavedGlyphTile
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.combine
 
@@ -26,38 +27,50 @@ internal fun tileSubtitle(state: GlyphSettingsState, policy: GlyphRuntimePolicy)
 class GlyphTileService : TileService() {
     private val repository by lazy { GlyphSettingsRepository.get(this) }
     private var listening: Job? = null
+    private var last: Pair<Boolean?, String>? = null
+
+    private fun render() {
+        val saved = repository.state.value
+        val enabled = (saved as? GlyphSettingsState.Ready)?.settings?.enabled
+        val detail = if (SavedGlyphTile.MASTER in repository.pendingTileWrites.value) "Saving…"
+            else tileSubtitle(saved, GlyphController.get(this).policy.value)
+        val next = enabled to detail
+        if (last == next) return
+        qsTile?.apply {
+            state = when (enabled) {
+                true -> Tile.STATE_ACTIVE
+                false -> Tile.STATE_INACTIVE
+                null -> Tile.STATE_UNAVAILABLE
+            }
+            subtitle = detail
+            updateTile()
+            last = next
+        }
+    }
 
     override fun onStartListening() {
         super.onStartListening()
         listening?.cancel()
         val controller = GlyphController.get(this)
         controller.refresh()
+        last = null
+        render()
         listening = CoroutineScope(Dispatchers.Main.immediate).launch {
-            combine(repository.state, controller.policy) { saved, policy ->
-                (saved as? GlyphSettingsState.Ready)?.settings?.enabled to tileSubtitle(saved, policy)
-            }.collect { (enabled, detail) ->
-                qsTile?.apply {
-                    state = when (enabled) {
-                        true -> Tile.STATE_ACTIVE
-                        false -> Tile.STATE_INACTIVE
-                        null -> Tile.STATE_UNAVAILABLE
-                    }
-                    subtitle = detail
-                    updateTile()
-                }
-            }
+            combine(repository.state, controller.policy, repository.pendingTileWrites) { _, _, _ -> Unit }
+                .collect { render() }
         }
     }
 
     override fun onClick() {
         super.onClick()
-        if (repository.state.value is GlyphSettingsState.Ready) {
-            repository.submit(::toggleMaster)
-        }
+        val accepted = repository.toggleTile(SavedGlyphTile.MASTER)
+        if (accepted) render()
     }
 
     override fun onStopListening() {
         listening?.cancel()
+        listening = null
+        last = null
         super.onStopListening()
     }
 

@@ -6,28 +6,34 @@ import kotlin.math.sqrt
 internal class FlipDetector {
     private var candidateSince: Long? = null
     private var lastTime: Long? = null
-    private var previous: FloatArray? = null
+    private var hasPrevious = false
+    private var previousX = 0f
+    private var previousY = 0f
+    private var previousZ = 0f
     var faceDown = false
         private set
 
     /** Returns an edge only after a sustained posture, never a repeated event. */
     fun sample(timeNanos: Long, x: Float, y: Float, z: Float): Boolean? {
         if (!x.isFinite() || !y.isFinite() || !z.isFinite()) {
-            candidateSince = null; previous = null; lastTime = null
+            candidateSince = null; hasPrevious = false; lastTime = null
             return null
         }
         val last = lastTime
         if (last != null && timeNanos <= last) return null
         if (last == null || timeNanos - last > 500_000_000L) {
             candidateSince = null
-            previous = null
+            hasPrevious = false
         }
         lastTime = timeNanos
-        val prior = previous
-        previous = floatArrayOf(x, y, z)
         val magnitude = sqrt(x*x + y*y + z*z)
-        val delta = prior?.let { sqrt((x-it[0])*(x-it[0]) + (y-it[1])*(y-it[1]) + (z-it[2])*(z-it[2])) }
-        val stable = magnitude in 8.0f..11.6f && delta != null && delta < 1.3f
+        val dx = x - previousX
+        val dy = y - previousY
+        val dz = z - previousZ
+        val stable = hasPrevious && magnitude in 8.0f..11.6f &&
+            sqrt(dx*dx + dy*dy + dz*dz) < 1.3f
+        previousX = x; previousY = y; previousZ = z
+        hasPrevious = true
         val cosine = if (magnitude > 0f) -z / magnitude else 0f
         val candidate = if (faceDown) stable && cosine < 0.65f else stable && cosine >= 0.94f
         if (!candidate) { candidateSince = null; return null }
@@ -40,6 +46,6 @@ internal class FlipDetector {
     }
 
     fun reset() {
-        candidateSince = null; lastTime = null; previous = null; faceDown = false
+        candidateSince = null; lastTime = null; hasPrevious = false; faceDown = false
     }
 }

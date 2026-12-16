@@ -3,7 +3,10 @@
     <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3" android:strokeLineCap="round"
         android:pathData="M3,12 A9,9 0,0 1,12 3 M19,6 A9,9 0,0 1,19 18 M5,18 L10,21" />
     <path android:fillColor="#FFFFFFFF"
-        android:pathData="M12,9.9 A2.1,2.1 0,1 1,12 14.1 A2.1,2.1 0,1 1,12 9.9 Z" />
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineCap="round"
-        android:pathData="M12,7.5 V8.5 M12,15.5 V16.5 M7.5,12 H8.5 M15.5,12 H16.5" />
+        android:pathData="M12,9.648 A2.352,2.352 0,1 1,12 14.352 A2.352,2.352 0,1 1,12 9.648 Z" />
+    <group android:name="torch_rays" android:pivotX="12" android:pivotY="12"
+        android:scaleX="1" android:scaleY="1">
+        <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.68" android:strokeLineCap="round"
+            android:pathData="M12,6.96 V8.08 M12,15.92 V17.04 M6.96,12 H8.08 M15.92,12 H17.04" />
+    </group>
 </vector>

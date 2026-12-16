@@ -14,7 +14,6 @@ import android.media.AudioManager
 import android.os.PowerManager
 import android.util.Log
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
-import dev.sam.asteroidsparts.features.glyph.controller.GlyphRuntimePolicy
 import dev.sam.asteroidsparts.features.glyph.data.FlipRingerMode
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
@@ -42,8 +41,7 @@ internal class GlyphFlipMonitor(
     private val detector = FlipDetector()
     private val lease = FlipRingerLease({ audio.ringerMode }, { audio.ringerMode = it })
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private data class Config(val animate: Boolean, val pattern: String, val notificationPattern: String, val ringer: FlipRingerMode)
-    private var active: Config? = null
+    private var active: FlipRuntimeConfig? = null
     private var registered = false
     private var observing = false
     private var playback: Job? = null
@@ -62,8 +60,7 @@ internal class GlyphFlipMonitor(
         scope.launch {
             combine(repository.state, controller.policy) { state, policy ->
                 val settings = (state as? GlyphSettingsState.Ready)?.settings
-                if (settings == null || !settings.enabled || !settings.flipToGlyphEnabled || policy !is GlyphRuntimePolicy.Allowed) null
-                else Config(settings.flipAnimationEnabled, settings.flipPattern, settings.notificationPattern, settings.flipRingerMode)
+                FlipRuntimeConfig.from(settings, policy)
             }.collect { next ->
                 if (next == active) return@collect
                 resetPosture()
@@ -85,7 +82,7 @@ internal class GlyphFlipMonitor(
             true -> {
                 Log.d(TAG, "Face down")
                 applyRinger(config.ringer)
-                if (config.animate) playback = scope.launch { play(config) }
+                if (config.pattern != null) playback = scope.launch { play(config) }
             }
             false -> { Log.d(TAG, "Face up"); resetOutput() }
             null -> Unit
@@ -108,11 +105,12 @@ internal class GlyphFlipMonitor(
         try { lease.enter(target) } catch (error: Exception) { Log.w(TAG, "Ringer change failed", error) }
     }
 
-    private suspend fun play(config: Config) {
+    private suspend fun play(config: FlipRuntimeConfig) {
+        val pattern = config.pattern ?: return
         val wake = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AsteroidsParts:FlipPulse")
         try {
             wake.acquire(35_000L)
-            val source = GlyphPreviewSource.resolve("flip", config.pattern, config.notificationPattern)
+            val source = GlyphPreviewSource.resolve("flip", pattern, config.notificationPattern ?: "Sharp")
             val animation = withContext(Dispatchers.IO) {
                 val original = app.loadPattern(source.path)
                 if (source.forwardReverse) original.forwardReverse() else original

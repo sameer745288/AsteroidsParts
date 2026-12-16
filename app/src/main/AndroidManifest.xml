@@ -86,8 +86,19 @@
         <service
             android:name=".features.glyph.controller.GlyphTorchTileService"
             android:exported="true"
-            android:icon="@drawable/ic_glyph_torch"
+            android:icon="@drawable/ic_glyph_torch_off"
             android:label="Glyph Torch"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data android:name="android.service.quicksettings.TOGGLEABLE_TILE" android:value="true" />
+        </service>
+        <service
+            android:name=".features.glyph.controller.FlipToGlyphTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_flip_to_glyph"
+            android:label="Flip to Glyph"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

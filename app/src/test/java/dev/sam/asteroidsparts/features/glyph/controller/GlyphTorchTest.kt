@@ -183,4 +183,18 @@ class GlyphTorchTest {
             } finally { worker.cancelAndJoin() }
         }
     }
+    @Test fun synchronousSnapshotReflectsTapsAndRestrictionsWithoutWaitingForFlow() {
+        val h = Harness(duration = 100L)
+        check(h.coordinator.currentTorchState() == GlyphTorchState.OFF)
+        h.coordinator.toggleTorch()
+        check(h.coordinator.currentTorchState() == GlyphTorchState.ON)
+        h.coordinator.toggleTorch()
+        check(h.coordinator.currentTorchState() == GlyphTorchState.OFF)
+        h.coordinator.toggleTorch()
+        h.now += 100
+        check(h.coordinator.currentTorchState() == GlyphTorchState.OFF)
+        h.policy.value = GlyphRuntimePolicy.Blocked.SCHEDULE
+        h.coordinator.toggleTorch()
+        check(h.coordinator.currentTorchState() == GlyphTorchState.BLOCKED)
+    }
 }
