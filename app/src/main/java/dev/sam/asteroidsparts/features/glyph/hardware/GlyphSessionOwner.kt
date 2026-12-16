@@ -1,10 +1,16 @@
 package dev.sam.asteroidsparts.features.glyph.hardware
 
-/** The lock spans each blocking write, including cleanup. Only a successful zero write can
- * reopen a faulted owner. A new driver instance also invalidates cached operating mode.
+/**
+ * The lock spans acquisition, blocking writes, blanking and final descriptor close.
+ * Requires a kernel that restricts the two sysfs stores to the descriptor holder
+ * and asserts reset on last close even if the owner process never runs cleanup.
  */
-internal class GlyphSessionOwner(private val create: () -> GlyphHardware) {
+internal class GlyphSessionOwner(
+    private val openGuard: () -> AutoCloseable,
+    private val create: () -> GlyphHardware,
+) {
     private var token: Any? = null
+    private var guard: AutoCloseable? = null
     private var driver: GlyphHardware? = null
     private var previous: GlyphFrame? = null
     private var brightness = 0
@@ -12,14 +18,18 @@ internal class GlyphSessionOwner(private val create: () -> GlyphHardware) {
 
     @Synchronized
     fun acquire(client: Any): Boolean {
-        if (token != null) return false
+        if (token != null || !arm()) return false
         if (failed || driver == null) {
-            if (!blank()) return false
+            if (!blank()) {
+                disarm()
+                return false
+            }
         } else {
             // The prior lease cleared, but a reset during idle could have lost active mode.
             // Start with an empty mode cache even when two leases are milliseconds apart.
             driver = try { create() } catch (_: Exception) {
                 failed = true
+                disarm()
                 return false
             }
         }
@@ -49,7 +59,7 @@ internal class GlyphSessionOwner(private val create: () -> GlyphHardware) {
     fun release(client: Any): Boolean {
         if (token !== client) return false
         token = null
-        return blank()
+        return clearAndClose()
     }
 
     /** A delayed recovery request from a dead transport must never revoke a new lease.
@@ -58,14 +68,46 @@ internal class GlyphSessionOwner(private val create: () -> GlyphHardware) {
     @Synchronized
     fun recoverIdle(): Boolean {
         if (token != null) return false
-        return (!failed && driver != null) || blank()
+        return (!failed && driver != null) || clearAndClose()
     }
 
     /** Invalidate a known reset before accepting output from another token. */
     @Synchronized
     fun invalidate(): Boolean {
         token = null
-        return blank()
+        return clearAndClose()
+    }
+
+    private fun arm(): Boolean {
+        if (guard != null) return true
+        return try {
+            guard = openGuard()
+            true
+        } catch (_: Exception) {
+            failed = true
+            false
+        }
+    }
+
+    private fun disarm() {
+        val held = checkNotNull(guard)
+        guard = null
+        try {
+            held.close()
+        } catch (_: Exception) {
+            // Never retry close on a possibly recycled fd. Require a fresh open and clear.
+            failed = true
+        }
+    }
+
+    private fun clearAndClose(): Boolean {
+        if (!arm()) return false
+        try {
+            blank()
+        } finally {
+            disarm()
+        }
+        return !failed
     }
 
     private fun blank(): Boolean {
@@ -87,7 +129,7 @@ internal class GlyphSessionOwner(private val create: () -> GlyphHardware) {
 internal object GlyphContract {
     const val VERSION = 2
     const val CLIENT = "dev.sam.asteroidsparts"
-    const val OWNER = "dev.sam.glyphowner"
+    const val ENGINE = "dev.sam.glyphengine"
 
     fun supported(device: String, model: String, systemUser: Boolean, installedInImage: Boolean,
         trustedPeer: Boolean, enabled: Boolean): Boolean =

@@ -45,7 +45,7 @@ class GlyphRuntimeService : Service() {
     }
     private val changes = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.data != null && intent.data?.schemeSpecificPart != GlyphContract.OWNER) return
+            if (intent.data != null && intent.data?.schemeSpecificPart != GlyphContract.ENGINE) return
             if (intent.action != Intent.ACTION_SCREEN_ON) generation.value++
             refresh()
         }
@@ -64,8 +64,8 @@ class GlyphRuntimeService : Service() {
             addAction(Intent.ACTION_PACKAGE_CHANGED)
             addDataScheme("package")
         }, RECEIVER_NOT_EXPORTED)
-        registerReceiver(changes, IntentFilter("dev.sam.glyphowner.RESET"),
-            "dev.sam.glyphowner.CONTROL", null, RECEIVER_EXPORTED)
+        registerReceiver(changes, IntentFilter("dev.sam.glyphengine.RESET"),
+            "dev.sam.glyphengine.CONTROL", null, RECEIVER_EXPORTED)
         for (permission in listOf(READ_PHONE_STATE, READ_CALL_LOG, READ_CONTACTS, RECORD_AUDIO)) {
             AppOpsManager.permissionToOp(permission)?.let { ops.startWatchingMode(it, packageName, permissions) }
         }

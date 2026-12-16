@@ -7,7 +7,7 @@ AsteroidsParts is an independently developed, Kotlin-first application for manag
 The goal is to build a complete, maintainable replacement for the existing device settings and Glyph backend — not simply a different frontend for an existing implementation.
 
 > [!NOTE]
-> **Active development / developer preview.** The independent animation engine and feature logic are already under development and have been tested on physical hardware. For now, physical LED output in debug builds uses the existing GlyphAdapter and ParanoidGlyph services on a compatible ROM. Direct hardware access and production ROM integration are not yet enabled. Stock Nothing OS and other devices are not officially supported.
+> **Active development / developer preview.** Default debug and standalone release builds are visual-only. Physical development tests use the opt-in GlyphAdapter and ParanoidGlyph bridge on a compatible ROM. The independent [GlyphEngine backend](docs/glyph-phase11.md) remains disabled pending ROM integration and hardware validation. Stock Nothing OS and other devices are not officially supported.
 
 ## Features
 
@@ -48,7 +48,7 @@ The Assist Key settings interface includes single press, double press and long p
 | Glyph scheduling and Quick Settings | Implemented · [Quiet hours and master tile](docs/glyph-phase10.md) |
 | Auto Generator | Implemented · [Local audio, limits and CSV export](docs/glyph-phase10.md) |
 | Assist Key | UI implemented; backend planned |
-| Native sysfs transport | Implemented; privileged integration and device testing pending |
+| GlyphEngine | Gated ROM backend implemented. Kernel lease, product integration and physical validation pending |
 | Nothing Glyph SDK compatibility | Planned |
 
 ## Architecture
@@ -61,13 +61,16 @@ flowchart TD
     UI --> Controller[Glyph controller]
     Settings --> Controller
     Monitors[Feature monitors] --> Controller
-    Controller --> Engine[Glyph playback engine]
-    Engine --> Hardware[Glyph hardware interface]
-    Hardware --> Adapter[Debug: existing GlyphAdapter]
-    Hardware -. planned integration .-> Native[Native AW20036 sysfs transport]
+    Controller --> Playback[Playback coordinator and animation engine]
+    Playback --> Hardware[Glyph hardware interface]
+    Hardware --> Visual[Default debug and release previews]
+    Hardware --> Adapter[Opt-in legacy debug bridge]
+    Hardware -. Authenticated private AIDL .-> Backend[GlyphEngine]
+    Backend --> Lease[Kernel-backed exclusive hardware lease]
+    Lease --> Driver[AW20036 driver]
 ```
 
-The development transport is temporary. The intended production architecture uses the project's own hardware controller, with the required ROM permissions, SELinux policy and exclusive ownership of LED output.
+AsteroidsParts owns feature decisions, runtime policy and playback priority. GlyphEngine is a separate ROM application responsible for exclusive hardware sessions, frame delivery and cleanup.
 
 ## Tech stack
 
@@ -76,7 +79,7 @@ The development transport is temporary. The intended production architecture use
 - Android dynamic color (Monet)
 - Preferences DataStore / StateFlow
 - Android Telephony, sensor and notification APIs
-- AIDL for development hardware communication
+- Private AIDL between the ROM client and GlyphEngine
 - Gradle and Android Gradle Plugin
 - JUnit and Android instrumentation tests
 
@@ -103,15 +106,22 @@ The debug APK is generated at:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-To install directly onto a connected device:
+For the gated product APKs, build the ROM client and GlyphEngine together. See [build outputs and deployment requirements](docs/glyph-phase11.md#build-targets).
 
 ```bash
-./gradlew :app:installDebug
+./gradlew :app:assembleRom :glyphengine:assembleRelease
 ```
 
 ### Hardware testing
 
 Use a Nothing Phone (3a) running an Android 17 ROM with the compatible `com.nothing.thirdparty` GlyphAdapter and `co.aospa.glyph` ParanoidGlyph services installed. Root is not required for the temporary Binder transport.
+
+Build the explicit legacy variant for this test. Both debug variants use the same output path. Update an existing development installation only with a compatible signer.
+
+```bash
+./gradlew :app:assembleDebug -PlegacyGlyphBridge=true
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
 
 1. Keep the ROM's Glyph master switch enabled, but disable its corresponding feature animations and Essential Notifications to avoid conflicting LED output.
 2. Enable the feature you want to test in AsteroidsParts.
@@ -132,8 +142,8 @@ The debug monitors are opt-in and do not automatically start at boot. Release bu
 # JVM unit tests
 ./gradlew :app:testDebugUnitTest
 
-# Android instrumentation tests (connected device or emulator)
-./gradlew :app:connectedDebugAndroidTest
+# Compile instrumentation without altering a configured device
+./gradlew :app:compileDebugAndroidTestKotlin
 ```
 
 For runtime diagnostics:
@@ -163,10 +173,13 @@ app/src/
 │   │   └── ui/               # Shared components and theming
 │   └── assets/glyph/          # Bundled animation assets
 ├── debug/                    # Development transport and diagnostics
+├── monitors/                 # Shared debug and ROM event monitors
+├── rom/                      # Gated client and shared IGlyphEngine AIDL
 ├── release/                  # Release-specific transport
 ├── test/                     # JVM unit tests
 └── androidTest/              # Instrumentation tests
 
+glyphengine/                  # Independent hardware backend and bound service
 docs/                         # Technical design and testing notes
 ```
 
@@ -179,7 +192,7 @@ For implementation details, see the [hardware boundary](docs/glyph-hardware.md),
 - [ ] Complete live progress, volume and music visualization.
 - [x] Implement Glyph scheduling and Quick Settings integration.
 - [ ] Complete Assist Key gesture recognition and action execution.
-- [ ] Integrate the native backend into LineageOS with appropriate signing, permissions and SELinux policy.
+- [ ] Integrate GlyphEngine into LineageOS with the kernel lease, signing, permissions and SELinux policy.
 - [ ] Provide compatibility for third-party Glyph SDK clients.
 - [ ] Complete regression testing, device compatibility checks and release preparation.
 

@@ -25,4 +25,4 @@ dependencyResolutionManagement {
 rootProject.name = "AsteroidsParts"
 include(":app")
 
-include(":glyphowner")
+include(":glyphengine")

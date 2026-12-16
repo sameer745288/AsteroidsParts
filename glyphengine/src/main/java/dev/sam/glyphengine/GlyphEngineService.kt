@@ -1,4 +1,4 @@
-package dev.sam.glyphowner
+package dev.sam.glyphengine
 
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -14,12 +14,13 @@ import android.os.UserManager
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphContract
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphSessionOwner
 import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphHardware
+import java.io.FileInputStream
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /** Bound only. The product must establish exclusive ownership before enabling the component. */
-class GlyphOwnerService : Service() {
+class GlyphEngineService : Service() {
     private var connection: Connection? = null
 
     private val stopOutput = object : BroadcastReceiver() {
@@ -67,7 +68,7 @@ class GlyphOwnerService : Service() {
         connection = null
     }
 
-    private class Connection(private val uid: Int) : IGlyphOwner.Stub() {
+    private class Connection(private val uid: Int) : IGlyphEngine.Stub() {
         @Volatile private var retired = false
         @Volatile private var current: IBinder? = null
         private var death: IBinder.DeathRecipient? = null
@@ -121,7 +122,11 @@ class GlyphOwnerService : Service() {
     }
 
     private companion object {
-        val driver = GlyphSessionOwner { Phone3aGlyphHardware() }
+        // No fallback to unguarded sysfs or the legacy mmap device on an old kernel.
+        val driver = GlyphSessionOwner(
+            openGuard = { FileInputStream("/dev/aw20036_lease") },
+            create = { Phone3aGlyphHardware() },
+        )
         // Only one token can be active. A newer retire can exist only if an older
         // queued token has already been released (for example by Binder death).
         val cleanup = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,

@@ -9,7 +9,7 @@ import kotlin.concurrent.thread
 class GlyphSessionOwnerTest {
     private val writes = mutableListOf<String>()
     private var refuse = false
-    private val owner = GlyphSessionOwner {
+    private val owner = GlyphSessionOwner({ AutoCloseable {} }) {
         Phone3aGlyphHardware(GlyphNodeWriter { path, payload ->
             if (refuse) throw IOException()
             writes.add("${path.fileName}=$payload")
@@ -18,6 +18,93 @@ class GlyphSessionOwnerTest {
     private val a = Any()
     private val b = Any()
     private val channels = IntArray(36) { it * 117 }
+
+    private class GuardedDevice {
+        val events = mutableListOf<String>()
+        var denied = false
+        var initError = false
+        var clearError = false
+        var closeError = false
+        private var held = false
+        val session = GlyphSessionOwner(openGuard = {
+            check(!held)
+            events.add("open")
+            if (denied) throw SecurityException()
+            held = true
+            AutoCloseable {
+                check(held)
+                events.add("close")
+                held = false
+                if (closeError) throw IOException()
+            }
+        }) {
+            check(held)
+            if (initError) throw IOException()
+            object : GlyphHardware {
+                override fun render(frame: GlyphFrame, brightnessLevel: Int) {
+                    check(held)
+                    events.add("frame")
+                }
+                override fun clear() {
+                    check(held)
+                    events.add("zero")
+                    if (clearError) throw IOException()
+                }
+            }
+        }
+    }
+
+    @Test fun missingGuardPreventsAllDriverAccess() {
+        val device = GuardedDevice()
+        device.denied = true
+        check(!device.session.acquire(a) && !device.session.recoverIdle())
+        check(!device.session.render(a, channels, 1))
+        check(device.events == listOf("open", "open"))
+        device.denied = false
+        check(device.session.recoverIdle())
+        check(device.events.takeLast(3) == listOf("open", "zero", "close"))
+    }
+
+    @Test fun oneGuardSpansWritesAndInvalidationEvenWithStaleClients() {
+        val device = GuardedDevice()
+        with(device.session) {
+            check(acquire(a) && !acquire(b))
+            check(render(a, channels, 1) && render(a, channels, 2))
+            check(!release(b) && !recoverIdle())
+            check(invalidate() && !release(a))
+            check(acquire(b) && !release(a) && !recoverIdle())
+            check(release(b) && recoverIdle())
+        }
+        check(device.events == listOf("open", "zero", "frame", "frame", "zero", "close",
+            "open", "zero", "close"))
+    }
+
+    @Test fun failedBlankStillClosesGuardAndDemandsColdRecovery() {
+        val device = GuardedDevice()
+        check(device.session.acquire(a))
+        device.clearError = true
+        check(!device.session.release(a) && !device.session.acquire(b))
+        check(device.events == listOf("open", "zero", "zero", "close", "open", "zero", "close"))
+        device.clearError = false
+        check(device.session.acquire(b) && device.session.release(b))
+        check(device.events.takeLast(4) == listOf("open", "zero", "zero", "close"))
+    }
+
+    @Test fun uncertainCloseAndFactoryFailureCannotSkipColdClear() {
+        val device = GuardedDevice()
+        check(device.session.acquire(a))
+        device.closeError = true
+        check(!device.session.release(a))
+        device.closeError = false
+        check(device.session.recoverIdle())
+        check(device.events.takeLast(3) == listOf("open", "zero", "close"))
+        device.initError = true
+        check(!device.session.acquire(b))
+        check(device.events.takeLast(2) == listOf("open", "close"))
+        device.initError = false
+        check(device.session.acquire(b) && device.session.release(b))
+        check(device.events.takeLast(4) == listOf("open", "zero", "zero", "close"))
+    }
 
     @Test fun capabilityIsFailClosed() {
         fun available(device: String = "Asteroids", model: String = "A059", primary: Boolean = true,
@@ -116,7 +203,7 @@ class GlyphSessionOwnerTest {
         val entered = CountDownLatch(1)
         val resume = CountDownLatch(1)
         val events = mutableListOf<String>()
-        val device = GlyphSessionOwner {
+        val device = GlyphSessionOwner({ AutoCloseable { events.add("close") } }) {
             object : GlyphHardware {
                 override fun render(frame: GlyphFrame, brightnessLevel: Int) {
                     entered.countDown()
@@ -133,7 +220,8 @@ class GlyphSessionOwnerTest {
         resume.countDown()
         writer.join(5000)
         death.join(5000)
-        check(events == listOf("off", "write", "off") && device.acquire(b))
+        check(events == listOf("off", "write", "off", "close") && device.acquire(b))
+        check(device.release(b))
     }
 
     private class Lease : GlyphLease {

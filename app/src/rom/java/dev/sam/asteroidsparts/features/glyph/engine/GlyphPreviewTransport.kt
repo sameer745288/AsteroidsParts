@@ -16,13 +16,13 @@ import dev.sam.asteroidsparts.R
 import dev.sam.asteroidsparts.features.glyph.runtime.GlyphRuntimeService
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.hardware.*
-import dev.sam.glyphowner.IGlyphOwner
+import dev.sam.glyphengine.IGlyphEngine
 import kotlinx.coroutines.*
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 
-private val component = ComponentName(GlyphContract.OWNER, "dev.sam.glyphowner.GlyphOwnerService")
+private val component = ComponentName(GlyphContract.ENGINE, "dev.sam.glyphengine.GlyphEngineService")
 
 internal fun Context.romSupported(): Boolean {
     if (!resources.getBoolean(R.bool.glyph_rom_enabled)) return false
@@ -35,17 +35,17 @@ internal fun Context.romSupported(): Boolean {
         return false
     }
     val image = (applicationInfo.flags and service.applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-    val trusted = applicationInfo.uid != service.applicationInfo.uid && service.permission == "dev.sam.glyphowner.CONTROL" &&
+    val trusted = applicationInfo.uid != service.applicationInfo.uid && service.permission == "dev.sam.glyphengine.CONTROL" &&
         packageManager.checkSignatures(packageName, component.packageName) == PackageManager.SIGNATURE_MATCH
     return GlyphContract.supported(Build.DEVICE, Build.MODEL, users.isSystemUser, image, trusted,
         service.enabled && service.applicationInfo.enabled)
 }
 
-private class BinderLease(private val owner: IGlyphOwner) : GlyphLease {
+private class BinderLease(private val engine: IGlyphEngine) : GlyphLease {
     private val token = Binder()
-    override fun acquire() = owner.acquire(token)
-    override fun frame(channels: IntArray, level: Int) = owner.frame(token, channels, level)
-    override fun release() = owner.release(token)
+    override fun acquire() = engine.acquire(token)
+    override fun frame(channels: IntArray, level: Int) = engine.frame(token, channels, level)
+    override fun release() = engine.release(token)
 }
 
 internal suspend fun withGlyphPreviewHardware(
@@ -61,12 +61,12 @@ internal suspend fun withGlyphPreviewHardware(
 ) = withContext(Dispatchers.Main.immediate) {
     if (!GlyphRuntimeService.ready.value || !context.romSupported()) return@withContext action(VisualOnlyGlyphHardware, false)
     val epoch = GlyphRuntimeService.generation.value
-    val ready = CompletableDeferred<IGlyphOwner?>()
+    val ready = CompletableDeferred<IGlyphEngine?>()
     val lost = CompletableDeferred<Unit>()
-    val replacement = CompletableDeferred<IGlyphOwner?>()
+    val replacement = CompletableDeferred<IGlyphEngine?>()
     val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
-            val peer = IGlyphOwner.Stub.asInterface(binder)
+            val peer = IGlyphEngine.Stub.asInterface(binder)
             if (!ready.complete(peer)) replacement.complete(peer)
         }
         private fun disconnected() {
@@ -99,7 +99,7 @@ internal suspend fun withGlyphPreviewHardware(
             try {
                 select<Unit> {
                     invalid.onAwait { throw IOException("Glyph session invalidated") }
-                    lost.onAwait { throw IOException("Glyph owner disconnected") }
+                    lost.onAwait { throw IOException("GlyphEngine disconnected") }
                     work.onAwait { }
                 }
             } finally {

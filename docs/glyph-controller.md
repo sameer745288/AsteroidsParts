@@ -18,12 +18,13 @@ runtime policy. No settings in Clover are changed.
 - Debug diagnostics deliberately bypass policy to probe raw output, but share
   the same coordinator and call preemption. They are not part of release builds.
 
-The controller lives independently of individual Activity instances, but this
-is not a persistent Android service. Preview playback remains foreground-only;
-background event monitors are hosted by debug services; more granular feature priorities, schedule restrictions, QS integration and privileged native transport remain subsequent milestones. The
-existing ROM's GlyphAdapter can impose its own additional brightness or policy
-restrictions in debug builds. Release previews remain visual-only until native
-ROM integration.
+The controller lives independently of individual Activity instances. AsteroidsParts
+keeps policy, priorities and playback decisions in the client process. The gated
+ROM transport sends frames to [GlyphEngine](glyph-phase11.md) over authenticated
+private AIDL. GlyphEngine manages the kernel-backed lease and physical cleanup.
+Default debug and standalone release use visual previews. Only explicit legacy
+debug builds use the ROM's GlyphAdapter, which can impose additional brightness
+and policy restrictions.
 
 ## Persistent output ownership
 

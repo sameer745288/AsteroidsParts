@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="dev.sam.glyphengine.CONTROL" android:protectionLevel="signature" />
+    <permission android:name="dev.sam.glyphengine.DRIVER" android:protectionLevel="signature" />
+    <uses-permission android:name="dev.sam.glyphengine.DRIVER" />
+    <queries>
+        <package android:name="dev.sam.asteroidsparts" />
+    </queries>
+    <application android:allowBackup="false" android:enabled="false" android:label="GlyphEngine">
+        <service android:name=".GlyphEngineService" android:exported="true"
+            android:permission="dev.sam.glyphengine.CONTROL" />
+    </application>
+</manifest>
