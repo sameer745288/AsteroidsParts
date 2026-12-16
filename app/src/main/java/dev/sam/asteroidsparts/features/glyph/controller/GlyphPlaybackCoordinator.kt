@@ -55,6 +55,7 @@ internal class GlyphPlaybackCoordinator(
 
     private val callReservation = Mutex()
     private val callPending = MutableStateFlow(false)
+    val callReserved: StateFlow<Boolean> = callPending
     // Admission is separate from actual hardware ownership. Persistent output can be
     // suspended by an admitted event, but it never makes tryPlay report "busy".
     private val transientLock = Mutex()

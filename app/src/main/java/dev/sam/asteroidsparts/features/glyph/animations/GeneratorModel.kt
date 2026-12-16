@@ -5,6 +5,8 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import java.io.File
+import java.util.UUID
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -38,8 +40,14 @@ internal class GeneratorModel(private val app: Application) : AndroidViewModel(a
         library = withContext(Dispatchers.IO) { app.generatedLibrary().list() }
     }
 
-    fun reset() {
+    private fun discardClip() {
+        val old = clip
         clip = null
+        old?.previewAudio?.delete()
+    }
+
+    fun reset() {
+        discardClip()
         saved = null
         status = ""
     }
@@ -81,22 +89,38 @@ internal class GeneratorModel(private val app: Application) : AndroidViewModel(a
 
     fun generate() = runTask("Loading audio…") {
         saved = null
-        clip = null
+        discardClip()
         val selected = uri
         val input = source
         val choice = GeneratorMode.entries[mode]
         val projection = style
-        clip = withContext(Dispatchers.IO) {
-            val document = if (input == 2) selected else RingtoneManager.getActualDefaultRingtoneUri(
-                app, if (input == 0) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION)
-            importAudio(app, requireNotNull(document) { "No tone selected" }, choice, projection) {
-                progress.value = it
+        // Allocate the path before the cancellable dispatcher handoff, so even a
+        // result discarded by withContext's prompt cancellation can be cleaned up.
+        val audio = File(app.cacheDir, "glyph-preview-${UUID.randomUUID()}.wav")
+        var retained = false
+        try {
+            clip = withContext(Dispatchers.IO) {
+                PreviewAudioCache.prepare(app.cacheDir)
+                val document = if (input == 2) selected else RingtoneManager.getActualDefaultRingtoneUri(
+                    app, if (input == 0) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION)
+                importAudio(app, requireNotNull(document) { "No tone selected" }, choice, projection, audio) {
+                    progress.value = it
+                }
             }
+            retained = true
+            status = "Completed"
+        } finally {
+            if (!retained) audio.delete()
         }
-        status = "Completed"
     }
 
     fun cancel() = job?.cancel()
+
+    override fun onCleared() {
+        job?.cancel()
+        discardClip()
+        super.onCleared()
+    }
 
     fun save(call: Boolean? = null) = runTask("Saving…") {
         val result = checkNotNull(clip)

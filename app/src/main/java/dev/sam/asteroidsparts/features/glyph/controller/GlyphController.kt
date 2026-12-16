@@ -97,6 +97,7 @@ internal class GlyphController private constructor(context: Context) {
 
     private val cellularState = MutableStateFlow(false)
     val cellularRinging: StateFlow<Boolean> = cellularState
+    val callReserved: StateFlow<Boolean> = coordinator.callReserved
     fun setCellularRinging(ringing: Boolean) { cellularState.value = ringing }
 
     val musicOutputMetrics = GlyphStreamMetrics()

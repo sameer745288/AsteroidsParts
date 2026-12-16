@@ -14,10 +14,15 @@ import java.nio.ByteBuffer
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-internal data class GeneratedClip(val animation: GlyphAnimation, val metadata: String)
+internal data class GeneratedClip(
+    val animation: GlyphAnimation,
+    val metadata: String,
+    val previewAudio: File? = null,
+)
 
 internal suspend fun importAudio(
     context: Context, uri: Uri, mode: GeneratorMode, style: MusicAnimationStyle,
+    previewAudio: File,
     progress: (Float) -> Unit,
 ): GeneratedClip {
     require(uri.scheme == "content") { "Choose a local audio document" }
@@ -40,7 +45,7 @@ internal suspend fun importAudio(
             }
         }
         job.ensureActive()
-        return decodeAudio(input, mode, style, progress)
+        return decodeAudio(input, mode, style, previewAudio, progress)
     } finally {
         input.delete()
     }
@@ -48,10 +53,12 @@ internal suspend fun importAudio(
 
 internal suspend fun decodeAudio(
     input: File, mode: GeneratorMode, style: MusicAnimationStyle,
+    previewAudio: File? = null,
     progress: (Float) -> Unit,
 ): GeneratedClip {
     val job = currentCoroutineContext()
     val extractor = MediaExtractor()
+    var wav: PreviewWavWriter? = null
     try {
         extractor.setDataSource(input.absolutePath)
         val track = (0 until extractor.trackCount).firstOrNull {
@@ -75,7 +82,16 @@ internal suspend fun decodeAudio(
             require(encoding == AudioFormat.ENCODING_PCM_16BIT || encoding == AudioFormat.ENCODING_PCM_FLOAT) {
                 "Unsupported PCM encoding"
             }
-            stream.consume(buffer, pcm.getInteger(MediaFormat.KEY_CHANNEL_COUNT), encoding == AudioFormat.ENCODING_PCM_FLOAT)
+            val outputChannels = pcm.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            val floating = encoding == AudioFormat.ENCODING_PCM_FLOAT
+            // Analyze and retain the very same decoded samples, not a second provider read.
+            val audio = buffer.duplicate()
+            stream.consume(buffer, outputChannels, floating)
+            if (previewAudio != null) {
+                val writer = wav ?: PreviewWavWriter(previewAudio, outputRate, outputChannels).also { wav = it }
+                require(writer.rate == outputRate && writer.channels == outputChannels) { "Changing audio format" }
+                writer.append(audio, floating)
+            }
             val expected = if (duration > 0) duration else MAX_SECONDS * 1_000_000L
             progress((stream.count * 1_000_000f / outputRate / expected).coerceAtMost(1f))
         }
@@ -138,8 +154,10 @@ internal suspend fun decodeAudio(
         require(duration <= 0 || kotlin.math.abs(actual - duration) <= 150_000) {
             "Incomplete or discontinuous audio"
         }
-        return GeneratedClip(stream.finish(), "$mime · ${stream.rate} Hz · $channels ch · ${actual / 1000} ms")
+        val animation = stream.finish()
+        wav?.finish()
+        return GeneratedClip(animation, "$mime · ${stream.rate} Hz · $channels ch · ${actual / 1000} ms", previewAudio)
     } finally {
-        extractor.release()
+        try { wav?.close() } finally { extractor.release() }
     }
 }

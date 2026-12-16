@@ -56,9 +56,20 @@ bands. Brightness pulse and progress fill are available for each mode. A partial
 last window produces one final frame. Timing follows decoded sample count, including
 any padding exposed by the codec. Discontinuous tracks are unsupported.
 
-Press Play to preview. There is no source audio playback or audio-clock sync.
-Only debug builds with a working bridge can light the phone. Release previews
-are visual. The controller applies global brightness once. CSV export creates a
+Press Play to hear the decoded audio and preview synchronized Glyph frames.
+Phase 12B retains a private PCM16 WAV of the same contiguous samples analyzed
+by the generator (stereo preserved, floating PCM quantized). Its maximum size
+is 11,520,044 bytes. The source copy is still deleted after import; the WAV is
+removed when the result is replaced or the model is cleared. Orphaned WAVs are
+removed at the next generation in a new process. Saved CSVs remain lighting-only.
+The MediaPlayer position selects the latest 60 Hz frame, skipping expired frames;
+physical IO uses one conflated writer. Audio focus loss, call reservation, screen
+exit or playback failure stop the preview. Physical playback uses the existing
+controller and stops on policy changes or higher-priority ownership. Visual-only
+preview still plays audio. No new permissions or wake locks. Device audio route,
+player position accuracy and LED transport latency still require physical testing.
+Only the enabled legacy bridge can currently light the phone. The controller
+applies global brightness once. CSV export creates a
 document with 36 decimal values per row in driver order, 0–4095, no header,
 60 rows per second, at most 1,800 rows. Failed export cleanup depends on provider
 delete support.

@@ -4,7 +4,7 @@ import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphRuntimePolicy
 import androidx.lifecycle.ViewModelProvider
 import dev.sam.asteroidsparts.features.glyph.audio.visualization.MusicAnimationStyle
-import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
+import dev.sam.asteroidsparts.features.glyph.engine.glyphAudioPreviewFrame
 import dev.sam.asteroidsparts.features.glyph.engine.toPreviewLevels
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,7 +43,7 @@ fun AutoGeneratorScreen(
     val mode = model.mode
     val generatorModes = GeneratorMode.entries
     val clip = model.clip
-    val generated = clip != null
+    val generated = clip?.previewAudio != null
     val generating = model.busy
     val progress by model.progress.collectAsState()
     var playing by remember { mutableStateOf(false) }
@@ -54,7 +54,9 @@ fun AutoGeneratorScreen(
         clip?.let {
             // Keep a visual-only preview visual if a restriction lifts during playback.
             val screenOnly = remember { visualOnly }
-            glyphGeneratedPreviewFrame(playing, true, brightness, it.animation, visualOnly = screenOnly) { playing = false }
+            it.previewAudio?.let { audio ->
+                glyphAudioPreviewFrame(playing, it.animation, audio, visualOnly = screenOnly) { playing = false }
+            }
         }
     }
     fun invalidateResult() {
@@ -156,8 +158,9 @@ fun AutoGeneratorScreen(
             val available = generated && !generating
             SettingsGroup(title = "Output") {
                 GeneratorAction(if (playing) "Stop preview" else "Play preview",
-                    if (visualOnly) "Screen only · No audio playback" else "Lighting only · No audio playback", available, 0, 5) { playing = !playing }
+                    if (visualOnly) "Audio and screen preview" else "Audio and synchronized Glyph preview", available, 0, 5) { playing = !playing }
                 GeneratorAction("Save animation", "Keep in custom patterns", available && model.saved == null, 1, 5) {
+                    playing = false
                     model.save()
                 }
                 GeneratorAction("Set call animation", "Save and use instead of embedded sync · Forward",
@@ -172,7 +175,7 @@ fun AutoGeneratorScreen(
             }
             if (model.library.isNotEmpty()) SettingsGroup(title = "Saved animations") {
                 model.library.forEachIndexed { index, id ->
-                    GeneratorAction(id, "Remove animation", !generating, index, model.library.size) { removal = id }
+                    GeneratorAction(id, "Remove animation", !generating, index, model.library.size) { playing = false; removal = id }
                 }
             }
         }

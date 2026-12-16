@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
 import android.widget.Toast
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +63,23 @@ internal fun glyphGeneratedPreviewFrame(
     return glyphPreviewFrame(playing, enabled, brightness, request, onFinished) { context, onFrame ->
         if (visualOnly) GlyphPlaybackEngine(VisualOnlyGlyphHardware).play(animation, 1, onFrame = onFrame)
         else playGeneratedGlyphPreview(context, animation, onFrame = onFrame)
+    }
+}
+
+/** Auto Generator audio is foreground-only and uses the same lifecycle owner. */
+@Composable
+internal fun glyphAudioPreviewFrame(
+    playing: Boolean,
+    animation: GlyphAnimation,
+    audio: File,
+    visualOnly: Boolean,
+    onFinished: () -> Unit,
+): GlyphFrame? {
+    val request = remember(animation, audio, visualOnly) { Triple(animation, audio, visualOnly) }
+    // Brightness is projected by the caller. It must not restart the audio clock;
+    // the physical controller cancels its session on effective brightness changes.
+    return glyphPreviewFrame(playing, true, 0f, request, onFinished) { context, onFrame ->
+        playAudioGlyphPreview(context, animation, audio, visualOnly, onFrame)
     }
 }
 
