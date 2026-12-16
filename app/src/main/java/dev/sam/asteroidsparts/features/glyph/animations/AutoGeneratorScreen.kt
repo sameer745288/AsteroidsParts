@@ -164,9 +164,9 @@ fun AutoGeneratorScreen(
                     model.save()
                 }
                 GeneratorAction("Set call animation", "Save and use instead of embedded sync · Forward",
-                    available, 2, 5) { model.save(true) }
+                    available, 2, 5) { playing = false; model.save(true) }
                 GeneratorAction("Set notification animation", "Save and use with sync off · Forward",
-                    available, 3, 5) { model.save(false) }
+                    available, 3, 5) { playing = false; model.save(false) }
                 GeneratorAction("Export CSV", "Choose a destination", available, 4, 5) {
                     playing = false
                     model.prepareExport()

@@ -28,7 +28,7 @@ internal suspend fun importAudio(
     require(uri.scheme == "content") { "Choose a local audio document" }
     val job = currentCoroutineContext()
     // Some document providers return non-seekable pipes. Bound actual bytes, not provider metadata.
-    val input = File.createTempFile("audio-", ".tmp", context.cacheDir)
+    val input = File.createTempFile("glyph-import-", ".tmp", context.cacheDir)
     try {
         requireNotNull(context.contentResolver.openInputStream(uri)).use { source ->
             input.outputStream().use { output ->
@@ -38,6 +38,7 @@ internal suspend fun importAudio(
                     job.ensureActive()
                     val read = source.read(bytes)
                     if (read < 0) break
+                    check(read > 0) { "Audio source made no progress" }
                     total += read
                     require(total <= 32L * 1024 * 1024) { "Choose audio up to 32 MiB" }
                     output.write(bytes, 0, read)

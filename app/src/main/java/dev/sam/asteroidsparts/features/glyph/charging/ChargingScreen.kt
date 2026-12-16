@@ -13,6 +13,7 @@ import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
 import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
+import dev.sam.asteroidsparts.features.glyph.engine.OnGlyphPreviewPause
 import dev.sam.asteroidsparts.features.glyph.engine.indicatorPreviewLevels
 import kotlin.math.roundToInt
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
@@ -47,6 +48,11 @@ internal fun ChargingScreen(
             requestedDirection = null
             playing = true
         }
+    }
+    OnGlyphPreviewPause {
+        requestedStrip = null
+        requestedDirection = null
+        playing = false
     }
     val animation = remember(strip, direction) { GlyphGeneratedPatterns.progress(strip, direction) }
     val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled, brightness, animation) { playing = false }

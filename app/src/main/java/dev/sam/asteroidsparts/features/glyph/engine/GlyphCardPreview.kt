@@ -13,8 +13,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import dev.sam.asteroidsparts.features.glyph.components.GlyphPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Explicit, foreground-only playback for the existing settings-page cards. */
@@ -117,43 +115,54 @@ private fun glyphPreviewFrame(
     val context = LocalContext.current
     val activity = remember(context) { context.cardPreviewActivity() }
     val latestFinished by rememberUpdatedState(onFinished)
-    val activeJob = remember { arrayOfNulls<Job>(1) }
-    val frames = remember(playing, enabled, brightness, request) { MutableStateFlow(GlyphFrame.Off) }
+    // Only the current request can publish frames or finish its UI. Neither a
+    // previous feature nor a replaced request can reuse this attempt or flow.
+    val attempt = remember(playing, enabled, brightness, request, activity) { PreviewAttempt() }
+    val latestAttempt by rememberUpdatedState(attempt)
+    val frames = remember(attempt) { MutableStateFlow(GlyphFrame.Off) }
     val frame by frames.collectAsState()
 
-    DisposableEffect(activity) {
+    DisposableEffect(activity, attempt) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_DESTROY) {
-                activeJob[0]?.cancel()
-                latestFinished()
+                attempt.finish {
+                    frames.value = GlyphFrame.Off
+                    if (playing && latestAttempt === attempt) latestFinished()
+                }
+                attempt.cancelPlayback()
             }
         }
         activity?.lifecycle?.addObserver(observer)
         onDispose {
-            activeJob[0]?.cancel()
+            attempt.dispose()
             activity?.lifecycle?.removeObserver(observer)
         }
     }
-    LaunchedEffect(frames, activity) {
+    LaunchedEffect(attempt) {
         if (!playing) return@LaunchedEffect
-        if (!enabled || activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true) {
-            latestFinished()
-            return@LaunchedEffect
-        }
-        val job = currentCoroutineContext()[Job]
-        activeJob[0] = job
         try {
-            play(context) { frames.value = it }
-            latestFinished()
+            if (!enabled || activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true) {
+                return@LaunchedEffect
+            }
+            runForegroundGlyphPreview(context, attempt) {
+                play(context) { next -> attempt.publish { frames.value = next } }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("GlyphCardPreview", "Preview failed", e)
-            Toast.makeText(context, "Unable to play Glyph preview", Toast.LENGTH_SHORT).show()
-            latestFinished()
+            attempt.finish {
+                frames.value = GlyphFrame.Off
+                if (latestAttempt === attempt) {
+                    Log.w("GlyphCardPreview", "Preview failed", e)
+                    Toast.makeText(context, "Unable to play Glyph preview", Toast.LENGTH_SHORT).show()
+                    latestFinished()
+                }
+            }
         } finally {
-            frames.value = GlyphFrame.Off
-            if (activeJob[0] === job) activeJob[0] = null
+            attempt.finish {
+                frames.value = GlyphFrame.Off
+                if (latestAttempt === attempt) latestFinished()
+            }
         }
     }
     return if (playing && enabled) frame else null
@@ -169,3 +178,18 @@ private tailrec fun Context.cardPreviewActivity(): ComponentActivity? = when (th
 /** Indicator and CSV previews use exactly the same channel projection. */
 internal fun GlyphFrame.indicatorPreviewLevels(brightness: Float): GlyphPreviewLevels =
     toPreviewLevels(brightness)
+
+/** Pending settings commits must not start a new preview after a window has paused. */
+@Composable
+internal fun OnGlyphPreviewPause(onPause: () -> Unit) {
+    val context = LocalContext.current
+    val activity = remember(context) { context.cardPreviewActivity() }
+    val latestPause by rememberUpdatedState(onPause)
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_DESTROY) latestPause()
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
+}

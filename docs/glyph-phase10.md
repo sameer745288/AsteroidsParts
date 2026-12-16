@@ -99,3 +99,29 @@ explicit preview playback, not live notification sound interception or exact
 Telecom synchronization. Notification runtime still uses configured patterns;
 ordinary tones without embedded animation are not automatically beat-matched.
 Native integration and measured audio-to-LED latency remain separate work.
+
+### Phase 12B.4: foreground preview isolation
+
+Every explicit card/picker request owns its own ephemeral frame stream and completion
+callback. A process-local foreground preview owner cancels superseded requests and
+serializes playback through cancellation/transport cleanup, including visual-only
+previews. Call reservation or cellular ringing cancels queued/preparing/playing
+requests. Pausing/disposal invalidates the attempt so late frames or completion
+cannot alter the next preview. No playback state is persisted. The existing
+feature settings remain the source of truth; picker drafts are applied only on
+Apply. The explicit Flip notification-animation option and notification inheritance
+continue to link their configured sources intentionally.
+
+Audio previews temporarily suppress music visualizer output, including when a
+visual-only preview remains active across a runtime-policy change. Fresh music
+input is required after the preview; other persistent source priorities are
+unchanged. Pending charging/progress auto-previews are cleared when leaving the
+window, and temporary volume/progress selections return to their normal preview
+source. Audio focus cleanup cannot prevent player/writer cleanup. A shared first-use
+cache sweep removes abandoned app-owned audio snapshots and new import scratch files,
+not unrelated cache contents. The old generic `audio-*.tmp` name is not swept.
+
+Foreground serialization intentionally waits for cleanup rather than admitting two
+owners if a provider, legacy transport or hardware operation blocks. Physical
+latency, provider blocking, and native driver fault handling remain qualification
+items; no native activation gates or ROM integration changes are introduced.

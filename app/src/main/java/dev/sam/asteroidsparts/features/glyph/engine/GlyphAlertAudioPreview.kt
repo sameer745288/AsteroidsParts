@@ -35,7 +35,7 @@ internal suspend fun playAlertAudioPreview(
     val snapshot = File(app.cacheDir, "glyph-alert-${UUID.randomUUID()}.tone")
     try {
         val (animation, hasAudio) = withContext(Dispatchers.IO) {
-            AlertToneCache.prepare(app.cacheDir)
+            previewCacheCleanup.prepare(app.cacheDir)
             val hasAudio = try {
                 snapshotDefaultTone(app, type, snapshot)
             } catch (cancelled: CancellationException) {
@@ -91,16 +91,4 @@ private suspend fun snapshotDefaultTone(context: Context, type: Int, target: Fil
         }
     }
     return true
-}
-
-/** Remove snapshots left by a previous process before this process creates any. */
-private object AlertToneCache {
-    private var prepared = false
-    @Synchronized fun prepare(cache: File) {
-        if (prepared) return
-        cache.listFiles()?.filter {
-            it.isFile && it.name.startsWith("glyph-alert-") && it.name.endsWith(".tone")
-        }?.forEach { it.delete() }
-        prepared = true
-    }
 }

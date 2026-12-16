@@ -36,6 +36,7 @@ import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import dev.sam.asteroidsparts.features.glyph.volume.VolumeIndicatorStylePreference
 import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
+import dev.sam.asteroidsparts.features.glyph.engine.OnGlyphPreviewPause
 import dev.sam.asteroidsparts.features.glyph.engine.indicatorPreviewLevels
 import dev.sam.asteroidsparts.ui.components.SettingsPreference
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
@@ -87,6 +88,12 @@ internal fun ProgressScreen(
             playing = true
         }
     }
+    OnGlyphPreviewPause {
+        requestedStrip = null
+        requestedDirection = null
+        playing = false
+        previewVolume = false
+    }
     val animationDirection = if (previewVolume) GlyphFillDirection.FORWARD else direction
     val previewStyle = settings.volumeIndicatorStyle.takeIf { previewVolume }
     val animation = remember(strip, previewVolume, animationDirection, previewStyle) {
@@ -95,6 +102,7 @@ internal fun ProgressScreen(
     }
     val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled && !pickingApps, brightness, animation) {
         playing = false
+        previewVolume = false
     }
     val idleFraction = if (glyphEnabled && (glyphProgress || volumeIndicator)) 0.6f else 0f
     val idleFrame = if (glyphProgress) GlyphGeneratedPatterns.indicatorLevel(progressStrip, idleFraction, direction)
@@ -136,7 +144,7 @@ internal fun ProgressScreen(
                 playing = playing,
                 previewEnabled = glyphEnabled,
                 onPreview = {
-                    if (playing) playing = false else { previewVolume = false; playing = true }
+                    if (playing) { playing = false; previewVolume = false } else { previewVolume = false; playing = true }
                 },
                 levels = (frame ?: idleFrame).indicatorPreviewLevels(brightness)
             )
@@ -209,7 +217,7 @@ internal fun ProgressScreen(
                     summary = if (playing && previewVolume) "Tap to stop" else "Play a rising and falling LED level",
                     index = 2, count = 3, enabled = glyphEnabled,
                     onClick = {
-                        if (playing && previewVolume) playing = false
+                        if (playing && previewVolume) { playing = false; previewVolume = false }
                         else { previewVolume = true; playing = true }
                     }
                 )

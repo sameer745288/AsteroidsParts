@@ -163,6 +163,8 @@ internal class GlyphController private constructor(context: Context) {
     val musicPresentationEpoch: Long get() = coordinator.musicPresentationEpoch
     fun canPresentMusic() = coordinator.canPresent(GlyphPersistentSource.MUSIC_VISUALIZATION)
 
+    suspend fun <T> withPreviewAudio(action: suspend () -> T): T = coordinator.withPreviewAudio(action)
+
     suspend fun playDiagnostic(action: suspend () -> Unit): GlyphPlaybackResult =
         coordinator.playDiagnostic(action)
 

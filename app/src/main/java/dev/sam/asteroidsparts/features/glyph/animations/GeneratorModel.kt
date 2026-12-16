@@ -100,7 +100,7 @@ internal class GeneratorModel(private val app: Application) : AndroidViewModel(a
         var retained = false
         try {
             clip = withContext(Dispatchers.IO) {
-                PreviewAudioCache.prepare(app.cacheDir)
+                previewCacheCleanup.prepare(app.cacheDir)
                 val document = if (input == 2) selected else RingtoneManager.getActualDefaultRingtoneUri(
                     app, if (input == 0) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION)
                 importAudio(app, requireNotNull(document) { "No tone selected" }, choice, projection, audio) {

@@ -39,12 +39,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphPreviewSource
+import dev.sam.asteroidsparts.features.glyph.engine.PreviewAttempt
+import dev.sam.asteroidsparts.features.glyph.engine.runForegroundGlyphPreview
 import dev.sam.asteroidsparts.features.glyph.engine.playGlyphPreview
 import dev.sam.asteroidsparts.features.glyph.engine.toPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
@@ -70,15 +70,17 @@ fun GlyphAnimationPickerScreen(
     notificationPattern: String = "Sharp",
     customPatterns: List<String> = emptyList()
 ) {
-    var draft by rememberSaveable(selectedPattern) { mutableStateOf(selectedPattern) }
-    var query by rememberSaveable { mutableStateOf("") }
+    var draft by rememberSaveable(title, assetCategory, selectedPattern) { mutableStateOf(selectedPattern) }
+    var query by rememberSaveable(title, assetCategory) { mutableStateOf("") }
     var previewPattern by remember { mutableStateOf<String?>(null) }
     var requestId by remember { mutableIntStateOf(0) }
     var previewStatus by remember { mutableStateOf<String?>(null) }
-    val activeJob = remember { arrayOfNulls<Job>(1) }
     val context = LocalContext.current
     val activity = remember(context) { context.previewActivity() }
-    val frames = remember(requestId) { MutableStateFlow(GlyphFrame.Off) }
+    val attempt = remember(activity, requestId, previewPattern, assetCategory, reversePreview,
+        notificationPattern, glyphEnabled, brightness) { PreviewAttempt() }
+    val latestAttempt by rememberUpdatedState(attempt)
+    val frames = remember(attempt) { MutableStateFlow(GlyphFrame.Off) }
     val frame by frames.collectAsState()
     val levels = frame.toPreviewLevels(brightness)
     val colors = MaterialTheme.colorScheme
@@ -98,14 +100,15 @@ fun GlyphAnimationPickerScreen(
 
     fun stopPreview() {
         requestId++
-        activeJob[0]?.cancel()
+        attempt.dispose()
+        frames.value = GlyphFrame.Off
         previewPattern = null
         previewStatus = null
     }
 
     fun startPreview(pattern: String) {
         requestId++
-        activeJob[0]?.cancel()
+        attempt.dispose()
         previewStatus = null
         previewPattern = if (glyphEnabled && pattern in allPatterns &&
             activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) pattern else null
@@ -116,39 +119,51 @@ fun GlyphAnimationPickerScreen(
     }
 
     // Do not continue physical previews while the activity loses the foreground.
-    DisposableEffect(activity) {
+    DisposableEffect(activity, attempt) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_DESTROY) stopPreview()
         }
         activity?.lifecycle?.addObserver(observer)
         onDispose {
-            activeJob[0]?.cancel()
+            attempt.dispose()
             activity?.lifecycle?.removeObserver(observer)
         }
     }
 
-    LaunchedEffect(requestId, previewPattern, glyphEnabled) {
+    LaunchedEffect(attempt) {
         val pattern = previewPattern ?: return@LaunchedEffect
-        if (!glyphEnabled) { stopPreview(); return@LaunchedEffect }
-        val request = requestId
-        val job = currentCoroutineContext()[Job]
-        activeJob[0] = job
+        if (!glyphEnabled || activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true) {
+            stopPreview()
+            return@LaunchedEffect
+        }
         try {
             val source = GlyphPreviewSource.resolve(assetCategory, pattern, notificationPattern)
             previewStatus = "Loading pattern…"
-            playGlyphPreview(context, source.path, reversePreview, source.forwardReverse,
-                onTransport = { physical ->
-                    if (requestId == request) previewStatus = if (physical) "Glyph preview" else "On-screen preview · hardware unavailable"
-                },
-                onFrame = { frames.value = it })
+            runForegroundGlyphPreview(context, attempt) {
+                playGlyphPreview(context, source.path, reversePreview, source.forwardReverse,
+                    onTransport = { physical -> attempt.publish {
+                        previewStatus = if (physical) "Glyph preview" else "On-screen preview · hardware unavailable"
+                    } },
+                    onFrame = { next -> attempt.publish { frames.value = next } })
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (requestId == request) previewStatus = "Preview failed: ${e.message ?: e.javaClass.simpleName}"
+            attempt.finish {
+                frames.value = GlyphFrame.Off
+                if (latestAttempt === attempt) {
+                    previewStatus = "Preview failed: ${e.message ?: e.javaClass.simpleName}"
+                    previewPattern = null
+                }
+            }
         } finally {
-            frames.value = GlyphFrame.Off
-            if (activeJob[0] === job) activeJob[0] = null
-            if (requestId == request && previewPattern == pattern) previewPattern = null
+            attempt.finish {
+                frames.value = GlyphFrame.Off
+                if (latestAttempt === attempt) {
+                    previewPattern = null
+                    previewStatus = null
+                }
+            }
         }
     }
 

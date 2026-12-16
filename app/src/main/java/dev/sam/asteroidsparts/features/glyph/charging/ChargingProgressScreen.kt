@@ -16,6 +16,7 @@ import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphGeneratedPatterns
 import dev.sam.asteroidsparts.features.glyph.engine.glyphGeneratedPreviewFrame
+import dev.sam.asteroidsparts.features.glyph.engine.OnGlyphPreviewPause
 import dev.sam.asteroidsparts.features.glyph.engine.indicatorPreviewLevels
 import kotlin.math.roundToInt
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
@@ -73,8 +74,14 @@ internal fun ChargingProgressScreen(
             }
         }
     }
+    OnGlyphPreviewPause {
+        requestedStrip = null
+        requestedDirection = null
+        playing = false
+        previewProgress = false
+    }
     val animation = remember(strip, direction) { GlyphGeneratedPatterns.progress(strip, direction) }
-    val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled && !pickingApps, brightness, animation) { playing = false }
+    val frame = glyphGeneratedPreviewFrame(playing, glyphEnabled && !pickingApps, brightness, animation) { playing = false; previewProgress = false }
     val idleFrame = GlyphGeneratedPatterns.level(strip, if (glyphEnabled && (batteryLevel || glyphProgress)) 0.6f else 0f, direction)
     val demoLevel = ((frame ?: idleFrame).let { strip.fraction(it) } * 100).roundToInt()
     val colors = MaterialTheme.colorScheme
@@ -113,7 +120,7 @@ internal fun ChargingProgressScreen(
                     brightness = brightness,
                     playing = playing,
                     previewEnabled = glyphEnabled,
-                    onPreview = { playing = !playing },
+                    onPreview = { if (playing) { playing = false; previewProgress = false } else { previewProgress = false; playing = true } },
                     levels = (frame ?: idleFrame).indicatorPreviewLevels(brightness)
                 )
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp),

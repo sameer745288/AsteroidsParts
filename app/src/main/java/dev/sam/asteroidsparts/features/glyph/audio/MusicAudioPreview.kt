@@ -58,7 +58,7 @@ internal fun MusicAudioPreview(enabled: Boolean, glyphEnabled: Boolean, brightne
     val analysis = rememberMusicAnalysis(MusicLiveState.state)
     val status by rememberMusicUiStatus(owner, analysis)
     var playing by remember { mutableStateOf(false) }
-    val demoFrames = remember { MutableStateFlow<GlyphFrame?>(null) }
+    val demoFrames = remember(mode, style) { MutableStateFlow<GlyphFrame?>(null) }
     val latestStop by rememberUpdatedState({ playing = false })
     val loader = remember(scope) {
         MusicDemoLoader(scope, onFailure = { error ->
@@ -108,11 +108,14 @@ internal fun rememberMusicUiStatus(owner: LifecycleOwner?, analysis: Flow<MusicL
 @Composable
 internal fun rememberMusicPhoneFrame(owner: LifecycleOwner?, source: Flow<MusicLiveSnapshot>,
     mode: MusicVisualizationMode, style: MusicAnimationStyle, epoch: Long,
-): State<GlyphFrame> = produceState(GlyphFrame.Off, owner, source, mode, style, epoch) {
-    owner?.lifecycle?.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-        try {
-            source.musicUiFrames(mode, style, epoch, SystemClock::elapsedRealtime).collect { value = it }
-        } finally { value = GlyphFrame.Off }
+): State<GlyphFrame> = key(owner, source, mode, style, epoch) {
+    // produceState retains its State across input changes unless the composition is keyed.
+    produceState(GlyphFrame.Off) {
+        owner?.lifecycle?.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                source.musicUiFrames(mode, style, epoch, SystemClock::elapsedRealtime).collect { value = it }
+            } finally { value = GlyphFrame.Off }
+        }
     }
 }
 

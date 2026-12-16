@@ -60,12 +60,16 @@ internal class GlyphPlaybackCoordinator(
     // suspended by an admitted event, but it never makes tryPlay report "busy".
     private val transientLock = Mutex()
     private val transientActive = MutableStateFlow(false)
+    private val previewAudioActive = MutableStateFlow(false)
+    private val previewAudioLock = Mutex()
+    private val previewMusicLock = Any()
     @Volatile private var musicReleaseReason = "released"
     fun musicCloseReason(brightness: Long = 0): String = when {
         policy.value !is GlyphRuntimePolicy.Allowed -> "policy_blocked"
         brightness > 0 && (policy.value as? GlyphRuntimePolicy.Allowed)?.brightnessLevel?.toLong() != brightness -> "brightness_changed"
         callPending.value -> "call_preemption"
         transientActive.value -> "temporary_animation"
+        previewAudioActive.value -> "preview_audio"
         persistentFrames.value.keys.any { it.ordinal < GlyphPersistentSource.MUSIC_VISUALIZATION.ordinal } -> "higher_persistent"
         else -> musicReleaseReason
     }
@@ -131,13 +135,33 @@ internal class GlyphPlaybackCoordinator(
     /** Availability ignores this source's own request, so an absent music frame can resume. */
     fun canPresent(source: GlyphPersistentSource): Boolean =
         policy.value is GlyphRuntimePolicy.Allowed && !callPending.value && !transientActive.value &&
+            !(source == GlyphPersistentSource.MUSIC_VISUALIZATION && previewAudioActive.value) &&
             persistentFrames.value.none { (key, request) -> key.ordinal < source.ordinal && request.eligible(nowMillis()) }
 
     fun presentationState(source: GlyphPersistentSource): Flow<GlyphPresentationState> =
-        combine(persistentFrames, policy, callPending, transientActive, musicEpoch) { frames, runtime, call, transient, epoch ->
+        combine(persistentFrames, policy, callPending,
+            combine(transientActive, previewAudioActive) { transient, audio ->
+                transient || (audio && source == GlyphPersistentSource.MUSIC_VISUALIZATION)
+            }, musicEpoch) { frames, runtime, call, transient, epoch ->
             GlyphPresentationState(runtime is GlyphRuntimePolicy.Allowed && !call && !transient &&
                 frames.none { (key, request) -> key.ordinal < source.ordinal && request.eligible(nowMillis()) }, epoch)
         }.distinctUntilChanged()
+
+    /** Preview audio belongs to its own animation, not the global music mix.
+     * Even a screen-only preview must not create physical music output if policy
+     * changes mid-playback. No hardware lease or other priority is acquired here. */
+    suspend fun <T> withPreviewAudio(action: suspend () -> T): T = previewAudioLock.withLock {
+        synchronized(previewMusicLock) {
+            previewAudioActive.value = true
+            discardMusicFrame("preview_audio")
+        }
+        try { action() } finally {
+            synchronized(previewMusicLock) {
+                discardMusicFrame("preview_audio_ended")
+                previewAudioActive.value = false
+            }
+        }
+    }
 
     private fun discardMusicFrame(reason: String) {
         musicReleaseReason = reason
@@ -159,6 +183,15 @@ internal class GlyphPlaybackCoordinator(
         require(!keepOff || source == GlyphPersistentSource.MUSIC_VISUALIZATION)
         require(expiresAtMs == null || source == GlyphPersistentSource.VOLUME_INDICATOR || source == torch)
         require(source != torch || frame == null || expiresAtMs != null)
+        // Serialize music publication with preview suppression edges, after policy
+        // refresh (which may call back into this controller) has completed.
+        if (source == GlyphPersistentSource.MUSIC_VISUALIZATION) synchronized(previewMusicLock) {
+            updatePersistentFrame(source, frame, keepOff, releaseReason, expiresAtMs)
+        } else updatePersistentFrame(source, frame, keepOff, releaseReason, expiresAtMs)
+    }
+
+    private fun updatePersistentFrame(source: GlyphPersistentSource, frame: GlyphFrame?, keepOff: Boolean,
+        releaseReason: String, expiresAtMs: Long?) {
         if (source == GlyphPersistentSource.MUSIC_VISUALIZATION && frame == null &&
             GlyphPersistentSource.MUSIC_VISUALIZATION in persistentFrames.value) musicReleaseReason = releaseReason
         // Never retain hidden music pulses for restoration. The monitor must publish fresh input.
@@ -188,11 +221,13 @@ internal class GlyphPlaybackCoordinator(
 
     private fun desiredOutput(
         frames: Map<GlyphPersistentSource, Request>, runtime: GlyphRuntimePolicy,
-        call: Boolean, transient: Boolean,
+        call: Boolean, transient: Boolean, previewAudio: Boolean,
     ): GlyphPersistentOutput? {
         if (call || transient || runtime !is GlyphRuntimePolicy.Allowed) return null
         val now = nowMillis()
-        val source = GlyphPersistentSource.entries.firstOrNull { frames[it]?.eligible(now) == true } ?: return null
+        val source = GlyphPersistentSource.entries.firstOrNull {
+            frames[it]?.eligible(now) == true && !(previewAudio && it == GlyphPersistentSource.MUSIC_VISUALIZATION)
+        } ?: return null
         val request = checkNotNull(frames[source])
         return GlyphPersistentOutput(source, request.frame, runtime.brightnessLevel, request.expiresAtMs)
     }
@@ -215,9 +250,10 @@ internal class GlyphPlaybackCoordinator(
                 clearTorch()
             }
         }
-        val targets = combine(persistentFrames, observed, callPending, transientActive, transportEpoch) {
-                frames, runtime, call, transient, epoch ->
-            desiredOutput(frames, runtime, call, transient) to epoch
+        val activity = combine(transientActive, previewAudioActive) { transient, audio -> transient to audio }
+        val targets = combine(persistentFrames, observed, callPending, activity, transportEpoch) {
+                frames, runtime, call, active, epoch ->
+            desiredOutput(frames, runtime, call, active.first, active.second) to epoch
         }
         targets.map { (output, epoch) -> output?.session() to epoch }
             .distinctUntilChanged().collectLatest { (session, epoch) ->
@@ -231,7 +267,7 @@ internal class GlyphPlaybackCoordinator(
                 val failed = outputLock.withLock {
                     checkDeadline()
                     if (epoch != transportEpoch.value || session != desiredOutput(persistentFrames.value, policy.value,
-                            callPending.value, transientActive.value)?.session()) return@withLock false
+                            callPending.value, transientActive.value, previewAudioActive.value)?.session()) return@withLock false
                     try {
                         // Cold flow: start from the latest request after acquiring the lock.
                         // The outer collector cancels the session if the owner changes.

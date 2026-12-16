@@ -7,18 +7,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.roundToInt
 
-/** Only one result per model is retained. Remove orphaned preview files on the
- * first generation in this process (the app has no secondary process). */
-internal object PreviewAudioCache {
-    private var prepared = false
-    @Synchronized fun prepare(cache: File) {
-        if (prepared) return
-        cache.listFiles()?.filter { it.isFile && it.name.startsWith("glyph-preview-") && it.name.endsWith(".wav") }
-            ?.forEach { it.delete() }
-        prepared = true
-    }
-}
-
 /** Bounded private PCM16 WAV. Keep stereo channels, sample rate and decoded sample
  * count; float input is quantized only for audible preview. No extra decoder pass. */
 internal class PreviewWavWriter(file: File, val rate: Int, val channels: Int) : Closeable {

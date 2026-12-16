@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
+import android.util.Log
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphPlaybackResult
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
@@ -30,19 +31,21 @@ internal suspend fun playAudioGlyphPreview(
     val controller = GlyphController.get(app)
     val callActive = { controller.callReserved.value || controller.cellularRinging.value }
     if (callActive()) return@withContext
-    if (visualOnly) {
-        playAudioClock(app, audio, animation, VisualOnlyGlyphHardware, 1, callActive, onFrame)
-    } else {
-        val result = controller.play { level ->
-            withGlyphPreviewHardware(app) { hardware, _ ->
-                // Binding may take time. Don't start audio until the transport is ready.
-                if (controller.eligibleForOutput(level) && !callActive()) {
-                    playAudioClock(app, audio, animation, hardware, level, callActive, onFrame)
+    controller.withPreviewAudio {
+        if (visualOnly) {
+            playAudioClock(app, audio, animation, VisualOnlyGlyphHardware, 1, callActive, onFrame)
+        } else {
+            val result = controller.play { level ->
+                withGlyphPreviewHardware(app) { hardware, _ ->
+                    // Binding may take time. Don't start audio until the transport is ready.
+                    if (controller.eligibleForOutput(level) && !callActive()) {
+                        playAudioClock(app, audio, animation, hardware, level, callActive, onFrame)
+                    }
                 }
             }
-        }
-        if (result != GlyphPlaybackResult.Completed) {
-            Toast.makeText(app, "Glyph preview interrupted", Toast.LENGTH_SHORT).show()
+            if (result != GlyphPlaybackResult.Completed) {
+                Toast.makeText(app, "Glyph preview interrupted", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }
@@ -70,6 +73,13 @@ private suspend fun playAudioClock(
         }, Handler(Looper.getMainLooper())).build()
     val player = MediaPlayer()
     var focused = false
+    fun abandonFocus() {
+        if (!focused) return
+        focused = false
+        // Failure releasing audio focus must not skip writer cancellation or player release.
+        runCatching { manager.abandonAudioFocusRequest(focus) }
+            .onFailure { Log.w("GlyphAudioPreview", "Audio focus release failed", it) }
+    }
     var completed = false
     var failed = false
     try {
@@ -137,10 +147,7 @@ private suspend fun playAudioClock(
             } finally {
                 // Runs on Main before structured concurrency waits for IO cleanup.
                 runCatching { player.stop() }
-                if (focused) {
-                    manager.abandonAudioFocusRequest(focus)
-                    focused = false
-                }
+                abandonFocus()
                 pending.cancel()
                 writer.cancel()
                 onFrame(GlyphFrame.Off)
@@ -148,7 +155,7 @@ private suspend fun playAudioClock(
         }
     } finally {
         try { player.release() } finally {
-            if (focused) manager.abandonAudioFocusRequest(focus)
+            abandonFocus()
         }
     }
 }
