@@ -1,0 +1,7 @@
+Material Symbols used in app/src/main/res/drawable/ic_assist_*.xml
+Copyright Google LLC
+Licensed under the Apache License, Version 2.0.
+Source: https://github.com/google/material-design-icons/tree/master/symbols/web
+Rounded 24 px SVGs in <name>/materialsymbolsrounded/<name>_24px.svg
+were converted to Android VectorDrawable resources with the same path data.
+See material-symbols.LICENSE for the full license.

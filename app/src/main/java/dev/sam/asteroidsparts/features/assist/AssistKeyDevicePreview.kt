@@ -1,6 +1,6 @@
 package dev.sam.asteroidsparts.features.assist
 
-import android.provider.Settings
+import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -20,6 +21,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -28,16 +31,22 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.sam.asteroidsparts.R
+import dev.sam.asteroidsparts.features.actions.ActionSpec
+import kotlin.math.atan2
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.atan2
 
 private const val ART_WIDTH = 340f
 private const val ART_HEIGHT = 200f
@@ -90,17 +99,24 @@ internal fun AssistKeyDevicePreview(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     gesture: AssistGesture = AssistGesture.SINGLE,
-    action: AssistAction? = null
+    action: ActionSpec? = null,
+    actionLabel: String? = null,
+    appIcon: Bitmap? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
     val overview = action == null
-    val motionEnabled = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
-        }.getOrDefault(true)
+    val appPainter = if (action is ActionSpec.LaunchApp && appIcon != null) {
+        remember(appIcon) { BitmapPainter(appIcon.asImageBitmap(), filterQuality = FilterQuality.Medium) }
+    } else null
+    val actionPainter = when (action) {
+        ActionSpec.None -> painterResource(noAssistAction.icon)
+        is ActionSpec.Function -> painterResource(action.function.display().icon)
+        is ActionSpec.LaunchApp -> appPainter ?: painterResource(R.drawable.ic_assist_apps)
+        null -> null
     }
+    val motionEnabled = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
     val press = remember { Animatable(0f) }
     val ripple = remember { Animatable(0f) }
     var replay by remember { mutableIntStateOf(0) }
@@ -169,7 +185,7 @@ internal fun AssistKeyDevicePreview(
     val accessibility = if (overview) {
         "Phone right edge. Magnified Assist Key below the power button."
     } else {
-        "Assist Key gesture preview: ${gesture.label}, ${action?.label.orEmpty()}."
+        "Assist Key gesture preview: ${gesture.label}, ${actionLabel.orEmpty()}."
     }
     val replayModifier = if (!overview && enabled && motionEnabled) {
         Modifier.clickable(role = Role.Button, onClickLabel = "Replay Assist Key gesture") { replay++ }
@@ -186,8 +202,8 @@ internal fun AssistKeyDevicePreview(
             drawRect(palette.backdrop, Offset.Zero, Size(ART_WIDTH, ART_HEIGHT))
             if (overview) {
                 drawOverviewArtwork(palette, enabled)
-            } else {
-                drawGestureArtwork(palette, enabled, action, press.value, ripple.value)
+            } else if (actionPainter != null) {
+                drawGestureArtwork(palette, enabled, actionPainter, appPainter != null, press.value, ripple.value)
             }
         }
     }
@@ -250,7 +266,12 @@ private fun DrawScope.drawOverviewArtwork(p: AssistArtPalette, enabled: Boolean)
 }
 
 private fun DrawScope.drawGestureArtwork(
-    p: AssistArtPalette, enabled: Boolean, action: AssistAction?, press: Float, ripple: Float
+    p: AssistArtPalette,
+    enabled: Boolean,
+    icon: Painter,
+    fullColorIcon: Boolean,
+    press: Float,
+    ripple: Float,
 ) {
     drawPath(Path().apply {
         moveTo(305f, 0f); cubicTo(223f, 23f, 146f, 111f, 144f, 200f)
@@ -280,7 +301,25 @@ private fun DrawScope.drawGestureArtwork(
     val iconCenter = Offset(96f, 103f)
     scale(1f + inset * .06f, 1f + inset * .06f, pivot = iconCenter) {
         drawRoundRect(p.iconSurface, iconCenter - Offset(39f, 39f), Size(78f, 78f), CornerRadius(23f))
-        drawAssistSymbol(action, if (enabled) p.iconInk else p.outline.copy(alpha = .6f), iconCenter)
+        // VectorPainter caches at its draw size. Cancel only the artwork scale for the
+        // icon and rasterize in display pixels, keeping the chip and press transform intact.
+        val pixelsPerUnit = size.width / ART_WIDTH
+        val side = (if (fullColorIcon) 48f else 44f) * pixelsPerUnit
+        val intrinsic = icon.intrinsicSize
+        val fitted = intrinsic * (side / intrinsic.maxDimension)
+        translate(iconCenter.x, iconCenter.y) {
+            scale(1f / pixelsPerUnit, pivot = Offset.Zero) {
+                translate(-fitted.width / 2f, -fitted.height / 2f) {
+                    with(icon) {
+                        draw(
+                            size = fitted,
+                            alpha = if (enabled) 1f else .6f,
+                            colorFilter = if (fullColorIcon) null else ColorFilter.tint(p.iconInk),
+                        )
+                    }
+                }
+            }
+        }
     }
     if (enabled) {
         val rayAlpha = .65f + .35f * inset
@@ -443,41 +482,6 @@ private fun DrawScope.drawOverviewPhone(p: AssistArtPalette) {
             // Punch-hole camera follows the projected screen centreline.
             drawOval(p.outline, Offset(156f, 62f), Size(11f, 12f))
 
-        }
-    }
-}
-
-private fun DrawScope.drawAssistSymbol(action: AssistAction?, ink: Color, c: Offset) {
-    val stroke = Stroke(width = 3f, cap = StrokeCap.Round)
-    fun at(x: Float, y: Float) = c + Offset(x, y)
-    when (action) {
-        AssistAction.WALLET -> {
-            drawRoundRect(ink, at(-20f, -13f), Size(40f, 26f), CornerRadius(5f), style = stroke)
-            drawLine(ink, at(-18f, -5f), at(18f, -5f), 3f, StrokeCap.Round)
-            drawLine(ink, at(5f, 6f), at(13f, 6f), 3f, StrokeCap.Round)
-        }
-        AssistAction.CAMERA -> {
-            val outline = Path().apply {
-                moveTo(c.x - 20f, c.y - 9f); lineTo(c.x - 10f, c.y - 9f)
-                lineTo(c.x - 6f, c.y - 15f); lineTo(c.x + 6f, c.y - 15f)
-                lineTo(c.x + 10f, c.y - 9f); lineTo(c.x + 20f, c.y - 9f)
-                lineTo(c.x + 20f, c.y + 15f); lineTo(c.x - 20f, c.y + 15f); close()
-            }
-            drawPath(outline, ink, style = stroke)
-            drawCircle(ink, 8f, at(0f, 3f), style = stroke)
-        }
-        AssistAction.NONE -> {
-            drawCircle(ink, 17f, c, style = stroke)
-            drawLine(ink, at(-12f, 12f), at(12f, -12f), 3f, StrokeCap.Round)
-        }
-        AssistAction.ASSISTANT, null -> {
-            val star = Path().apply {
-                moveTo(c.x, c.y - 21f); lineTo(c.x + 5f, c.y - 5f)
-                lineTo(c.x + 21f, c.y); lineTo(c.x + 5f, c.y + 5f)
-                lineTo(c.x, c.y + 21f); lineTo(c.x - 5f, c.y + 5f)
-                lineTo(c.x - 21f, c.y); lineTo(c.x - 5f, c.y - 5f); close()
-            }
-            drawPath(star, ink)
         }
     }
 }

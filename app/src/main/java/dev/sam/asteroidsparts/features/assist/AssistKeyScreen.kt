@@ -2,7 +2,6 @@ package dev.sam.asteroidsparts.features.assist
 
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,9 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,8 +23,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.sam.asteroidsparts.R
+import dev.sam.asteroidsparts.features.actions.ActionSpec
+import dev.sam.asteroidsparts.features.actions.apps.LauncherAppCatalogState
+import dev.sam.asteroidsparts.features.assist.data.AssistSettingsState
+import dev.sam.asteroidsparts.features.assist.gesture.AssistPressGesture
 import dev.sam.asteroidsparts.ui.theme.AsteroidsPartsTheme
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.ui.components.MainSwitchPreference
@@ -38,18 +42,12 @@ import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.SwitchPreference
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
-// These are UI preview identifiers, not Clover's real action IDs or settings keys.
-internal enum class AssistAction(val label: String, val description: String) {
-    WALLET("Open Wallet", "Quickly access your wallet"),
-    CAMERA("Open Camera", "Quickly open the camera"),
-    ASSISTANT("Voice Assistant", "Open your digital assistant"),
-    NONE("No action", "Do not launch an action")
-}
+internal enum class AssistGesture(private val title: Int, val press: AssistPressGesture) {
+    SINGLE(R.string.assist_single, AssistPressGesture.SINGLE),
+    DOUBLE(R.string.assist_double, AssistPressGesture.DOUBLE),
+    LONG(R.string.assist_long, AssistPressGesture.LONG);
 
-internal enum class AssistGesture(val label: String, val defaultAction: AssistAction) {
-    SINGLE("Single press", AssistAction.WALLET),
-    DOUBLE("Double press", AssistAction.CAMERA),
-    LONG("Long press", AssistAction.ASSISTANT)
+    val label: String @Composable get() = stringResource(title)
 }
 
 private enum class AssistOption(val title: String, val summary: String) {
@@ -60,92 +58,85 @@ private enum class AssistOption(val title: String, val summary: String) {
     HAPTICS("Vibrate on press", "Provide haptic feedback when an action is triggered")
 }
 
-// Deliberately app-private. Replace with the verified Clover settings adapter later.
-private class AssistPreviewStore(private val prefs: SharedPreferences) {
-    val enabled = mutableStateOf(prefs.getBoolean("enabled", true))
-    val actions = mutableStateMapOf<AssistGesture, AssistAction>()
-    val options = mutableStateMapOf<AssistOption, Boolean>()
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> refresh() }
-
-    init { refresh() }
-
-    fun start() { prefs.registerOnSharedPreferenceChangeListener(listener); refresh() }
-    fun stop() { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-
-    private fun refresh() {
-        enabled.value = prefs.getBoolean("enabled", true)
-        AssistGesture.entries.forEach { gesture ->
-            val stored = prefs.getString("action_${gesture.name}", null)
-            actions[gesture] = AssistAction.entries.firstOrNull { it.name == stored } ?: gesture.defaultAction
-        }
-        AssistOption.entries.forEach { option ->
-            options[option] = prefs.getBoolean("option_${option.name}", true)
-        }
-    }
-
-    fun setEnabled(value: Boolean) {
-        prefs.edit().putBoolean("enabled", value).apply()
-        refresh()
-    }
-    fun setAction(gesture: AssistGesture, action: AssistAction) {
-        prefs.edit().putString("action_${gesture.name}", action.name).apply()
-        refresh()
-    }
-    fun setOption(option: AssistOption, value: Boolean) {
-        prefs.edit().putBoolean("option_${option.name}", value).apply()
-        refresh()
-    }
-}
-
 @Composable
-private fun rememberAssistPreviewStore(): AssistPreviewStore {
-    val context = LocalContext.current.applicationContext
-    val store = remember(context) {
-        AssistPreviewStore(context.getSharedPreferences("assist_ui_preview", Context.MODE_PRIVATE))
-    }
-    DisposableEffect(store) {
-        store.start()
-        onDispose { store.stop() }
-    }
-    return store
-}
+internal fun AssistKeyScreen(
+    model: AssistSettingsModel,
+    onBack: () -> Unit,
+    onGestureClick: (AssistGesture) -> Unit,
+) {
+    val state by model.settings.collectAsStateWithLifecycle()
+    val snackbar = rememberAssistSnackbar(model.editor)
+    val settings = (state as? AssistSettingsState.Ready)?.settings
+    val enabled = settings?.enabled == true
+    val hasAppAssignment = settings?.let { saved ->
+        AssistPressGesture.entries.any { saved.assignment(it) is ActionSpec.LaunchApp }
+    } ?: false
+    val catalog = if (hasAppAssignment) {
+        model.launcherApps.state.collectAsStateWithLifecycle().value
+    } else LauncherAppCatalogState.Loading
+    val (options, setOption) = rememberAssistOptions()
 
-@Composable
-internal fun AssistKeyScreen(onBack: () -> Unit, onGestureClick: (AssistGesture) -> Unit) {
-    val store = rememberAssistPreviewStore()
-    val enabled = store.enabled.value
-
-    // SettingsPage already uses the shared collapsing Material toolbar, without BackHandler.
-    SettingsPage(title = "Assist Key", onBack = onBack) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            AssistKeyDevicePreview(enabled = enabled)
-            Text(
-                "Customize the Assist Key to quickly access your favorite actions.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-            MainSwitchPreference("Use Assist Key", enabled, store::setEnabled)
-            SettingsGroup("Gestures & actions") {
-                AssistGesture.entries.forEachIndexed { index, gesture ->
-                    AssistGestureRow(
-                        gesture = gesture,
-                        summary = (store.actions[gesture] ?: gesture.defaultAction).label,
-                        enabled = enabled, index = index, count = AssistGesture.entries.size,
-                        onClick = { onGestureClick(gesture) }
-                    )
+    SettingsPage(title = stringResource(R.string.assist_title), onBack = onBack) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                AssistKeyDevicePreview(enabled = enabled)
+                Text(
+                    stringResource(R.string.assist_integration),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+                MainSwitchPreference(
+                    title = stringResource(R.string.assist_master),
+                    checked = enabled,
+                    onCheckedChange = { if (settings != null) model.editor.toggleMaster(settings) },
+                    enabled = settings != null,
+                )
+                if (state == AssistSettingsState.Unavailable) AssistSettingsStatus(state)
+                SettingsGroup(stringResource(R.string.assist_gestures)) {
+                    AssistGesture.entries.forEachIndexed { index, gesture ->
+                        AssistGestureRow(
+                            gesture = gesture,
+                            summary = settings?.assignment(gesture.press)?.summary(catalog)
+                                ?: stringResource(if (state == AssistSettingsState.Loading) R.string.assist_loading else R.string.assist_unavailable),
+                            enabled = enabled,
+                            index = index, count = AssistGesture.entries.size,
+                            onClick = { onGestureClick(gesture) }
+                        )
+                    }
                 }
+                AssistOptionsGroup("Context-aware actions", listOf(AssistOption.SILENCE, AssistOption.SHUTTER), options, enabled, setOption)
+                AssistOptionsGroup("Mistouch prevention & display", listOf(AssistOption.POCKET, AssistOption.SCREEN_OFF), options, enabled, setOption)
+                AssistOptionsGroup("Haptics", listOf(AssistOption.HAPTICS), options, enabled, setOption)
             }
-            AssistOptionsGroup("Context-aware actions", listOf(AssistOption.SILENCE, AssistOption.SHUTTER), store)
-            AssistOptionsGroup("Mistouch prevention & display", listOf(AssistOption.POCKET, AssistOption.SCREEN_OFF), store)
-            AssistOptionsGroup("Haptics", listOf(AssistOption.HAPTICS), store)
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
+}
+
+@Composable
+private fun rememberAssistOptions(): Pair<Map<AssistOption, Boolean>, (AssistOption, Boolean) -> Unit> {
+    val context = LocalContext.current.applicationContext
+    val prefs = remember(context) { context.getSharedPreferences("assist_ui_preview", Context.MODE_PRIVATE) }
+    val options = remember(prefs) { mutableStateMapOf<AssistOption, Boolean>() }
+    LifecycleStartEffect(prefs) {
+        fun refresh() {
+            AssistOption.entries.forEach { option ->
+                options[option] = prefs.getBoolean("option_${option.name}", true)
+            }
+        }
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key.startsWith("option_")) refresh()
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        refresh()
+        onStopOrDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return options to { option, value -> prefs.edit().putBoolean("option_${option.name}", value).apply() }
 }
 
 @Composable
@@ -177,7 +168,9 @@ private fun AssistGestureIcon(gesture: AssistGesture, enabled: Boolean) {
     val context = LocalContext.current
     // Keep the pastel gesture chips in the same tonal family as the artwork.
     // Light mode keeps its original roles; dark mode uses the light Monet pair.
-    val chipColors = if (isSystemInDarkTheme()) dynamicLightColorScheme(context) else colors
+    val chipColors = if (isSystemInDarkTheme()) {
+        remember(context, colors) { dynamicLightColorScheme(context) }
+    } else colors
     val ink = chipColors.onSecondaryContainer.copy(alpha = if (enabled) 1f else .38f)
     Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
         .background(chipColors.secondaryContainer), contentAlignment = Alignment.Center) {
@@ -197,14 +190,20 @@ private fun AssistGestureIcon(gesture: AssistGesture, enabled: Boolean) {
 }
 
 @Composable
-private fun AssistOptionsGroup(title: String, options: List<AssistOption>, store: AssistPreviewStore) {
+private fun AssistOptionsGroup(
+    title: String,
+    options: List<AssistOption>,
+    values: Map<AssistOption, Boolean>,
+    enabled: Boolean,
+    setOption: (AssistOption, Boolean) -> Unit,
+) {
     SettingsGroup(title) {
         options.forEachIndexed { index, option ->
             SwitchPreference(
                 title = option.title, summary = option.summary,
-                checked = store.options[option] ?: true,
-                index = index, count = options.size, enabled = store.enabled.value,
-                onCheckedChange = { store.setOption(option, it) }
+                checked = values[option] ?: true,
+                index = index, count = options.size, enabled = enabled,
+                onCheckedChange = { setOption(option, it) }
             )
         }
     }
@@ -223,49 +222,9 @@ class AssistGestureActivity : ComponentActivity() {
         enableEdgeToEdge()
         val gesture = AssistGesture.entries.firstOrNull { it.name == getIntent().getStringExtra(EXTRA_GESTURE) }
         if (gesture == null) { finish(); return }
+        val model = ViewModelProvider(this)[AssistSettingsModel::class.java]
         setContent {
-            AsteroidsPartsTheme { AssistActionPicker(gesture, onBack = { finish() }) }
-        }
-    }
-}
-
-@Composable
-private fun AssistActionPicker(gesture: AssistGesture, onBack: () -> Unit) {
-    val store = rememberAssistPreviewStore()
-    val action = store.actions[gesture] ?: gesture.defaultAction
-    SettingsPage(title = gesture.label, onBack = onBack) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding)
-                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            AssistKeyDevicePreview(enabled = store.enabled.value, gesture = gesture, action = action)
-            Text("Choose what happens when you use this gesture.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp))
-            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SettingsGroup("Actions") {
-                    AssistAction.entries.forEachIndexed { index, candidate ->
-                        val selected = candidate == action
-                        Row(
-                            Modifier.fillMaxWidth().clip(preferenceShape(index, AssistAction.entries.size))
-                                .background(MaterialTheme.colorScheme.settingsPreferenceBackground)
-                                .selectable(selected = selected, enabled = store.enabled.value, role = Role.RadioButton,
-                                    onClick = { store.setAction(gesture, candidate) })
-                                .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            RadioButton(selected = selected, onClick = null, enabled = store.enabled.value)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(candidate.label, style = MaterialTheme.typography.titleMedium)
-                                Text(candidate.description, style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
+            AsteroidsPartsTheme { AssistActionPicker(gesture, model, onBack = { finish() }) }
         }
     }
 }

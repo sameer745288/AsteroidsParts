@@ -33,6 +33,10 @@ internal fun launcherAppCatalog(context: Context, scope: CoroutineScope): Launch
 private class AndroidLauncherApps(private val context: Context) : LauncherAppSource<Bitmap> {
     private val pm = context.packageManager
 
+    // Published only after a complete discovery pass. Keep the exact resolved alias and
+    // its icon metadata, without retaining any Drawable or querying again per row.
+    @Volatile private var matches: Map<LauncherComponent, ResolveInfo> = emptyMap()
+
     override fun changes(): Flow<Unit> = callbackFlow {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -63,34 +67,42 @@ private class AndroidLauncherApps(private val context: Context) : LauncherAppSou
         }
     }.buffer(Channel.CONFLATED)
 
+    override fun releaseIcons() {
+        matches = emptyMap()
+    }
+
     override fun list(): List<LauncherApp> {
         val appLabels = mutableMapOf<String, String>()
-        return launchers().map { match ->
+        val resolved = mutableMapOf<LauncherComponent, ResolveInfo>()
+        val apps = launchers().map { match ->
             val activity = match.activityInfo
             val component = LauncherComponent(activity.packageName, activity.name)
+            resolved.putIfAbsent(component, match)
             val label = appLabels.getOrPut(component.packageName) {
                 activity.applicationInfo.loadLabel(pm).toString().ifBlank { component.packageName }
             }
             val launcherLabel = match.loadLabel(pm).toString().takeIf { it.isNotBlank() && it != label }
             LauncherApp(component, label, launcherLabel)
         }
+        matches = resolved
+        return apps
     }
 
     override fun loadIcon(component: LauncherComponent): Bitmap? {
-        val match = launchers(component.packageName).firstOrNull {
-            it.activityInfo.name == component.className
-        } ?: return null
+        val match = matches[component] ?: return null
         val size = (48 * context.resources.displayMetrics.density).roundToInt().coerceIn(1, 192)
         return try {
-            match.loadIcon(pm).toBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val drawable = match.loadIcon(pm)
+            val (width, height) = launcherIconSize(drawable.intrinsicWidth, drawable.intrinsicHeight, size)
+            // Draw the complete drawable so Android applies the adaptive icon mask.
+            drawable.toBitmap(width, height, Bitmap.Config.ARGB_8888).also { it.prepareToDraw() }
         } catch (_: Resources.NotFoundException) {
             null
         }
     }
 
-    private fun launchers(packageName: String? = null): List<ResolveInfo> {
+    private fun launchers(): List<ResolveInfo> {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        if (packageName != null) launcher.setPackage(packageName)
         // PackageManager applies effective enabled state for the context's user.
         return pm.queryIntentActivities(launcher, PackageManager.ResolveInfoFlags.of(0L))
             .filter { match ->
@@ -101,4 +113,10 @@ private class AndroidLauncherApps(private val context: Context) : LauncherAppSou
                         context.checkSelfPermission(activity.permission) == PackageManager.PERMISSION_GRANTED)
             }
     }
+}
+
+internal fun launcherIconSize(width: Int, height: Int, bound: Int): Pair<Int, Int> {
+    if (width <= 0 || height <= 0 || width == height) return bound to bound
+    val scale = bound.toDouble() / maxOf(width, height)
+    return (width * scale).roundToInt().coerceAtLeast(1) to (height * scale).roundToInt().coerceAtLeast(1)
 }

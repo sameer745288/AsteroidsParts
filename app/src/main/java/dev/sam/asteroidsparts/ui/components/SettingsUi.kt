@@ -287,7 +287,8 @@ private fun PreferenceText(
 fun MainSwitchPreference(
     title: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -300,6 +301,7 @@ fun MainSwitchPreference(
                 .fillMaxWidth()
                 .toggleable(
                     value = checked,
+                    enabled = enabled,
                     role = Role.Switch,
                     onValueChange = onCheckedChange
                 )
@@ -315,7 +317,8 @@ fun MainSwitchPreference(
             Spacer(Modifier.width(12.dp))
             Switch(
                 checked = checked,
-                onCheckedChange = null
+                onCheckedChange = null,
+                enabled = enabled,
             )
         }
     }

@@ -5,11 +5,13 @@ import dev.sam.asteroidsparts.features.actions.LauncherComponent
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
@@ -59,6 +61,7 @@ class LauncherAppCatalogTest {
         val stock = app("Settings", "com.android.settings")
         val snapshot = LauncherAppSnapshot(listOf(stock, app), Locale.US, 1)
         assertEquals(listOf(app), snapshot.search("  åLAND  "))
+        assertEquals(listOf(app), snapshot.search(" route SHORTCUT "))
         assertEquals(emptyList<LauncherApp>(), snapshot.search("missing"))
         assertEquals(emptyList<LauncherApp>(), snapshot.search("dev.maps"))
         assertSame(snapshot.entries, snapshot.search(" "))
@@ -176,6 +179,112 @@ class LauncherAppCatalogTest {
         }
     }
 
+    @Test fun retryRecoversFromLoadErrorWithoutLeakingPackageObservation() = runBlocking {
+        withTimeout(5_000) {
+            val source = FakeApps(listOf(app("Camera", "dev.camera"))).apply { failQuery = true }
+            val job = SupervisorJob()
+            val catalog = LauncherAppCatalog(source, CoroutineScope(job + Dispatchers.Default))
+            val first = launch { catalog.state.collect {} }
+            try {
+                catalog.state.first { it == LauncherAppCatalogState.Error }
+                assertEquals(1, source.subscriptions.value)
+                source.failQuery = false
+                catalog.retry()
+                assertEquals("Camera", catalog.ready().entries.single().appLabel)
+                assertEquals(1, source.subscriptions.value)
+                first.cancelAndJoin()
+                source.subscriptions.first { it == 0 }
+                catalog.state.first { it == LauncherAppCatalogState.Loading }
+
+                val reopened = launch { catalog.state.collect {} }
+                catalog.ready()
+                assertEquals(1, source.subscriptions.value)
+                assertEquals(3, source.listCalls.get())
+                reopened.cancelAndJoin()
+                assertEquals(0, source.subscriptions.first { it == 0 })
+            } finally {
+                first.cancelAndJoin()
+                job.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test fun replacementDuringIconLoadRejectsOldResult() = runBlocking {
+        withTimeout(5_000) {
+            val app = app("Camera", "dev.camera")
+            val entered = CompletableDeferred<Unit>()
+            val finish = CompletableDeferred<Unit>()
+            val source = FakeApps(listOf(app))
+            val slowIcons = object : LauncherAppSource<String> by source {
+                override fun loadIcon(component: LauncherComponent): String? {
+                    entered.complete(Unit)
+                    runBlocking { finish.await() }
+                    return source.loadIcon(component)
+                }
+            }
+            val job = SupervisorJob()
+            val catalog = LauncherAppCatalog(slowIcons, CoroutineScope(job + Dispatchers.Default))
+            val subscription = launch { catalog.state.collect {} }
+            try {
+                val first = catalog.ready()
+                val oldIcon = async { catalog.loadIcon(first, app.component) }
+                try {
+                    entered.await()
+                    source.refresh()
+                    val replacement = catalog.ready { it !== first }
+                    finish.complete(Unit)
+                    assertNull(oldIcon.await())
+                    assertEquals("icon 1", catalog.loadIcon(replacement, app.component))
+                } finally {
+                    finish.complete(Unit)
+                }
+            } finally {
+                subscription.cancelAndJoin()
+                job.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test fun retainedSessionSharesRowsAndPreviewUntilPackageRefreshOrStop() = runBlocking {
+        withTimeout(5_000) {
+            val alias = app("Camera", "dev.camera", "Quick", "Quick capture")
+            val source = FakeApps(listOf(alias))
+            val retained = MutableStateFlow(false)
+            val indexed = object : LauncherAppSource<String> by source {
+                override fun list(): List<LauncherApp> = source.list().also { retained.value = true }
+                override fun releaseIcons() { retained.value = false }
+            }
+            val job = SupervisorJob()
+            val catalog = LauncherAppCatalog(indexed, CoroutineScope(job + Dispatchers.Default))
+            val session = launch(start = CoroutineStart.UNDISPATCHED) { catalog.state.collect {} }
+            try {
+                val first = catalog.ready()
+                repeat(6) {
+                    val snapshot = catalog.ready()
+                    assertSame(first, snapshot)
+                    val result = snapshot.search("quick").single()
+                    assertEquals("icon 0", catalog.loadIcon(snapshot, result.component))
+                    assertEquals("icon 0", catalog.cachedIcon(snapshot, alias.component))
+                }
+                assertEquals(1, source.listCalls.get())
+                assertEquals(1, source.iconLoads.get())
+                assertEquals(1, source.subscriptions.value)
+                source.refresh()
+                val second = catalog.ready { it !== first }
+                assertNull(catalog.cachedIcon(first, alias.component))
+                assertNull(catalog.cachedIcon(second, alias.component))
+                assertEquals("icon 1", catalog.loadIcon(second, alias.component))
+                assertTrue(retained.value)
+                session.cancelAndJoin()
+                retained.first { !it }
+                assertEquals(0, source.subscriptions.value)
+                assertNull(catalog.cachedIcon(second, alias.component))
+            } finally {
+                job.cancelAndJoin()
+            }
+        }
+    }
+
     private suspend fun LauncherAppCatalog<String>.ready(
         predicate: (LauncherAppSnapshot) -> Boolean = { true },
     ) = state.filterIsInstance<LauncherAppCatalogState.Ready>().first { predicate(it.snapshot) }.snapshot
@@ -189,6 +298,7 @@ class LauncherAppCatalogTest {
         val listCalls = AtomicInteger()
         val iconLoads = AtomicInteger()
         @Volatile var allowQuery = true
+        @Volatile var failQuery = false
         @Volatile var listThread: Thread? = null
         @Volatile var iconThread: Thread? = null
 
@@ -203,6 +313,7 @@ class LauncherAppCatalogTest {
             listThread = Thread.currentThread()
             listCalls.incrementAndGet()
             if (!allowQuery) throw SecurityException("launcher query denied")
+            if (failQuery) error("launcher temporarily unavailable")
             return apps
         }
 
