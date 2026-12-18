@@ -1,7 +1,8 @@
 package dev.sam.asteroidsparts.features.assist
 
 import android.graphics.Bitmap
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,9 +16,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
@@ -49,11 +52,10 @@ import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
-import kotlin.math.abs
-import kotlinx.coroutines.Dispatchers
+import dev.sam.asteroidsparts.ui.theme.settingsSheetBackground
+import dev.sam.asteroidsparts.ui.theme.settingsSheetPreferenceBackground
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun rememberAssistSnackbar(editor: AssistSettingsEditor): SnackbarHostState {
@@ -83,8 +85,14 @@ internal fun AssistActionPicker(
     val functionsScroll = rememberLazyListState()
     val appsScroll = rememberLazyListState()
     val searchText = rememberTextFieldState()
-    val searchState = rememberSearchBarState()
+    val query = remember(searchText) { derivedStateOf { searchText.text.toString().trim() } }
+    val searchMotion = MaterialTheme.motionScheme
+    val searchState = rememberContainedSearchBarState(
+        animationSpecForContentFadeIn = searchMotion.fastEffectsSpec(),
+        animationSpecForContentFadeOut = searchMotion.fastEffectsSpec(),
+    )
     val scope = rememberCoroutineScope()
+    val motionEnabled = scope.coroutineContext[MotionDurationScale]?.scaleFactor != 0f
 
     SettingsPage(gesture.label, onBack) { padding ->
         if (action == null) {
@@ -107,16 +115,14 @@ internal fun AssistActionPicker(
         val snapshot = (apps as? LauncherAppCatalogState.Ready)?.snapshot
         val enabled = settings.enabled
 
-        // Switch the only body at the fade minimum. Only its layer reads every frame.
-        val progress = animateFloatAsState(
-            targetValue = if (tab == AssistPickerTab.Apps) 1f else 0f,
-            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-            label = "Assist picker section",
-        )
-        val showApps by remember(progress) { derivedStateOf { progress.value >= .5f } }
-        val outgoing = showApps != (tab == AssistPickerTab.Apps)
+        // The destination is usable on the first frame. Only its drawing fades in.
+        val showApps = tab == AssistPickerTab.Apps
+        val sectionAlpha = remember(tab, motionEnabled) { Animatable(if (motionEnabled) .8f else 1f) }
+        LaunchedEffect(sectionAlpha) {
+            sectionAlpha.animateTo(1f, tween(durationMillis = 120))
+        }
         val currentAction by rememberUpdatedState(action)
-        val canAssign by rememberUpdatedState(enabled && !outgoing)
+        val canAssign by rememberUpdatedState(enabled)
         val onAssign: (ActionSpec) -> Unit = remember(model, gesture) {
             { candidate ->
                 if (canAssign && candidate != currentAction) {
@@ -124,15 +130,24 @@ internal fun AssistActionPicker(
                 }
             }
         }
-        val results = if (showApps && snapshot != null) {
-            filteredApps(snapshot, searchText.text.toString())
-        } else emptyList()
+        val results = if (showApps && snapshot != null) rememberFilteredApps(snapshot, query) else null
+        val colors = MaterialTheme.colorScheme
+        val fieldColor = colors.settingsSheetPreferenceBackground
+        val searchColors = SearchBarDefaults.colors(
+            containerColor = fieldColor,
+            inputFieldColors = SearchBarDefaults.inputFieldColors(
+                focusedContainerColor = fieldColor,
+                unfocusedContainerColor = fieldColor,
+                disabledContainerColor = fieldColor,
+            ),
+        )
         val searchInput: @Composable () -> Unit = {
             val focusManager = LocalFocusManager.current
             SearchBarDefaults.InputField(
                 textFieldState = searchText,
                 searchBarState = searchState,
                 onSearch = { focusManager.clearFocus() },
+                colors = searchColors.inputFieldColors,
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text(stringResource(R.string.assist_search)) },
                 leadingIcon = {
@@ -170,6 +185,7 @@ internal fun AssistActionPicker(
             SearchBar(
                 state = searchState,
                 inputField = searchInput,
+                colors = searchColors,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
@@ -189,10 +205,10 @@ internal fun AssistActionPicker(
             }
             val background = MaterialTheme.colorScheme.settingsPageBackground
             val fade = if (!short) Modifier.graphicsLayer {
-                alpha = abs(2f * progress.value - 1f).coerceIn(0f, 1f)
+                alpha = sectionAlpha.value
             } else Modifier.drawWithContent {
                 drawContent()
-                val opacity = 1f - abs(2f * progress.value - 1f)
+                val opacity = 1f - sectionAlpha.value
                 if (opacity > 0f) {
                     val top = scroll.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "picker_header" }
                         ?.let { (it.offset + it.size).toFloat().coerceIn(0f, size.height) } ?: 0f
@@ -202,7 +218,7 @@ internal fun AssistActionPicker(
             Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 if (!short) header()
                 val body = Modifier.weight(1f).fillMaxWidth().then(fade)
-                Column(if (outgoing && !short) body.clearAndSetSemantics {} else body) {
+                Column(body) {
                     if (!short && showApps) search()
                     if (short || !covered) {
                         LazyColumn(
@@ -223,7 +239,7 @@ internal fun AssistActionPicker(
                             if (!showApps) {
                                 functionRows(action, enabled, onAssign)
                             } else if (!covered && catalog != null && apps != null) {
-                                appRows(apps, catalog, results, action, enabled, onAssign)
+                                appRows(apps, catalog, results, query, action, enabled, onAssign)
                             }
                         }
                     }
@@ -237,14 +253,21 @@ internal fun AssistActionPicker(
         }
         if (showApps && catalog != null && apps != null) {
             // The native expanded search owns its window, IME and back behavior.
-            ExpandedFullScreenSearchBar(state = searchState, inputField = searchInput) {
+            ExpandedFullScreenContainedSearchBar(
+                state = searchState,
+                inputField = searchInput,
+                colors = searchColors.copy(containerColor = colors.settingsSheetBackground),
+            ) {
                 Box(Modifier.fillMaxSize().imePadding()) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize().selectableGroup(),
-                        contentPadding = PaddingValues(bottom = 24.dp),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        appRows(apps, catalog, results, action, enabled, onAssign)
+                        appRows(
+                            apps, catalog, results, query, action, enabled, onAssign,
+                            rowColor = colors.settingsSheetPreferenceBackground,
+                        )
                     }
                     if (expanded) SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                 }
@@ -275,13 +298,21 @@ private fun AssistPreview(
 }
 
 @Composable
-private fun filteredApps(snapshot: LauncherAppSnapshot, query: String): List<LauncherApp>? {
-    if (query.isBlank()) return snapshot.entries
-    // A new key drops the previous result immediately, including on catalog refresh.
-    return key(snapshot, query) {
-        produceState<List<LauncherApp>?>(null) {
-            value = withContext(Dispatchers.Default) { snapshot.search(query) }
-        }.value
+private fun rememberFilteredApps(
+    snapshot: LauncherAppSnapshot,
+    query: State<String>,
+): State<AssistAppSearchResult?> = key(snapshot, query) {
+    val owner = LocalLifecycleOwner.current
+    val all = remember(snapshot) { AssistAppSearchResult("", snapshot.entries) }
+    val initial = remember { if (query.value.isEmpty()) all else null }
+    // Leave the last accepted result in the lazy layout until its replacement
+    // is ready. Clearing publishes the full snapshot without worker dispatch.
+    produceState(initial, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            snapshot.searchForPicker(snapshotFlow { query.value }).collect {
+                if (it.query == query.value) value = it
+            }
+        }
     }
 }
 
@@ -352,10 +383,12 @@ private fun LazyListScope.functionRows(
 private fun LazyListScope.appRows(
     state: LauncherAppCatalogState,
     catalog: LauncherAppCatalog<Bitmap>,
-    results: List<LauncherApp>?,
+    results: State<AssistAppSearchResult?>?,
+    query: State<String>,
     action: ActionSpec,
     enabled: Boolean,
     onSelect: (ActionSpec) -> Unit,
+    rowColor: Color = Color.Unspecified,
 ) {
     when (state) {
         LauncherAppCatalogState.Loading -> item(key = "apps_loading", contentType = "apps_loading") {
@@ -380,24 +413,27 @@ private fun LazyListScope.appRows(
                         description = stringResource(R.string.assist_assigned_unavailable, assigned.component.className),
                         appRow = true, index = 0, count = 1, selected = true, enabled = false, onSelect = {},
                         leading = { LauncherPlaceholder() },
+                        rowColor = rowColor,
                     )
                 }
             }
-            if (results == null) return
-            if (results.isEmpty()) {
+            val result = results?.value ?: return
+            if (result.apps.isEmpty()) {
                 item(key = "apps_empty", contentType = "apps_empty") {
-                    val message = if (snapshot.entries.isEmpty()) R.string.assist_apps_empty else R.string.assist_no_matches
-                    AssistMessage(stringResource(message))
+                    if (query.value == result.query) {
+                        val message = if (snapshot.entries.isEmpty()) R.string.assist_apps_empty else R.string.assist_no_matches
+                        AssistMessage(stringResource(message))
+                    }
                 }
             }
             itemsIndexed(
-                results,
+                result.apps,
                 key = { _, app -> app.key },
                 contentType = { _, _ -> "application" },
             ) { index, app ->
                 LauncherChoice(
-                    catalog, snapshot, app, index, results.size,
-                    assigned?.component == app.component, enabled, onSelect,
+                    catalog, snapshot, app, index, result.apps.size,
+                    assigned?.component == app.component, enabled, result.query, query, onSelect, rowColor,
                 )
             }
         }
@@ -413,13 +449,22 @@ private fun LauncherChoice(
     count: Int,
     selected: Boolean,
     enabled: Boolean,
+    resultQuery: String,
+    query: State<String>,
     onSelect: (ActionSpec) -> Unit,
+    rowColor: Color,
 ) {
+    val current = remember(resultQuery, query) { derivedStateOf { resultQuery == query.value } }
+    // Keep the row and its icon in composition during a pending edit.
+    // Read the live query for drawing and input so outdated rows cannot flash or be picked.
+    val semantics = if (current.value) Modifier else Modifier.clearAndSetSemantics {}
     AssistChoiceRow(
         label = app.appLabel, description = snapshot.detail(app), appRow = true,
-        index = index, count = count, selected = selected, enabled = enabled,
-        onSelect = { onSelect(ActionSpec.LaunchApp(app.component)) },
+        index = index, count = count, selected = selected, enabled = enabled && current.value,
+        onSelect = { if (current.value) onSelect(ActionSpec.LaunchApp(app.component)) },
         leading = { LauncherAppIcon(catalog, snapshot, app) },
+        rowModifier = semantics.drawWithContent { if (current.value) drawContent() },
+        rowColor = rowColor,
     )
 }
 
@@ -452,15 +497,20 @@ private fun rememberLauncherIcon(
     component: LauncherComponent,
 ): Bitmap? {
     val owner = LocalLifecycleOwner.current
-    // Recreate the state immediately on snapshot or component changes.
-    return key(catalog, snapshot, component) {
-        val cached = remember { catalog.cachedIcon(snapshot, component) }
-        cached ?: produceState<Bitmap?>(null, owner) {
-            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                value = catalog.loadIcon(snapshot, component)
-            }
-        }.value
+    val bitmap = remember(catalog, snapshot, component) {
+        mutableStateOf(catalog.cachedIcon(snapshot, component))
     }
+    val icon = bitmap.value
+    if (icon == null) {
+        // Only unresolved rows observe STARTED. A successful load disposes its
+        // observer, while removing a row still cancels any pending request.
+        LaunchedEffect(bitmap, owner) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                bitmap.value = catalog.loadIcon(snapshot, component)
+            }
+        }
+    }
+    return icon
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -475,13 +525,15 @@ private fun AssistChoiceRow(
     onSelect: () -> Unit,
     leading: @Composable () -> Unit,
     appRow: Boolean = false,
+    rowModifier: Modifier = Modifier,
+    rowColor: Color = Color.Unspecified,
 ) {
     val shape = remember(index, count) { preferenceShape(index, count) }
     val colors = MaterialTheme.colorScheme
     ListItem(
         selected = selected,
         onClick = onSelect,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        modifier = rowModifier.fillMaxWidth().padding(horizontal = 16.dp)
             .heightIn(min = if (appRow) 72.dp else 56.dp).semantics { role = Role.RadioButton },
         shapes = ListItemDefaults.shapes(shape = shape, selectedShape = shape),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = if (appRow) 16.dp else 8.dp),
@@ -491,7 +543,7 @@ private fun AssistChoiceRow(
         supportingContent = description?.let { detail -> { Text(detail) } },
         trailingContent = { RadioButton(selected = selected, onClick = null, enabled = enabled) },
         colors = ListItemDefaults.colors(
-            containerColor = colors.settingsPreferenceBackground,
+            containerColor = if (rowColor != Color.Unspecified) rowColor else colors.settingsPreferenceBackground,
             selectedContainerColor = colors.secondaryContainer,
             selectedContentColor = colors.onSecondaryContainer,
             selectedLeadingContentColor = colors.onSecondaryContainer,
