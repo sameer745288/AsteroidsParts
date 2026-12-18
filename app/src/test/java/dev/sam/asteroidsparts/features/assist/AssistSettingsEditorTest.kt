@@ -89,6 +89,24 @@ class AssistSettingsEditorTest {
         }
     }
 
+    @Test fun optionSwitchesSaveInOrderAndReportFailureWithoutChangingStoredValues() = runBlocking {
+        val store = FakeStore()
+        val repository = AssistSettingsRepository(store)
+        val editor = AssistSettingsEditor(repository, this)
+        suspend fun saved() = repository.state.filterIsInstance<AssistSettingsState.Ready>().first().settings
+
+        editor.setScreenOffAllowed(false)
+        editor.setPocketDetection(false)
+        editor.setPocketDetection(true)
+        assertEquals(false, saved().screenOffAllowed)
+        assertEquals(true, saved().pocketDetection)
+
+        store.failWrite = true
+        editor.setPocketDetection(false)
+        withTimeout(5_000) { editor.failures.first() }
+        assertEquals(true, saved().pocketDetection)
+    }
+
     @Test fun unavailableAssignedAppUsesFallbackAndCanRecoverItsAliasLabel() = runBlocking {
         val store = FakeStore()
         val repository = AssistSettingsRepository(store)

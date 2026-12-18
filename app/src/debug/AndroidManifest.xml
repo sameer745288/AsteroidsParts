@@ -49,5 +49,8 @@
         <activity android:name=".debug.GlyphDiagnosticsActivity"
             android:exported="true"
             android:label="Glyph diagnostics" />
+        <activity android:name=".debug.AssistDiagnosticsActivity"
+            android:exported="true"
+            android:label="Assist Key diagnostics" />
     </application>
 </manifest>

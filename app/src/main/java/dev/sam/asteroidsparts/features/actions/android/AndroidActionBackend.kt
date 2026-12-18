@@ -51,22 +51,25 @@ internal fun androidActionDispatcher(
     Dispatchers.Main.immediate,
 )
 
+/** Shared by gesture hosts so input policy and action admission read the same device state. */
+internal fun Context.actionEnvironment(foregroundLaunchAllowed: Boolean): ActionEnvironment {
+    val users = getSystemService(UserManager::class.java)
+    val power = getSystemService(PowerManager::class.java)
+    val keyguard = getSystemService(KeyguardManager::class.java)
+    val display = getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+    return ActionEnvironment(
+        userAvailable = users?.isUserUnlocked == true && users.isUserForeground,
+        displayInteractive = power?.isInteractive == true && display?.state == Display.STATE_ON,
+        keyguardShowing = keyguard == null || keyguard.isKeyguardLocked || keyguard.isDeviceLocked,
+        foregroundLaunchAllowed = foregroundLaunchAllowed,
+    )
+}
+
 private class AndroidActionBackend(
     private val context: Context,
     private val foregroundActivity: () -> Activity?,
 ) : ActionBackend {
-    override fun environment(): ActionEnvironment {
-        val users = context.getSystemService(UserManager::class.java)
-        val power = context.getSystemService(PowerManager::class.java)
-        val keyguard = context.getSystemService(KeyguardManager::class.java)
-        val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
-        return ActionEnvironment(
-            userAvailable = users?.isUserUnlocked == true && users.isUserForeground,
-            displayInteractive = power?.isInteractive == true && display?.state == Display.STATE_ON,
-            keyguardShowing = keyguard == null || keyguard.isKeyguardLocked || keyguard.isDeviceLocked,
-            foregroundLaunchAllowed = launchActivity() != null,
-        )
-    }
+    override fun environment() = context.actionEnvironment(foregroundLaunchAllowed = launchActivity() != null)
 
     override suspend fun prepare(command: ActionCommand): PreparedAction = when (command) {
         is ActionCommand.Launch -> prepareLaunch(command.component)

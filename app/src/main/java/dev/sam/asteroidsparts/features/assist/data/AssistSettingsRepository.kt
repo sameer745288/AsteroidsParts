@@ -22,6 +22,8 @@ internal data class AssistSettings(
     val single: ActionSpec = ActionSpec.None,
     val double: ActionSpec = ActionSpec.None,
     val long: ActionSpec = ActionSpec.None,
+    val pocketDetection: Boolean = true,
+    val screenOffAllowed: Boolean = true,
 ) {
     fun assignment(gesture: AssistPressGesture): ActionSpec = when (gesture) {
         AssistPressGesture.SINGLE -> single
@@ -39,6 +41,9 @@ internal sealed interface AssistSettingsState {
 internal object AssistSettingsKeys {
     val enabled = booleanPreferencesKey("enabled")
     val previewImported = booleanPreferencesKey("preview_imported_v1")
+    val optionsImported = booleanPreferencesKey("preview_options_imported_v1")
+    val pocketDetection = booleanPreferencesKey("pocket_detection")
+    val screenOffAllowed = booleanPreferencesKey("screen_off_allowed")
     private val single = stringPreferencesKey("single_action")
     private val double = stringPreferencesKey("double_action")
     private val long = stringPreferencesKey("long_action")
@@ -72,6 +77,8 @@ internal class AssistSettingsRepository(private val store: DataStore<Preferences
                 single = read(AssistPressGesture.SINGLE),
                 double = read(AssistPressGesture.DOUBLE),
                 long = read(AssistPressGesture.LONG),
+                pocketDetection = values[AssistSettingsKeys.pocketDetection] as? Boolean ?: true,
+                screenOffAllowed = values[AssistSettingsKeys.screenOffAllowed] as? Boolean ?: true,
             ))
         }
         .distinctUntilChanged()
@@ -82,6 +89,14 @@ internal class AssistSettingsRepository(private val store: DataStore<Preferences
 
     suspend fun setEnabled(enabled: Boolean) {
         store.edit { it[AssistSettingsKeys.enabled] = enabled }
+    }
+
+    suspend fun setPocketDetection(enabled: Boolean) {
+        store.edit { it[AssistSettingsKeys.pocketDetection] = enabled }
+    }
+
+    suspend fun setScreenOffAllowed(allowed: Boolean) {
+        store.edit { it[AssistSettingsKeys.screenOffAllowed] = allowed }
     }
 
     suspend fun setAction(gesture: AssistPressGesture, action: ActionSpec) {

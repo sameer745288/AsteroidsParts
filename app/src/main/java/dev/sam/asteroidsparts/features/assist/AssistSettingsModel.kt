@@ -99,6 +99,22 @@ internal class AssistSettingsEditor(
         master.toggle(displayed, repository, scope) { errors.trySend(Unit) }
     }
 
+    fun setPocketDetection(enabled: Boolean) = saveOption { setPocketDetection(enabled) }
+    fun setScreenOffAllowed(allowed: Boolean) = saveOption { setScreenOffAllowed(allowed) }
+
+    // The switch follows the stored value. DataStore applies rapid changes in order.
+    private fun saveOption(write: suspend AssistSettingsRepository.() -> Unit) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                try {
+                    repository.write()
+                } catch (_: IOException) {
+                    errors.trySend(Unit)
+                }
+            }
+        }
+    }
+
     private val writeState = MutableStateFlow(AssistWriteState.Idle)
     val state = writeState.asStateFlow()
 

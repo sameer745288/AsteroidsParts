@@ -171,6 +171,43 @@ class AssistSettingsRepositoryTest {
         }
     }
 
+    @Test fun optionsPersistIndependentlyAndInvalidTypesUseDefaults() = runBlocking {
+        val file = settingsFile()
+        withStore(file) { store ->
+            val repository = AssistSettingsRepository(store)
+            repository.setAction(AssistPressGesture.SINGLE, APP)
+            repository.setPocketDetection(false)
+            repository.setScreenOffAllowed(false)
+            repository.setPocketDetection(true)
+        }
+        withStore(file) { store ->
+            val repository = AssistSettingsRepository(store)
+            assertEquals(AssistSettings(single = APP, screenOffAllowed = false), repository.ready())
+            store.edit { it[stringPreferencesKey(AssistSettingsKeys.screenOffAllowed.name)] = "invalid" }
+            assertEquals(AssistSettings(single = APP), repository.ready())
+        }
+    }
+
+    @Test fun optionsMigrateAfterAssignmentsWereAlreadyImportedWithoutReplayingThem() = runBlocking {
+        val file = settingsFile()
+        withStore(file) { store ->
+            store.edit { it[AssistSettingsKeys.previewImported] = true }
+            AssistSettingsRepository(store).setAction(AssistPressGesture.SINGLE, APP)
+        }
+        val savedPreview = mapOf("enabled" to true, "action_DOUBLE" to "WALLET",
+            "option_POCKET" to false, "option_SCREEN_OFF" to false, "option_HAPTICS" to false)
+        val expected = AssistSettings(single = APP, pocketDetection = false, screenOffAllowed = false)
+        withStore(file, AssistPreviewMigration { savedPreview }) { store ->
+            val repository = AssistSettingsRepository(store)
+            assertEquals(expected, repository.ready())
+            assertFalse("option_HAPTICS" in store.data.first().asMap().keys.map { it.name })
+            repository.setPocketDetection(true)
+        }
+        withStore(file, AssistPreviewMigration { error("Already imported") }) { store ->
+            assertEquals(expected.copy(pocketDetection = true), AssistSettingsRepository(store).ready())
+        }
+    }
+
     @Test fun readFailureProducesUnavailableRatherThanReadyDefaults() = runBlocking {
         val store = object : DataStore<Preferences> {
             override val data = flow<Preferences> { throw IOException("read failure") }

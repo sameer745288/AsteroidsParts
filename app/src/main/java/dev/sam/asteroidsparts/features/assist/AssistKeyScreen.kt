@@ -50,11 +50,12 @@ internal enum class AssistGesture(private val title: Int, val press: AssistPress
     val label: String @Composable get() = stringResource(title)
 }
 
+/** Pocket and screen-off are saved settings. The others remain previews without a backend. */
 private enum class AssistOption(val title: String, val summary: String) {
     SILENCE("Silence incoming calls", "Pressing Assist Key during an incoming call silences the ringer"),
     SHUTTER("Camera shutter button", "Pressing Assist Key inside Camera app snaps a photo or captures video"),
     POCKET("Pocket detection", "Ignore key presses when the proximity sensor is covered"),
-    SCREEN_OFF("Allow when screen is off", "Process gestures even while the screen is asleep"),
+    SCREEN_OFF("Allow when screen is off", "Use flashlight, Glyph Torch and media controls while the screen is off"),
     HAPTICS("Vibrate on press", "Provide haptic feedback when an action is triggered")
 }
 
@@ -74,7 +75,18 @@ internal fun AssistKeyScreen(
     val catalog = if (hasAppAssignment) {
         model.launcherApps.state.collectAsStateWithLifecycle().value
     } else LauncherAppCatalogState.Loading
-    val (options, setOption) = rememberAssistOptions()
+    val (previews, setPreview) = rememberAssistPreviewOptions()
+    val options = previews + mapOf(
+        AssistOption.POCKET to (settings?.pocketDetection ?: true),
+        AssistOption.SCREEN_OFF to (settings?.screenOffAllowed ?: true),
+    )
+    val setOption: (AssistOption, Boolean) -> Unit = { option, value ->
+        when (option) {
+            AssistOption.POCKET -> model.editor.setPocketDetection(value)
+            AssistOption.SCREEN_OFF -> model.editor.setScreenOffAllowed(value)
+            else -> setPreview(option, value)
+        }
+    }
 
     SettingsPage(title = stringResource(R.string.assist_title), onBack = onBack) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
@@ -119,7 +131,7 @@ internal fun AssistKeyScreen(
 }
 
 @Composable
-private fun rememberAssistOptions(): Pair<Map<AssistOption, Boolean>, (AssistOption, Boolean) -> Unit> {
+private fun rememberAssistPreviewOptions(): Pair<Map<AssistOption, Boolean>, (AssistOption, Boolean) -> Unit> {
     val context = LocalContext.current.applicationContext
     val prefs = remember(context) { context.getSharedPreferences("assist_ui_preview", Context.MODE_PRIVATE) }
     val options = remember(prefs) { mutableStateMapOf<AssistOption, Boolean>() }
