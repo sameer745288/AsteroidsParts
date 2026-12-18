@@ -1,0 +1,43 @@
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+// The complete AsteroidsParts ROM module. Include rom/asteroidsparts.mk from the device.
+
+// Signed, zip-aligned Gradle artifacts from rom/sign-apks.sh. Both use one dedicated key.
+android_app_import {
+    name: "AsteroidsParts",
+    apk: "rom/prebuilts/AsteroidsParts-rom.apk",
+    presigned: true,
+    preprocessed: true,
+    system_ext_specific: true,
+}
+
+android_app_import {
+    name: "GlyphEngine",
+    apk: "rom/prebuilts/GlyphEngine-release.apk",
+    presigned: true,
+    preprocessed: true,
+    system_ext_specific: true,
+}
+
+// Loaded into system_server through config_deviceKeyHandlerLibs.
+java_library {
+    name: "asteroids-assist-key",
+    srcs: [
+        "rom/assistkey/src/**/*.java",
+        "app/src/rom/aidl/dev/sam/asteroidsparts/assist/IAssistKeyInput.aidl",
+    ],
+    aidl: {
+        local_include_dirs: ["app/src/rom/aidl"],
+    },
+    installable: true,
+    system_ext_specific: true,
+}
+
+// Installed only with ASTEROIDSPARTS_GLYPH := true.
+prebuilt_etc {
+    name: "asteroids-glyph-host.xml",
+    src: "rom/glyph/asteroids-glyph-host.xml",
+    sub_dir: "permissions",
+    system_ext_specific: true,
+}

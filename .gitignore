@@ -34,6 +34,8 @@ captures/
 *.keystore
 *.pk8
 *.pem
+# Public certificate only
+!/rom/glyph/*.x509.pem
 keystore.properties
 .env
 .env.*

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<permissions>
+    <feature name="dev.sam.asteroidsparts.GLYPH_HOST" />
+    <permission name="dev.sam.glyphengine.DRIVER">
+        <group gid="vendor_asteroids_glyphengine" />
+    </permission>
+</permissions>

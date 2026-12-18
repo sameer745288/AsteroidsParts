@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policy>
+    <signer signature="@ASTEROIDS_GLYPH">
+        <package name="dev.sam.glyphengine">
+            <seinfo value="asteroids_glyphengine" />
+        </package>
+    </signer>
+</policy>

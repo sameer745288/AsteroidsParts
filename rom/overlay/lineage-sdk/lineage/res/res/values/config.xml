@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<resources>
+    <!-- AsteroidsParts owns the physical Assist key, so leave only the volume rocker (64). -->
+    <integer name="config_deviceHardwareKeys">64</integer>
+    <integer name="config_deviceHardwareWakeKeys">64</integer>
+
+    <!-- The single-key detector runs before device key handlers. Give it no action. -->
+    <integer name="config_pressOnAssistBehavior">0</integer>
+    <integer name="config_longPressOnAssistBehavior">0</integer>
+
+    <!-- An overlay replaces the whole array, so keep the LineageParts gesture handler. -->
+    <string-array name="config_deviceKeyHandlerLibs" translatable="false">
+        <item>/system_ext/priv-app/LineageParts/LineageParts.apk</item>
+        <item>/system_ext/framework/asteroids-assist-key.jar</item>
+    </string-array>
+    <string-array name="config_deviceKeyHandlerClasses" translatable="false">
+        <item>org.lineageos.lineageparts.gestures.KeyHandler</item>
+        <item>dev.sam.assistkey.AssistKeyHandler</item>
+    </string-array>
+</resources>

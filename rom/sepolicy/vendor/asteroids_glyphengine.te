@@ -1,0 +1,12 @@
+# File and node grants only. The client receives neither grant.
+allow asteroids_glyphengine sysfs_leds:dir search;
+allow asteroids_glyphengine sysfs_leds:lnk_file read;
+allow asteroids_glyphengine vendor_sysfs_asteroids_led:dir search;
+allow asteroids_glyphengine vendor_sysfs_asteroids_frame:file { getattr open write };
+allow asteroids_glyphengine vendor_asteroids_lease:chr_file { getattr open read };
+
+# Preserve trusted node setup. No application or HAL may share this writer.
+neverallow { domain -asteroids_glyphengine -init -vendor_init -ueventd }
+    vendor_sysfs_asteroids_frame:file { write append };
+neverallow { domain -asteroids_glyphengine -init -vendor_init -ueventd }
+    vendor_asteroids_lease:chr_file { open read write ioctl map };
