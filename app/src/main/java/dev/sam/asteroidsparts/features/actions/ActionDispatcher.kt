@@ -12,6 +12,7 @@ internal enum class RingerAction { NORMAL, VIBRATE, SILENT }
 
 internal sealed interface ActionCommand {
     data class Launch(val component: LauncherComponent) : ActionCommand
+    data object OpenCamera : ActionCommand
     data object RearFlashlight : ActionCommand
     data object GlyphTorch : ActionCommand
     data class Media(val action: MediaAction) : ActionCommand
@@ -44,7 +45,8 @@ internal data class ActionEnvironment(
         !userAvailable -> ActionRefusal.USER_UNAVAILABLE
         command.requiresUnlockedDisplay && !displayInteractive -> ActionRefusal.DISPLAY_ASLEEP
         command.requiresUnlockedDisplay && keyguardShowing -> ActionRefusal.KEYGUARD
-        command is ActionCommand.Launch && !foregroundLaunchAllowed -> ActionRefusal.FOREGROUND_REQUIRED
+        (command is ActionCommand.Launch || command == ActionCommand.OpenCamera) &&
+            !foregroundLaunchAllowed -> ActionRefusal.FOREGROUND_REQUIRED
         else -> null
     }
 }
@@ -52,9 +54,23 @@ internal data class ActionEnvironment(
 /** Torch and media controls remain available while the device is locked or its display is off. */
 private val ActionCommand.requiresUnlockedDisplay: Boolean
     get() = when (this) {
-        is ActionCommand.Launch, is ActionCommand.Ringer -> true
+        is ActionCommand.Launch, ActionCommand.OpenCamera, is ActionCommand.Ringer -> true
         ActionCommand.RearFlashlight, ActionCommand.GlyphTorch, is ActionCommand.Media -> false
     }
+
+internal fun BuiltInFunction.command(): ActionCommand? = when (this) {
+    BuiltInFunction.OPEN_CAMERA -> ActionCommand.OpenCamera
+    BuiltInFunction.REAR_FLASHLIGHT -> ActionCommand.RearFlashlight
+    BuiltInFunction.GLYPH_TORCH -> ActionCommand.GlyphTorch
+    BuiltInFunction.MEDIA_PLAY_PAUSE -> ActionCommand.Media(MediaAction.PLAY_PAUSE)
+    BuiltInFunction.MEDIA_NEXT -> ActionCommand.Media(MediaAction.NEXT)
+    BuiltInFunction.MEDIA_PREVIOUS -> ActionCommand.Media(MediaAction.PREVIOUS)
+    BuiltInFunction.RINGER_NORMAL -> ActionCommand.Ringer(RingerAction.NORMAL)
+    BuiltInFunction.RINGER_VIBRATE -> ActionCommand.Ringer(RingerAction.VIBRATE)
+    BuiltInFunction.RINGER_SILENT -> ActionCommand.Ringer(RingerAction.SILENT)
+    BuiltInFunction.OPEN_WALLET, BuiltInFunction.SCREENSHOT, BuiltInFunction.DIGITAL_ASSISTANT,
+    BuiltInFunction.HOME, BuiltInFunction.BACK, BuiltInFunction.RECENTS -> null
+}
 
 internal sealed interface PreparedAction {
     data class Ready(val request: () -> ActionResult) : PreparedAction
@@ -80,21 +96,10 @@ internal class ActionDispatcher(
             val command = when (action) {
                 ActionSpec.None -> return@withContext ActionResult.NoAction
                 is ActionSpec.LaunchApp -> ActionCommand.Launch(action.component)
-                is ActionSpec.Function -> when (action.function) {
-                    BuiltInFunction.REAR_FLASHLIGHT -> ActionCommand.RearFlashlight
-                    BuiltInFunction.GLYPH_TORCH -> ActionCommand.GlyphTorch
-                    BuiltInFunction.MEDIA_PLAY_PAUSE -> ActionCommand.Media(MediaAction.PLAY_PAUSE)
-                    BuiltInFunction.MEDIA_NEXT -> ActionCommand.Media(MediaAction.NEXT)
-                    BuiltInFunction.MEDIA_PREVIOUS -> ActionCommand.Media(MediaAction.PREVIOUS)
-                    BuiltInFunction.RINGER_NORMAL -> ActionCommand.Ringer(RingerAction.NORMAL)
-                    BuiltInFunction.RINGER_VIBRATE -> ActionCommand.Ringer(RingerAction.VIBRATE)
-                    BuiltInFunction.RINGER_SILENT -> ActionCommand.Ringer(RingerAction.SILENT)
-                    BuiltInFunction.OPEN_CAMERA, BuiltInFunction.OPEN_WALLET ->
-                        return@withContext ActionResult.Refused(ActionRefusal.NOT_IMPLEMENTED)
-                    BuiltInFunction.SCREENSHOT, BuiltInFunction.DIGITAL_ASSISTANT,
-                    BuiltInFunction.HOME, BuiltInFunction.BACK, BuiltInFunction.RECENTS ->
-                        return@withContext ActionResult.Refused(ActionRefusal.REQUIRES_ROM)
-                }
+                is ActionSpec.Function -> action.function.command() ?: return@withContext ActionResult.Refused(
+                    if (action.function == BuiltInFunction.OPEN_WALLET) ActionRefusal.NOT_IMPLEMENTED
+                    else ActionRefusal.REQUIRES_ROM,
+                )
             }
 
             if (!inFlight.tryLock()) return@withContext ActionResult.Refused(ActionRefusal.BUSY)

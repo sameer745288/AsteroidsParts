@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="dev.sam.glyphengine.CONTROL" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.READ_CALL_LOG" />
@@ -13,13 +14,15 @@
         <package android:name="dev.sam.glyphengine" />
     </queries>
     <application>
-        <!-- Keep the target before its alias in the merged product manifest. -->
+        <activity android:name=".MainActivity" tools:node="remove" />
+        <!-- Keep both targets before their aliases in the merged product manifest. -->
         <activity android:name=".features.glyph.navigation.GlyphActivity"
             android:exported="false" />
+        <activity android:name=".AssistActivity" android:exported="false" />
         <activity-alias android:name=".GlyphSettingsEntry"
             android:targetActivity=".features.glyph.navigation.GlyphActivity"
-            android:enabled="@bool/glyph_rom_enabled"
-            android:label="Glyph lights" android:icon="@drawable/ic_glyph_tile"
+            android:label="@string/settings_glyph_interface_title"
+            android:icon="@drawable/ic_settings_glyph_interface"
             android:exported="true">
             <intent-filter>
                 <action android:name="com.android.settings.action.IA_SETTINGS" />
@@ -29,8 +32,31 @@
             <meta-data android:name="com.android.settings.group_key"
                 android:value="top_level_personalize_category" />
             <meta-data android:name="com.android.settings.icon"
-                android:resource="@drawable/ic_glyph_tile" />
+                android:resource="@drawable/ic_settings_glyph_interface" />
+            <meta-data android:name="com.android.settings.icon_tintable" android:value="true" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/settings_glyph_interface_summary" />
             <meta-data android:name="com.android.settings.order" android:value="-255" />
+        </activity-alias>
+        <activity-alias android:name=".AssistSettingsEntry"
+            android:targetActivity=".AssistActivity"
+            android:label="@string/settings_assist_key_title"
+            android:icon="@drawable/ic_settings_assist_key"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.homepage" />
+            <meta-data android:name="com.android.settings.group_key"
+                android:value="top_level_system_info_category" />
+            <meta-data android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_settings_assist_key" />
+            <meta-data android:name="com.android.settings.icon_tintable" android:value="true" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/settings_assist_key_summary" />
+            <!-- System (-20), Assist key (-15), About phone (-10) on the QPR2 reference. -->
+            <meta-data android:name="com.android.settings.order" android:value="-15" />
         </activity-alias>
         <!-- Only system_server can bind a service that is not exported. Independent of the Glyph gate. -->
         <service android:name=".features.assist.runtime.AssistKeyService"

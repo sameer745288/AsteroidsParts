@@ -17,6 +17,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.os.UserManager
 import android.os.VibratorManager
+import android.provider.MediaStore
 import android.view.Display
 import android.view.KeyEvent
 import dev.sam.asteroidsparts.features.actions.ActionBackend
@@ -73,6 +74,7 @@ private class AndroidActionBackend(
 
     override suspend fun prepare(command: ActionCommand): PreparedAction = when (command) {
         is ActionCommand.Launch -> prepareLaunch(command.component)
+        ActionCommand.OpenCamera -> prepareActivityLaunch(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
         ActionCommand.RearFlashlight -> prepareFlashlight()
         ActionCommand.GlyphTorch -> PreparedAction.Ready(::toggleGlyphTorch)
         is ActionCommand.Media -> PreparedAction.Ready { sendMedia(command.action) }
@@ -92,8 +94,11 @@ private class AndroidActionBackend(
             }
         }
         if (!exists) return PreparedAction.Refused(ActionRefusal.APP_UNAVAILABLE)
-        val intent = Intent.makeMainActivity(ComponentName(component.packageName, component.className))
-        return PreparedAction.Ready {
+        return prepareActivityLaunch(Intent.makeMainActivity(ComponentName(component.packageName, component.className)))
+    }
+
+    private fun prepareActivityLaunch(intent: Intent) =
+        PreparedAction.Ready {
             val activity = launchActivity()
             if (activity == null) {
                 ActionResult.Refused(ActionRefusal.FOREGROUND_REQUIRED)
@@ -106,7 +111,6 @@ private class AndroidActionBackend(
                 }
             }
         }
-    }
 
     private suspend fun prepareFlashlight(): PreparedAction {
         val camera = context.getSystemService(CameraManager::class.java)

@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,7 +42,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.sam.asteroidsparts.R
+import dev.sam.asteroidsparts.features.actions.ActionCommand
 import dev.sam.asteroidsparts.features.actions.ActionSpec
+import dev.sam.asteroidsparts.features.actions.command
 import dev.sam.asteroidsparts.features.actions.LauncherComponent
 import dev.sam.asteroidsparts.features.actions.apps.LauncherApp
 import dev.sam.asteroidsparts.features.actions.apps.LauncherAppCatalog
@@ -79,6 +82,7 @@ internal fun AssistActionPicker(
 ) {
     val state by model.settings.collectAsStateWithLifecycle()
     val snackbar = rememberAssistSnackbar(model.editor)
+    val foregroundPreview = LocalContext.current.resources.getBoolean(R.bool.assist_foreground_preview_available)
     val settings = (state as? AssistSettingsState.Ready)?.settings
     val action = settings?.assignment(gesture.press)
     var chosenTab by rememberSaveable(gesture) { mutableStateOf<AssistPickerTab?>(null) }
@@ -237,7 +241,7 @@ internal fun AssistActionPicker(
                                 }
                             }
                             if (!showApps) {
-                                functionRows(action, enabled, onAssign)
+                                functionRows(action, enabled, foregroundPreview, onAssign)
                             } else if (!covered && catalog != null && apps != null) {
                                 appRows(apps, catalog, results, query, action, enabled, onAssign)
                             }
@@ -355,6 +359,7 @@ private fun AssistSegments(current: AssistPickerTab, onSelect: (AssistPickerTab)
 private fun LazyListScope.functionRows(
     selected: ActionSpec,
     enabled: Boolean,
+    foregroundPreview: Boolean,
     onSelect: (ActionSpec) -> Unit,
 ) {
     assistFunctions.forEach { (category, choices) ->
@@ -370,9 +375,13 @@ private fun LazyListScope.functionRows(
         itemsIndexed(choices, contentType = { _, _ -> "function" }, key = { _, (action, _) ->
             (action as? ActionSpec.Function)?.function?.persistentId ?: "none"
         }) { index, (action, display) ->
+            val command = (action as? ActionSpec.Function)?.function?.command()
+            val available = action == ActionSpec.None ||
+                (command != null && (command != ActionCommand.OpenCamera || foregroundPreview))
             AssistChoiceRow(
-                label = stringResource(display.label), description = null,
-                index = index, count = choices.size, selected = selected == action, enabled = enabled,
+                label = stringResource(display.label),
+                description = if (available) null else stringResource(R.string.assist_function_requires_rom),
+                index = index, count = choices.size, selected = selected == action, enabled = enabled && available,
                 onSelect = { onSelect(action) },
                 leading = { Icon(painterResource(display.icon), null, Modifier.size(24.dp)) },
             )

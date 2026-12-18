@@ -37,10 +37,9 @@ android {
             }
         }
     }
-    sourceSets["debug"].kotlin.srcDir("src/monitors/java")
-    sourceSets["rom"].apply {
-        kotlin.srcDir("src/monitors/java")
-    }
+    sourceSets["debug"].kotlin.directories.addAll(listOf("src/standalone/java", "src/monitors/java"))
+    sourceSets["release"].kotlin.directories.add("src/standalone/java")
+    sourceSets["rom"].kotlin.directories.add("src/monitors/java")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

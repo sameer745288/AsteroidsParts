@@ -69,6 +69,9 @@ internal class AssistGestureRecognizer(private val uptimeMillis: () -> Long) {
     val deadline: Deadline?
         get() = (sequence as? Sequence.AwaitingSecond)?.singleDeadline
 
+    val heldPress: AssistKeyPress?
+        get() = (sequence as? Sequence.Held)?.press
+
     fun update(config: AssistGestureConfig, policyAllowsInput: Boolean) {
         if (this.config == config && this.policyAllowsInput == policyAllowsInput) return
         this.config = config

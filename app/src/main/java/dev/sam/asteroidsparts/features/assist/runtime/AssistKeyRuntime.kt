@@ -75,10 +75,16 @@ internal class AssistKeyRuntime(
     fun onTransition(transition: AssistKeyTransition) {
         if (closed) return
         refresh()
+        val previousPress = recognizer.heldPress
         val previousCheck = pocketCheck
-        val newPress = transition is AssistKeyTransition.Down && !transition.repeated
-        if (newPress) pocketCheck = startPocketCheck()
         val match = recognizer.onTransition(recognizer.generation, transition)
+        val newPress = transition is AssistKeyTransition.Down &&
+            previousPress != transition.press && recognizer.heldPress == transition.press
+        if (newPress) {
+            // A replacement down abandons a held press whose up was lost.
+            if (previousPress != null) previousCheck?.cancel()
+            pocketCheck = startPocketCheck()
+        }
         armDeadline()
         // A down can only resolve the press before it, so use that press's reading.
         if (match != null) submit(match, if (newPress) previousCheck else pocketCheck)
@@ -87,6 +93,7 @@ internal class AssistKeyRuntime(
     /** For input loss, such as a removed device or a dead transport. */
     fun cancelInput() {
         recognizer.cancel()
+        clearPocketCheck()
         armDeadline()
     }
 
@@ -116,6 +123,7 @@ internal class AssistKeyRuntime(
         val interrupted = previous.userAvailable != current.userAvailable ||
             previous.keyguardShowing != current.keyguardShowing ||
             (previous.displayInteractive && !current.displayInteractive)
+        val previousGeneration = recognizer.generation
         if (interrupted) recognizer.cancel()
 
         val settings = saved
@@ -129,7 +137,13 @@ internal class AssistKeyRuntime(
             ),
             policyAllowsInput = inputAllowed(),
         )
+        if (recognizer.generation != previousGeneration) clearPocketCheck()
         armDeadline()
+    }
+
+    private fun clearPocketCheck() {
+        pocketCheck?.cancel()
+        pocketCheck = null
     }
 
     private fun inputAllowed() = device.userAvailable &&

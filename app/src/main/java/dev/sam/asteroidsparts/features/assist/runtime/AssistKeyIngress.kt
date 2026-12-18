@@ -18,7 +18,8 @@ internal class AssistKeyIngress(
         // Exact match: another user's system UID is a different number and has no business here.
         if (callingUid() != SYSTEM_UID) throw SecurityException("Assist Key input is system-only")
         // Physical devices have positive IDs. Injected events use the virtual keyboard.
-        if (!open || deviceId <= 0 || downTime <= 0 || eventTime < downTime) return
+        if (!open || deviceId <= 0 || downTime <= 0 || eventTime < downTime ||
+            (down && canceled)) return
         val press = AssistKeyPress(deviceId, downTime)
         val transition = if (down) AssistKeyTransition.Down(press)
         else AssistKeyTransition.Up(press, eventTime, canceled)

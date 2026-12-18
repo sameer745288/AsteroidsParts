@@ -58,12 +58,14 @@ abstract class GlyphWindowActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        // Settings and SystemUI can launch the root alias. Only our private
+        // subsettings activity can receive a session or route through Intent extras.
         val id = savedInstanceState?.getString(EXTRA_SESSION)
-            ?: intent.getStringExtra(EXTRA_SESSION)
-            ?: if (isRoot) UUID.randomUUID().toString() else null
-        val segments = savedInstanceState?.getStringArrayList(EXTRA_ROUTE)
-            ?: intent.getStringArrayListExtra(EXTRA_ROUTE)
-            ?: arrayListOf()
+            ?: if (isRoot) UUID.randomUUID().toString() else intent.getStringExtra(EXTRA_SESSION)
+        val segments = if (isRoot) arrayListOf() else
+            savedInstanceState?.getStringArrayList(EXTRA_ROUTE)
+                ?: intent.getStringArrayListExtra(EXTRA_ROUTE)
+                ?: arrayListOf()
         val route = GlyphRoute.from(segments)
         if (id == null || runCatching { UUID.fromString(id).toString() }.getOrNull() != id ||
             route == null || isRoot != route.segments.isEmpty()) {

@@ -2,6 +2,13 @@
     <string name="assist_title">Assist Key</string>
     <string name="assist_master">Use Assist Key</string>
     <string name="assist_integration">You can save your choices now. The physical Assist Key requires ROM integration.</string>
+    <string name="assist_function_requires_rom">Requires ROM action support</string>
+    <string name="assist_mistouch_display">Mistouch prevention &amp; display</string>
+    <string name="assist_pocket_detection">Pocket detection</string>
+    <string name="assist_pocket_detection_summary">Ignore key presses when the proximity sensor is covered</string>
+    <string name="assist_screen_off">Allow when screen is off</string>
+    <string name="assist_screen_off_summary">Use flashlight, Glyph Torch and media controls while the screen is off</string>
+    <bool name="assist_foreground_preview_available">false</bool>
     <string name="assist_gestures">Gestures &amp; actions</string>
     <string name="assist_single">Single press</string>
     <string name="assist_double">Double press</string>

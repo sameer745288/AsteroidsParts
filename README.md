@@ -26,7 +26,7 @@ The goal is to build a complete, maintainable replacement for the existing devic
 
 ### Assist Key
 
-The Assist Key settings interface includes single press, double press and long press configuration, with animated gesture illustrations. Actual hardware key handling and action execution are planned.
+Assist Key stores independent single, double and long press assignments. The Functions and Apps picker supports exact launcher activity and alias identities. The debug input simulator exercises recognition and supported actions. Physical input uses the ROM-only Assist Key service and requires the matching system handler. [Action support and integration](docs/rom-integration.md)
 
 ### Development status
 
@@ -43,13 +43,12 @@ The Assist Key settings interface includes single press, double press and long p
 | Dual-SIM call monitoring | Implemented; physical dual-SIM testing pending |
 | Third-party call detection | Implemented; app compatibility testing pending |
 | App-specific and channel-specific notifications | Implemented; physical testing pending |
-| Essential Notifications | UI only; backend planned |
-| Progress, volume and music visualizer | Previews implemented; live event/audio integration planned |
+| Essential Notifications | Implemented with persistent ownership and expiry |
+| Progress, volume and music visualizer | Live monitors and previews implemented; production qualification pending |
 | Glyph scheduling and Quick Settings | Implemented · [Quiet hours and master tile](docs/glyph-phase10.md) |
 | Auto Generator | Implemented · [Local audio, limits and CSV export](docs/glyph-phase10.md) |
-| Assist Key | UI implemented; backend planned |
+| Assist Key | Recognition, settings, runtime, action adapters and ROM ingress implemented. Physical input and privileged actions require product integration |
 | GlyphEngine | Gated ROM backend implemented. Kernel lease, product integration and physical validation pending |
-| Nothing Glyph SDK compatibility | Planned |
 
 ## Architecture
 
@@ -71,6 +70,8 @@ flowchart TD
 ```
 
 AsteroidsParts owns feature decisions, runtime policy and playback priority. GlyphEngine is a separate ROM application responsible for exclusive hardware sessions, frame delivery and cleanup.
+
+The ROM artifact publishes two native Settings entry points, **Glyph interface** and **Assist key**. Debug and standalone visual builds retain the launcher dashboard. See [ROM integration and acceptance](docs/rom-integration.md) for placement, packaging and the remaining product checks.
 
 ## Tech stack
 
@@ -159,7 +160,8 @@ app/src/
 ├── main/
 │   ├── java/dev/sam/asteroidsparts/
 │   │   ├── features/
-│   │   │   ├── assist/        # Assist Key UI
+│   │   │   ├── actions/       # Typed actions, Android adapters and launcher catalog
+│   │   │   ├── assist/        # Assist settings, UI, recognizer and runtime
 │   │   │   └── glyph/
 │   │   │       ├── controller/    # Runtime policy and playback ownership
 │   │   │       ├── data/          # Settings models and persistence
@@ -187,18 +189,14 @@ For implementation details, see the [hardware boundary](docs/glyph-hardware.md),
 
 ## Roadmap
 
-- [ ] Refine hardware ownership and persistent LED state.
-- [ ] Implement Essential Notifications with restoration after temporary animations.
-- [ ] Complete live progress, volume and music visualization.
-- [x] Implement Glyph scheduling and Quick Settings integration.
-- [ ] Complete Assist Key gesture recognition and action execution.
-- [ ] Integrate GlyphEngine into LineageOS with the kernel lease, signing, permissions and SELinux policy.
-- [ ] Provide compatibility for third-party Glyph SDK clients.
-- [ ] Complete regression testing, device compatibility checks and release preparation.
+- [ ] Verify both native Settings entries in the target QPR2 product.
+- [ ] Integrate GlyphEngine and the Assist Key policy handler into the new device and vendor trees.
+- [ ] Qualify hardware ownership, privileged actions, signed migration and rollback.
+- [ ] Complete owner-controlled verification on the target device.
 
 ## Privacy and permissions
 
-Settings are stored locally. Contact-specific rules use Android contact lookup keys, and the development call monitor does not save caller phone numbers or names. The notification listener uses structured notification metadata rather than reading message bodies for animation decisions. Observed notification channel labels are retained locally and can include conversation labels.
+Settings are stored locally. Contact-specific rules use Android contact lookup keys, and the development call monitor does not save caller phone numbers or names. Essential Notifications can match user-configured keywords against eligible notification text in memory. The app stores the configured keywords and observed channel labels locally. Channel labels can include conversation labels.
 
 Notification access grants broad visibility into notifications at the Android permission level. Contacts, phone state, optional call-log access and notification policy access are used only where needed by their respective features. The temporary call-log mechanism is intended to be replaced by a scoped ROM-integrated identity source. Revoke permissions and stop diagnostic monitors when no longer testing.
 

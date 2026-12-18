@@ -53,6 +53,11 @@ class AssistKeyIngressTest {
         assertTrue(received.isEmpty())
     }
 
+    @Test fun aCanceledDownCannotStartAPress() {
+        ingress.onKey(4, down = true, downTime = 100, eventTime = 100, canceled = true)
+        assertTrue(queue.isEmpty())
+    }
+
     private fun drain() {
         while (queue.isNotEmpty()) queue.removeFirst().run()
     }

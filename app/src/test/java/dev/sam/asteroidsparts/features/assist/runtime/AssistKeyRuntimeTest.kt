@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -160,6 +161,38 @@ class AssistKeyRuntimeTest {
         assertEquals(AssistOutcome.PocketBlocked(PocketReading.COVERED), host.outcomes.last().second)
     }
 
+    @Test fun ignoredDownDoesNotReplaceTheAcceptedPressPocketReading() {
+        val host = Host(device = LOCKED)
+        host.reading = CompletableDeferred(PocketReading.COVERED)
+        host.down()
+        host.reading = CompletableDeferred(PocketReading.CLEAR)
+        host.resendDown()
+        host.advance(40)
+        host.up()
+        host.advance(250)
+        assertEquals(1, host.pocketReads)
+        assertTrue(host.executed.isEmpty())
+        assertEquals(AssistOutcome.PocketBlocked(PocketReading.COVERED), host.outcomes.single().second)
+    }
+
+    @Test fun settingsChangeAndInputLossReleaseAnInProgressPocketRead() {
+        for (settingsChange in listOf(true, false)) {
+            val host = Host(device = LOCKED)
+            host.reading = CompletableDeferred()
+            host.down()
+            assertTrue(host.pocketReadActive)
+            if (settingsChange) {
+                host.settings.value = AssistSettingsState.Ready(SAVED.copy(enabled = false))
+            } else {
+                host.runtime.cancelInput()
+            }
+            assertFalse(host.pocketReadActive)
+            host.up()
+            host.advance(500)
+            assertTrue(host.executed.isEmpty())
+        }
+    }
+
     @Test fun settingsAreReadAgainAfterAFailureOnTheNextEvent() {
         var reads = 0
         val source = flow {
@@ -210,6 +243,7 @@ class AssistKeyRuntimeTest {
         val outcomes = mutableListOf<Pair<AssistPressGesture, AssistOutcome>>()
         var reading = CompletableDeferred(PocketReading.CLEAR)
         var pocketReads = 0
+        var pocketReadActive = false
         private val sleepers = mutableListOf<Pair<Long, CompletableDeferred<Unit>>>()
         private var press = AssistKeyPress(1, 0)
 
@@ -217,7 +251,15 @@ class AssistKeyRuntimeTest {
             parent = CoroutineScope(parent + Dispatchers.Unconfined),
             settings = source ?: settings,
             environment = { device },
-            pocket = { pocketReads++; reading.await() },
+            pocket = {
+                pocketReads++
+                pocketReadActive = true
+                try {
+                    reading.await()
+                } finally {
+                    pocketReadActive = false
+                }
+            },
             execute = { action, stillCurrent ->
                 if (stillCurrent()) {
                     executed += action
@@ -235,8 +277,10 @@ class AssistKeyRuntimeTest {
 
         fun down() {
             press = AssistKeyPress(1, now)
-            runtime.onTransition(AssistKeyTransition.Down(press))
+            resendDown()
         }
+
+        fun resendDown() = runtime.onTransition(AssistKeyTransition.Down(press))
 
         fun up() = runtime.onTransition(AssistKeyTransition.Up(press, now))
 

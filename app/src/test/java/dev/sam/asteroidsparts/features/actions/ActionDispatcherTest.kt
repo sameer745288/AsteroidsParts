@@ -22,6 +22,7 @@ class ActionDispatcherTest {
         val backend = Backend()
         val cases = listOf(
             LAUNCH to ActionCommand.Launch(COMPONENT),
+            function(BuiltInFunction.OPEN_CAMERA) to ActionCommand.OpenCamera,
             function(BuiltInFunction.REAR_FLASHLIGHT) to ActionCommand.RearFlashlight,
             function(BuiltInFunction.GLYPH_TORCH) to ActionCommand.GlyphTorch,
             function(BuiltInFunction.MEDIA_PLAY_PAUSE) to ActionCommand.Media(MediaAction.PLAY_PAUSE),
@@ -44,9 +45,8 @@ class ActionDispatcherTest {
         )) {
             assertEquals(refused(ActionRefusal.REQUIRES_ROM), backend.dispatcher.dispatch(function(action)) { true })
         }
-        for (action in listOf(BuiltInFunction.OPEN_CAMERA, BuiltInFunction.OPEN_WALLET)) {
-            assertEquals(refused(ActionRefusal.NOT_IMPLEMENTED), backend.dispatcher.dispatch(function(action)) { true })
-        }
+        assertEquals(refused(ActionRefusal.NOT_IMPLEMENTED),
+            backend.dispatcher.dispatch(function(BuiltInFunction.OPEN_WALLET)) { true })
         assertEquals(0, backend.environmentReads)
         assertTrue(backend.preparations.isEmpty())
     }
@@ -65,6 +65,20 @@ class ActionDispatcherTest {
         }
         assertTrue(backend.preparations.isEmpty())
         assertEquals(ActionResult.Requested, backend.dispatcher.dispatch(MEDIA) { true })
+    }
+
+    @Test fun cameraRequiresAForegroundUnlockedAwakeActivity() = runBlocking {
+        val backend = Backend()
+        val action = function(BuiltInFunction.OPEN_CAMERA)
+        for ((environment, reason) in RESTRICTED + (ACTIVE.copy(foregroundLaunchAllowed = false) to
+            ActionRefusal.FOREGROUND_REQUIRED)) {
+            backend.state = environment
+            assertEquals(refused(reason), backend.dispatcher.dispatch(action) { true })
+        }
+        assertTrue(backend.requests.isEmpty())
+        backend.state = ACTIVE
+        assertEquals(ActionResult.Requested, backend.dispatcher.dispatch(action) { true })
+        assertEquals(listOf(ActionCommand.OpenCamera), backend.requests)
     }
 
     @Test fun torchAndMediaRemainAvailableWhileLockedOrAsleep() = runBlocking {

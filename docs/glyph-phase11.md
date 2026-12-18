@@ -13,7 +13,7 @@ AsteroidsParts → authenticated private AIDL → GlyphEngine
 | --- | --- |
 | :app:assembleDebug | Visual by default. Only an explicit -PlegacyGlyphBridge=true build may use the old debug adapter. |
 | :app:assembleRelease | Standalone visual transport. |
-| :app:assembleRom | Non-debug client, shared event monitors and signature-protected AIDL client. Disabled by default. |
+| :app:assembleRom | Native Settings entries and non-debug runtime. Physical Glyph transport is gated off by default. |
 | :glyphengine:assembleRelease | GlyphEngine hardware service. Application disabled in the manifest. |
 
 Build the ROM pair together with `./gradlew :app:assembleRom :glyphengine:assembleRelease`. The unsigned outputs are `app/build/outputs/apk/rom/app-rom-unsigned.apk` and `glyphengine/build/outputs/apk/release/glyphengine-release-unsigned.apk`.
@@ -22,7 +22,7 @@ Both ROM APKs require the same dedicated product signer and separate application
 
 The controller remains responsible for saved intent, power, scheduling and priorities. The ROM host binds the non-exported GlyphRuntimeService for the unlocked primary user. No application boot receiver starts a foreground service. Charging, Flip, cellular and volume registrations follow settings. Notification access stays user-controlled and hosts VoIP, alerts, Essential, transfers and media sessions. Music needs a visible start with audio permission and runs as a stoppable nonsticky foreground service. The volume adapter still needs confirmation of the product's broadcast delivery. User switch, permission and package events require validation on the actual image. Last unbind invalidates the runtime generation, cancels its settings collector and removes the monitor, broadcast and AppOps registrations without waiting for service destruction. A subsequent bind creates a fresh scope. Music capture is stopped, not automatically restarted.
 
-The ROM-only `GlyphSettingsEntry` alias uses the same disabled-by-default resource gate as the runtime. It proposes discovery in the Settings personalization group using `IA_SETTINGS`; verify discovery and placement on the exact QPR2 Settings build. The normal launcher and Quick Settings tile entry remain unchanged. This manifest entry supersedes the earlier standalone Settings manifest proposal; do not apply that proposal again.
+The ROM-only `GlyphSettingsEntry` alias uses the existing Settings personalization position. Entry discovery is independent of the native hardware gate. The ROM variant omits the dashboard and retains the Quick Settings tile preferences route. See [Settings placement and product integration](rom-integration.md) for the paired Assist entry, duplicate removal and acceptance procedure. The committed aliases supersede the earlier private Settings manifest proposal.
 
 ## Session contract
 

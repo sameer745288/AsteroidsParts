@@ -26,7 +26,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.sam.asteroidsparts.R
 import dev.sam.asteroidsparts.features.actions.ActionSpec
@@ -50,15 +49,6 @@ internal enum class AssistGesture(private val title: Int, val press: AssistPress
     val label: String @Composable get() = stringResource(title)
 }
 
-/** Pocket and screen-off are saved settings. The others remain previews without a backend. */
-private enum class AssistOption(val title: String, val summary: String) {
-    SILENCE("Silence incoming calls", "Pressing Assist Key during an incoming call silences the ringer"),
-    SHUTTER("Camera shutter button", "Pressing Assist Key inside Camera app snaps a photo or captures video"),
-    POCKET("Pocket detection", "Ignore key presses when the proximity sensor is covered"),
-    SCREEN_OFF("Allow when screen is off", "Use flashlight, Glyph Torch and media controls while the screen is off"),
-    HAPTICS("Vibrate on press", "Provide haptic feedback when an action is triggered")
-}
-
 @Composable
 internal fun AssistKeyScreen(
     model: AssistSettingsModel,
@@ -75,19 +65,6 @@ internal fun AssistKeyScreen(
     val catalog = if (hasAppAssignment) {
         model.launcherApps.state.collectAsStateWithLifecycle().value
     } else LauncherAppCatalogState.Loading
-    val (previews, setPreview) = rememberAssistPreviewOptions()
-    val options = previews + mapOf(
-        AssistOption.POCKET to (settings?.pocketDetection ?: true),
-        AssistOption.SCREEN_OFF to (settings?.screenOffAllowed ?: true),
-    )
-    val setOption: (AssistOption, Boolean) -> Unit = { option, value ->
-        when (option) {
-            AssistOption.POCKET -> model.editor.setPocketDetection(value)
-            AssistOption.SCREEN_OFF -> model.editor.setScreenOffAllowed(value)
-            else -> setPreview(option, value)
-        }
-    }
-
     SettingsPage(title = stringResource(R.string.assist_title), onBack = onBack) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
             Column(
@@ -121,34 +98,26 @@ internal fun AssistKeyScreen(
                         )
                     }
                 }
-                AssistOptionsGroup("Context-aware actions", listOf(AssistOption.SILENCE, AssistOption.SHUTTER), options, enabled, setOption)
-                AssistOptionsGroup("Mistouch prevention & display", listOf(AssistOption.POCKET, AssistOption.SCREEN_OFF), options, enabled, setOption)
-                AssistOptionsGroup("Haptics", listOf(AssistOption.HAPTICS), options, enabled, setOption)
+                SettingsGroup(stringResource(R.string.assist_mistouch_display)) {
+                    SwitchPreference(
+                        title = stringResource(R.string.assist_pocket_detection),
+                        summary = stringResource(R.string.assist_pocket_detection_summary),
+                        checked = settings?.pocketDetection ?: true,
+                        index = 0, count = 2, enabled = enabled,
+                        onCheckedChange = { model.editor.setPocketDetection(it) },
+                    )
+                    SwitchPreference(
+                        title = stringResource(R.string.assist_screen_off),
+                        summary = stringResource(R.string.assist_screen_off_summary),
+                        checked = settings?.screenOffAllowed ?: true,
+                        index = 1, count = 2, enabled = enabled,
+                        onCheckedChange = { model.editor.setScreenOffAllowed(it) },
+                    )
+                }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }
     }
-}
-
-@Composable
-private fun rememberAssistPreviewOptions(): Pair<Map<AssistOption, Boolean>, (AssistOption, Boolean) -> Unit> {
-    val context = LocalContext.current.applicationContext
-    val prefs = remember(context) { context.getSharedPreferences("assist_ui_preview", Context.MODE_PRIVATE) }
-    val options = remember(prefs) { mutableStateMapOf<AssistOption, Boolean>() }
-    LifecycleStartEffect(prefs) {
-        fun refresh() {
-            AssistOption.entries.forEach { option ->
-                options[option] = prefs.getBoolean("option_${option.name}", true)
-            }
-        }
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key.startsWith("option_")) refresh()
-        }
-        prefs.registerOnSharedPreferenceChangeListener(listener)
-        refresh()
-        onStopOrDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
-    return options to { option, value -> prefs.edit().putBoolean("option_${option.name}", value).apply() }
 }
 
 @Composable
@@ -197,26 +166,6 @@ private fun AssistGestureIcon(gesture: AssistGesture, enabled: Boolean) {
                 }
                 AssistGesture.LONG -> drawRoundRect(ink, Offset(size.width * .37f, size.height * .14f), Size(size.width * .26f, size.height * .72f), CornerRadius(size.width * .13f))
             }
-        }
-    }
-}
-
-@Composable
-private fun AssistOptionsGroup(
-    title: String,
-    options: List<AssistOption>,
-    values: Map<AssistOption, Boolean>,
-    enabled: Boolean,
-    setOption: (AssistOption, Boolean) -> Unit,
-) {
-    SettingsGroup(title) {
-        options.forEachIndexed { index, option ->
-            SwitchPreference(
-                title = option.title, summary = option.summary,
-                checked = values[option] ?: true,
-                index = index, count = options.size, enabled = enabled,
-                onCheckedChange = { setOption(option, it) }
-            )
         }
     }
 }

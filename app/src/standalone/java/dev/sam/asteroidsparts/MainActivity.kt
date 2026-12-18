@@ -10,13 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModelProvider
 import dev.sam.asteroidsparts.ui.theme.AsteroidsPartsTheme
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
-import dev.sam.asteroidsparts.features.assist.AssistGestureActivity
-import dev.sam.asteroidsparts.features.assist.AssistKeyScreen
-import dev.sam.asteroidsparts.features.assist.AssistSettingsModel
 import dev.sam.asteroidsparts.features.glyph.navigation.GlyphActivity
 
 class MainActivity : ComponentActivity() {
@@ -33,37 +29,6 @@ class MainActivity : ComponentActivity() {
                     },
                     onAssist = {
                         startActivity(Intent(this@MainActivity, AssistActivity::class.java))
-                    }
-                )
-            }
-        }
-    }
-}
-
-/** Separate activity so Android owns the predictive cross-activity transition. */
-class AssistActivity : ComponentActivity() {
-    private var openingPicker = false
-
-    override fun onResume() {
-        super.onResume()
-        openingPicker = false
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-
-        val model = ViewModelProvider(this)[AssistSettingsModel::class.java]
-        setContent {
-            AsteroidsPartsTheme {
-                AssistKeyScreen(
-                    model = model,
-                    onBack = { finish() },
-                    onGestureClick = { gesture ->
-                        if (!openingPicker && !isFinishing) {
-                            openingPicker = true
-                            startActivity(AssistGestureActivity.intent(this@AssistActivity, gesture))
-                        }
                     }
                 )
             }
