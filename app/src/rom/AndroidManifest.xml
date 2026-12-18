@@ -32,6 +32,9 @@
                 android:resource="@drawable/ic_glyph_tile" />
             <meta-data android:name="com.android.settings.order" android:value="-255" />
         </activity-alias>
+        <!-- Only system_server can bind a service that is not exported. Independent of the Glyph gate. -->
+        <service android:name=".features.assist.runtime.AssistKeyService"
+            android:exported="false" />
         <service android:name=".features.glyph.runtime.GlyphRuntimeService"
             android:enabled="@bool/glyph_rom_enabled" android:exported="false" />
         <service android:name=".features.glyph.runtime.RomMusicService"
