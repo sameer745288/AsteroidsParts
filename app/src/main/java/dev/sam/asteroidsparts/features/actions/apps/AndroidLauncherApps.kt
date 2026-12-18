@@ -74,7 +74,7 @@ private class AndroidLauncherApps(private val context: Context) : LauncherAppSou
     override fun list(): List<LauncherApp> {
         val appLabels = mutableMapOf<String, String>()
         val resolved = mutableMapOf<LauncherComponent, ResolveInfo>()
-        val apps = launchers().map { match ->
+        val apps = launchableActivities(context).map { match ->
             val activity = match.activityInfo
             val component = LauncherComponent(activity.packageName, activity.name)
             resolved.putIfAbsent(component, match)
@@ -101,18 +101,19 @@ private class AndroidLauncherApps(private val context: Context) : LauncherAppSou
         }
     }
 
-    private fun launchers(): List<ResolveInfo> {
-        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        // PackageManager applies effective enabled state for the context's user.
-        return pm.queryIntentActivities(launcher, PackageManager.ResolveInfoFlags.of(0L))
-            .filter { match ->
-                val activity = match.activityInfo ?: return@filter false
-                activity.exported &&
-                    activity.applicationInfo.flags and ApplicationInfo.FLAG_SUSPENDED == 0 &&
-                    (activity.permission == null ||
-                        context.checkSelfPermission(activity.permission) == PackageManager.PERMISSION_GRANTED)
-            }
-    }
+}
+
+internal fun launchableActivities(context: Context, packageName: String? = null): List<ResolveInfo> {
+    val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(packageName)
+    // PackageManager applies effective enabled state for the context's user.
+    return context.packageManager.queryIntentActivities(launcher, PackageManager.ResolveInfoFlags.of(0L))
+        .filter { match ->
+            val activity = match.activityInfo ?: return@filter false
+            activity.exported &&
+                activity.applicationInfo.flags and ApplicationInfo.FLAG_SUSPENDED == 0 &&
+                (activity.permission == null ||
+                    context.checkSelfPermission(activity.permission) == PackageManager.PERMISSION_GRANTED)
+        }
 }
 
 internal fun launcherIconSize(width: Int, height: Int, bound: Int): Pair<Int, Int> {
