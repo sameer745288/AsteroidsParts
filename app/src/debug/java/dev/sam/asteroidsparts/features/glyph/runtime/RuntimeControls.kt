@@ -1,4 +1,12 @@
 package dev.sam.asteroidsparts.features.glyph.runtime
 
-@androidx.compose.runtime.Composable
-internal fun RuntimeControls() = Unit
+import androidx.compose.runtime.Composable
+
+@Composable
+internal fun RuntimePermissionsAction() = Unit
+
+@Composable
+internal fun RuntimeStatus() = Unit
+
+@Composable
+internal fun RuntimeMusicControls() = Unit

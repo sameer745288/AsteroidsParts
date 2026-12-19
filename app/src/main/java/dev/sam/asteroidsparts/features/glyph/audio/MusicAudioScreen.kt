@@ -115,6 +115,7 @@ internal fun MusicAudioScreen(
                     }
                 }
             }
+            dev.sam.asteroidsparts.features.glyph.runtime.RuntimeMusicControls()
             if (!glyphEnabled || !visualizerEnabled) {
                 Text(
                     if (!glyphEnabled) "Turn on Glyph lights to use these features."

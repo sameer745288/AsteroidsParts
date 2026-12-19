@@ -476,6 +476,7 @@ private fun GlyphOverview(
                 navigationIcon = {
                     SettingsBackButton(onClick = { handleBack() })
                 },
+                actions = { dev.sam.asteroidsparts.features.glyph.runtime.RuntimePermissionsAction() },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = colors.settingsPageBackground
                 ),
@@ -778,7 +779,7 @@ private fun GlyphOverview(
                                             }
                                         }
 
-                                        dev.sam.asteroidsparts.features.glyph.runtime.RuntimeControls()
+                                        dev.sam.asteroidsparts.features.glyph.runtime.RuntimeStatus()
 
                                         SettingsGroup(
                                             title = "Personalization"
