@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -194,7 +195,8 @@ class LauncherAppCatalogTest {
                 assertEquals(1, source.subscriptions.value)
                 first.cancelAndJoin()
                 source.subscriptions.first { it == 0 }
-                catalog.state.first { it == LauncherAppCatalogState.Loading }
+                // Collecting here would subscribe and could restart discovery before this reset.
+                while (catalog.state.value != LauncherAppCatalogState.Loading) delay(1)
 
                 val reopened = launch { catalog.state.collect {} }
                 catalog.ready()
