@@ -36,9 +36,12 @@ internal class GlyphFlipMonitor(
     private val power = requireNotNull(app.getSystemService(PowerManager::class.java))
     private val audio = requireNotNull(app.getSystemService(AudioManager::class.java))
     private val notifications = requireNotNull(app.getSystemService(NotificationManager::class.java))
-    private val sensor = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
+    // The Phone (3a) accelerometer cannot wake the device. Its facing sensor can.
+    private val sensor = sensors.getDefaultSensor(ScreenFacingDetector.SENSOR_TYPE, true)
+        ?: sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, true)
         ?: sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER, false)
     private val detector = FlipDetector()
+    private val facing = ScreenFacingDetector()
     private val lease = FlipRingerLease({ audio.ringerMode }, { audio.ringerMode = it })
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var active: FlipRuntimeConfig? = null
@@ -65,10 +68,12 @@ internal class GlyphFlipMonitor(
                 if (next == active) return@collect
                 resetPosture()
                 active = next
-                if (next == null) unregister()
-                else if (!registered) {
+                // An on-change sensor repeats its current posture only on registration.
+                if (next == null || sensor?.type == ScreenFacingDetector.SENSOR_TYPE) unregister()
+                if (next == null) return@collect
+                if (!registered) {
                     registered = sensor?.let { sensors.registerListener(this@GlyphFlipMonitor, it, SensorManager.SENSOR_DELAY_NORMAL) } ?: false
-                    Log.i(TAG, "Accelerometer registered=$registered wakeUp=${sensor?.isWakeUpSensor}")
+                    Log.i(TAG, "Sensor registered=$registered type=${sensor?.type} wakeUp=${sensor?.isWakeUpSensor}")
                 }
             }
         }
@@ -76,9 +81,14 @@ internal class GlyphFlipMonitor(
 
     override fun onSensorChanged(event: SensorEvent) {
         val config = active ?: return
-        if (event.sensor.type != Sensor.TYPE_ACCELEROMETER || event.values.size < 3) return
         if (sensor?.isWakeUpSensor != true && !power.isInteractive) return
-        when (detector.sample(event.timestamp, event.values[0], event.values[1], event.values[2])) {
+        val edge = when (event.sensor.type) {
+            ScreenFacingDetector.SENSOR_TYPE -> event.values.firstOrNull()?.let(facing::sample)
+            Sensor.TYPE_ACCELEROMETER -> if (event.values.size < 3) null
+                else detector.sample(event.timestamp, event.values[0], event.values[1], event.values[2])
+            else -> null
+        }
+        when (edge) {
             true -> {
                 Log.d(TAG, "Face down")
                 applyRinger(config.ringer)
@@ -131,7 +141,7 @@ internal class GlyphFlipMonitor(
         playback?.cancel(); playback = null
         try { lease.release() } catch (error: Exception) { Log.w(TAG, "Ringer restore failed", error) }
     }
-    private fun resetPosture() { detector.reset(); resetOutput() }
+    private fun resetPosture() { detector.reset(); facing.reset(); resetOutput() }
     private fun unregister() { if (registered) sensors.unregisterListener(this); registered = false }
     fun close() {
         unregister()

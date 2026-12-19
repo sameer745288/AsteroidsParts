@@ -56,4 +56,16 @@ class FlipRuntimeConfigTest {
         repeat(8) { check(detector.sample(300_000_000L + it * 100_000_000L, 0f, 0f, -9.81f) == null) }
         check(detector.sample(1_100_000_000, 0f, 0f, -9.81f) == true)
     }
+
+    @Test fun facingSensorReportsOnlyFaceDownEdges() {
+        val facing = ScreenFacingDetector()
+        check(facing.sample(1f) == null)
+        check(facing.sample(2f) == true)
+        check(facing.sample(2f) == null)
+        check(facing.sample(0f) == false)
+        check(facing.sample(1f) == null)
+        check(facing.sample(2f) == true)
+        facing.reset()
+        check(facing.sample(2f) == true)
+    }
 }
