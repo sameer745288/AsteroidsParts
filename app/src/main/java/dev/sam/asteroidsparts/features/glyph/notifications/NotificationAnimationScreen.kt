@@ -164,27 +164,22 @@ fun NotificationAnimationScreen(
                     title = "Sync with notification sound",
                     summary = "Use embedded animation in preview when supported · live alerts use patterns",
                     checked = syncWithNotificationSound, enabled = glyphEnabled,
-                    onCheckedChange = onSyncChange, index = 0, count = 4
+                    onCheckedChange = onSyncChange, index = 0, count = 3
                 )
                 NotificationSettingRow(
                     title = if (syncWithNotificationSound) "Pattern (Fallback)" else "Pattern",
                     summary = selectedPattern,
-                    enabled = glyphEnabled, index = 1, count = 4,
+                    enabled = glyphEnabled, index = 1, count = 3,
                     onClick = {
                         playing = false
                         navigation.open("notification-pattern")
                     }
                 )
-                NotificationSettingRow(
-                    title = "Live Preview",
-                    summary = "Play with the current default notification sound",
-                    enabled = glyphEnabled, index = 2, count = 4, onClick = { playing = !playing }
-                )
                 SwitchPreference(
                     title = "Reverse animation",
                     summary = "Play animation from end to beginning",
                     checked = reversed, enabled = glyphEnabled,
-                    onCheckedChange = onReverseChange, index = 3, count = 4
+                    onCheckedChange = onReverseChange, index = 2, count = 3
                 )
             }
             SettingsGroup(title = "Essential") {

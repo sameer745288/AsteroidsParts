@@ -21,7 +21,7 @@ internal data class GlyphRoute private constructor(val segments: List<String>) {
                 val index = value.toIntOrNull()
                 allowed = when (slot) {
                     "category" -> when (value) {
-                        "Calls" -> setOf("call-pattern", "contacts", "call-app")
+                        "Calls" -> setOf("call-pattern", "contacts", "call-apps", "call-app")
                         "Notifications" -> setOf("notification-pattern", "notification-apps", "notification-app", "essential")
                         "Flip to Glyph" -> setOf("flip-pattern")
                         "Progress" -> setOf("media-apps")
@@ -32,6 +32,7 @@ internal data class GlyphRoute private constructor(val segments: List<String>) {
                     "contacts" -> if (value == "1") setOf("contact") else return null
                     "contact" -> if ((index != null && index >= 0) ||
                         (value.startsWith("key:") && value.length in 5..4096)) setOf("contact-pattern") else return null
+                    "call-apps" -> if (value == "1") setOf("call-app") else return null
                     "call-app" -> if ((index != null && index >= 0) ||
                         (value.startsWith("pkg:") && value.length in 5..260 &&
                             value.removePrefix("pkg:").matches(Regex("[A-Za-z0-9_.]+")))) setOf("call-app-pattern") else return null

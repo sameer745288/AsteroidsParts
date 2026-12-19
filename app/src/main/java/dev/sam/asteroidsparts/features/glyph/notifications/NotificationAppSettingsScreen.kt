@@ -210,18 +210,16 @@ private fun NotificationPatternEditor(
                 if (inherited != null && onInheritChange != null) {
                     SwitchPreference(title = "Use app animation", summary = "Inherit this app’s effective pattern",
                         checked = inherited, enabled = playbackEnabled, onCheckedChange = onInheritChange,
-                        index = 0, count = 4)
+                        index = 0, count = 3)
                 }
                 NotificationSettingRow(title = "Pattern", summary = pattern,
-                    enabled = playbackEnabled && custom, index = offset, count = 3 + offset, onClick = {
+                    enabled = playbackEnabled && custom, index = offset, count = 2 + offset, onClick = {
                         playing = false
                         navigation.open("notification-editor-pattern")
                     })
-                NotificationSettingRow(title = "Live Preview", summary = "Play the selected Glyph pattern · Sound not connected",
-                    enabled = playbackEnabled, index = 1 + offset, count = 3 + offset, onClick = { playing = !playing })
                 SwitchPreference(title = "Reverse animation", summary = "Play animation from end to beginning",
                     checked = reversed, enabled = playbackEnabled && custom, onCheckedChange = onReverseChange,
-                    index = 2 + offset, count = 3 + offset)
+                    index = 1 + offset, count = 2 + offset)
             }
             if (onDelete != null) {
                 SettingsGroup(title = "Manage settings") {

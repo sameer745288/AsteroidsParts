@@ -284,13 +284,11 @@ private fun ContactAnimationEditor(
                     previewEnabled = glyphEnabled, onPreview = { playing = !playing }
                 )
                 SettingsGroup(title = "Animation") {
-                    ContactPickerRow(name = "Pattern", summary = pattern, index = 0, count = 3,
+                    ContactPickerRow(name = "Pattern", summary = pattern, index = 0, count = 2,
                         avatar = false, enabled = glyphEnabled, onClick = onPattern)
-                    ContactPickerRow(name = "Live Preview", summary = "Play the selected Glyph pattern · Sound not connected",
-                        index = 1, count = 3, avatar = false, enabled = glyphEnabled, onClick = { playing = !playing })
                     SwitchPreference(title = "Reverse animation", summary = "Play animation from end to beginning",
                         checked = reversed, enabled = glyphEnabled, onCheckedChange = onReverse,
-                        index = 2, count = 3)
+                        index = 1, count = 2)
                 }
                 if (configured) {
                     Surface(modifier = Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),

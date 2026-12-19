@@ -17,8 +17,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
@@ -34,46 +32,6 @@ import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.SwitchPreference
 import dev.sam.asteroidsparts.ui.components.preferenceShape
-
-
-@Composable
-internal fun ThirdPartyCallAppRow(
-    app: String, packageName: String, checked: Boolean, pattern: String, reversed: Boolean,
-    glyphEnabled: Boolean, index: Int, count: Int,
-    onCheckedChange: (Boolean) -> Unit, onClick: () -> Unit
-) {
-    val colors = MaterialTheme.colorScheme
-    val alpha = if (glyphEnabled) 1f else .38f
-    Surface(Modifier.fillMaxWidth(), shape = preferenceShape(index, count),
-        color = colors.settingsPreferenceBackground) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clickable(enabled = glyphEnabled,
-                role = Role.Button, onClick = onClick).heightIn(min = 76.dp)
-                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                InstalledAppIcon(packageName, app)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(app, style = MaterialTheme.typography.titleMedium,
-                        color = colors.onSurface.copy(alpha = alpha))
-                    Text(if (checked) pattern + if (reversed) " · Reversed" else "" else "Off",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.onSurfaceVariant.copy(alpha = alpha))
-                }
-                SettingsArrow()
-            }
-            VerticalDivider(Modifier.height(36.dp), color = colors.outlineVariant)
-            Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Switch(checked = checked, onCheckedChange = onCheckedChange,
-                    enabled = glyphEnabled,
-                    modifier = Modifier.semantics { contentDescription = "Enable $app call animation" },
-                    thumbContent = { Text(if (checked) "✓" else "×",
-                        style = MaterialTheme.typography.labelLarge) })
-            }
-        }
-    }
-}
 
 /** Render the installed application's own icon, without Monet tint or a forced circular mask. */
 @Composable
@@ -160,15 +118,13 @@ internal fun ThirdPartyCallAppScreen(
                 }
             }
             SettingsGroup(title = "Animation") {
-                AppCallPreference("Pattern", pattern, glyphEnabled, 0, 3) {
+                AppCallPreference("Pattern", pattern, glyphEnabled, 0, 2) {
                     playing = false
                     navigation.open("call-app-pattern")
                 }
-                AppCallPreference("Live Preview", "Play the selected Glyph pattern · Sound not connected",
-                    glyphEnabled, 1, 3) { playing = !playing }
                 SwitchPreference(title = "Reverse animation",
                     summary = "Play animation from end to beginning", checked = reversed,
-                    enabled = glyphEnabled, onCheckedChange = onReverseChange, index = 2, count = 3)
+                    enabled = glyphEnabled, onCheckedChange = onReverseChange, index = 1, count = 2)
             }
             SettingsGroup(title = "Manage settings") {
                 Surface(Modifier.fillMaxWidth(), shape = preferenceShape(0, 1),

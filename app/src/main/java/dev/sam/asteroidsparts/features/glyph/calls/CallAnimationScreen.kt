@@ -20,6 +20,7 @@ import dev.sam.asteroidsparts.features.glyph.alerts.CallsNotificationsScreen
 import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
+import dev.sam.asteroidsparts.features.glyph.notifications.AppSpecificScreen
 import dev.sam.asteroidsparts.features.glyph.data.AppCallRule
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
@@ -52,15 +53,13 @@ fun CallAnimationScreen(
     val saved by repository.state.collectAsState()
     val rules = (saved as? GlyphSettingsState.Ready)?.settings?.appCalls.orEmpty()
     val ready = saved is GlyphSettingsState.Ready
-    var installed by remember { mutableStateOf<List<InstalledCallingApp>>(emptyList()) }
-    var appsLoaded by remember { mutableStateOf(false) }
-    var showAll by remember { mutableStateOf(false) }
-    var appSearch by remember { mutableStateOf("") }
-    LaunchedEffect(context) {
-        installed = InstalledCallingApps.list(context)
-        appsLoaded = true
-    }
     val activePackage = navigation.value("call-app")?.takeIf { it.startsWith("pkg:") }?.removePrefix("pkg:")
+    val installed by produceState(
+        if (activePackage != null) InstalledCallingApps.cached(context).orEmpty() else emptyList(),
+        context, activePackage
+    ) {
+        if (activePackage != null) value = InstalledCallingApps.list(context)
+    }
     fun changeRule(pkg: String, change: (AppCallRule) -> AppCallRule) {
         repository.submit { settings -> settings.copy(appCalls = settings.appCalls +
             (pkg to change(settings.appCalls[pkg] ?: AppCallRule()))) }
@@ -86,6 +85,24 @@ fun CallAnimationScreen(
                 navigation.close()
             },
             onBack = { navigation.close() }
+        )
+        return
+    }
+
+    if (navigation.has("call-apps")) {
+        AppSpecificScreen(
+            controlsEnabled = glyphEnabled && ready,
+            isChecked = { rules[it]?.enabled == true },
+            summary = { pkg ->
+                val rule = rules[pkg] ?: AppCallRule()
+                rule.pattern + if (rule.reverse) " · Reversed" else ""
+            },
+            switchDescription = { "Enable $it call animation" },
+            help = "Enable an app to play an animation for its incoming calls. Notification access is required; app compatibility varies.",
+            onCheckedChange = { pkg, value -> changeRule(pkg) { it.copy(enabled = value) } },
+            onAppClick = { pkg -> navigation.open("call-app", "pkg:$pkg") },
+            onBack = { navigation.close() },
+            first = InstalledCallingApps.suggested
         )
         return
     }
@@ -166,27 +183,22 @@ fun CallAnimationScreen(
                     title = "Sync with ringtone",
                     summary = "Use embedded Glyph animation when supported",
                     checked = syncWithRingtone, enabled = glyphEnabled,
-                    onCheckedChange = onSyncChange, index = 0, count = 4
+                    onCheckedChange = onSyncChange, index = 0, count = 3
                 )
                 CallSettingRow(
                     title = if (syncWithRingtone) "Pattern (Fallback)" else "Pattern",
                     summary = selectedPattern,
-                    enabled = glyphEnabled, index = 1, count = 4,
+                    enabled = glyphEnabled, index = 1, count = 3,
                     onClick = {
                         playing = false
                         navigation.open("call-pattern")
                     }
                 )
-                CallSettingRow(
-                    title = "Live Preview",
-                    summary = "Play with the current default ringtone",
-                    enabled = glyphEnabled, index = 2, count = 4, onClick = { playing = !playing }
-                )
                 SwitchPreference(
                     title = "Reverse animation",
                     summary = "Play animation from end to beginning",
                     checked = reversed, enabled = glyphEnabled,
-                    onCheckedChange = onReverseChange, index = 3, count = 4
+                    onCheckedChange = onReverseChange, index = 2, count = 3
                 )
             }
             Text("Clover supports custom CSV animations in /sdcard/Glyph/Call. Custom imports are not connected in this prototype yet.",
@@ -200,33 +212,15 @@ fun CallAnimationScreen(
                         navigation.open("contacts")
                     })
             }
-            SettingsGroup(title = "Third-party apps") {
-                val visible = installed.filter { app ->
-                    (showAll || app.packageName in InstalledCallingApps.suggested || app.packageName in rules) &&
-                        (app.label.contains(appSearch, ignoreCase = true) || app.packageName.contains(appSearch, ignoreCase = true))
-                }
-                visible.forEachIndexed { index, app ->
-                    val rule = rules[app.packageName] ?: AppCallRule()
-                    ThirdPartyCallAppRow(
-                        app = app.label, packageName = app.packageName,
-                        checked = rule.enabled, pattern = rule.pattern, reversed = rule.reverse,
-                        glyphEnabled = glyphEnabled && ready, index = index, count = visible.size,
-                        onCheckedChange = { value -> changeRule(app.packageName) { it.copy(enabled = value) } },
-                        onClick = { playing = false; navigation.open("call-app", "pkg:${app.packageName}") }
-                    )
-                }
-                if (visible.isEmpty()) Text(if (appsLoaded) "No matching apps" else "Loading apps…",
-                    modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+            SettingsGroup(title = "Apps") {
+                CallSettingRow(title = "App-specific",
+                    summary = "Choose allowed apps and individual animations",
+                    enabled = glyphEnabled, onClick = {
+                        playing = false
+                        navigation.open("call-apps")
+                    })
             }
-            TextButton(onClick = { showAll = !showAll; appSearch = "" }) {
-                Text(if (showAll) "Show suggested apps" else "Show all installed apps")
-            }
-            if (showAll) OutlinedTextField(value = appSearch, onValueChange = { appSearch = it },
-                label = { Text("Search apps") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Text("Enable individual apps to use their incoming call notifications. Notification access is required; app compatibility varies.",
-                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp))
-            Text(if (glyphEnabled) "Incoming calls use embedded ringtone animations when available, or the selected fallback. Live Preview plays the fallback pattern."
+            Text(if (glyphEnabled) "Incoming calls use embedded ringtone animations when available, or the selected fallback."
                 else "Turn on Glyph lights to use these settings.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))

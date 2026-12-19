@@ -20,7 +20,7 @@ The engine starts on the ringing event (after identity and metadata resolution),
 not the actual Telecom audio clock; delays, looping gaps, ringtone overrides and
 silent/DND policies can differ from sound playback. Exact synchronization and
 per-phone-account ringtone resolution require further ROM integration. Existing
-Live Preview continues to preview the selected fallback without sound. No
+The preview card continues to preview the selected fallback without sound. No
 additional audio is played by AsteroidsParts. Embedded data is read once per
 playback configuration; max 60 seconds of animation at 60 FPS.
 

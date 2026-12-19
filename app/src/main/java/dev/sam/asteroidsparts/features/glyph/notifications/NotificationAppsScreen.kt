@@ -73,8 +73,6 @@ internal fun rememberNotificationApps(): State<List<NotificationAppItem>?> {
     }
 }
 
-/** Dedicated native subpage: the search field never changes list placement or identity. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NotificationAppsScreen(
     rules: Map<String, AppNotificationRule>,
@@ -84,17 +82,46 @@ internal fun NotificationAppsScreen(
     onAppClick: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    AppSpecificScreen(
+        controlsEnabled = controlsEnabled,
+        isChecked = { rules[it]?.enabled == true },
+        summary = { rules[it]?.pattern ?: "Global animation · $globalPattern" },
+        switchDescription = { "Allow $it notifications" },
+        help = "Allow an app to play its notification animation. Notification access is required. Low-importance, ongoing, call and DND-blocked notifications are excluded.",
+        onCheckedChange = onRuleChange, onAppClick = onAppClick, onBack = onBack
+    )
+}
+
+/**
+ * Dedicated native subpage shared by Calls and Notifications. The search field never changes
+ * list placement or identity. Apps in [first] lead the list; the rest stay alphabetical.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AppSpecificScreen(
+    controlsEnabled: Boolean,
+    isChecked: (String) -> Boolean,
+    summary: (String) -> String,
+    switchDescription: (String) -> String,
+    help: String,
+    onCheckedChange: (String, Boolean) -> Unit,
+    onAppClick: (String) -> Unit,
+    onBack: () -> Unit,
+    first: Set<String> = emptySet()
+) {
     val apps by rememberNotificationApps()
     var query by rememberSaveable { mutableStateOf("") }
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val shown = remember(apps, query) {
+    val shown = remember(apps, query, first) {
         val term = query.trim()
-        if (term.isEmpty()) apps.orEmpty() else apps.orEmpty().filter {
+        val matching = if (term.isEmpty()) apps.orEmpty() else apps.orEmpty().filter {
             it.label.contains(term, ignoreCase = true) ||
                 it.packageName.contains(term, ignoreCase = true)
         }
+        // Stable sort: alphabetical order is kept within both parts.
+        matching.sortedBy { it.packageName !in first }
     }
     Scaffold(
         containerColor = colors.settingsPageBackground,
@@ -132,11 +159,11 @@ internal fun NotificationAppsScreen(
                 } else {
                     itemsIndexed(shown, key = { _, app -> app.packageName },
                         contentType = { _, _ -> "app" }) { index, app ->
-                        val rule = rules[app.packageName]
                         NotificationAppRow(app = app,
-                            checked = rule?.enabled == true, summary = rule?.pattern ?: "Global animation · $globalPattern",
+                            checked = isChecked(app.packageName), summary = summary(app.packageName),
+                            switchDescription = switchDescription(app.label),
                             glyphEnabled = controlsEnabled, index = index, count = shown.size,
-                            onCheckedChange = { value -> onRuleChange(app.packageName, value) },
+                            onCheckedChange = { value -> onCheckedChange(app.packageName, value) },
                             onClick = {
                                 focusManager.clearFocus()
                                 keyboard?.hide()
@@ -145,7 +172,7 @@ internal fun NotificationAppsScreen(
                     }
                 }
                 item(key = "notification-app-help") {
-                    Text("Allow an app to play its notification animation. Grant notification access in diagnostics. Low-importance, ongoing, call and DND-blocked notifications are excluded.",
+                    Text(help,
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp))
                 }
@@ -218,7 +245,7 @@ private fun NotificationAppSearchBar(
 
 @Composable
 private fun NotificationAppRow(
-    app: NotificationAppItem, checked: Boolean, summary: String, glyphEnabled: Boolean,
+    app: NotificationAppItem, checked: Boolean, summary: String, switchDescription: String, glyphEnabled: Boolean,
     index: Int, count: Int, onCheckedChange: (Boolean) -> Unit, onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
@@ -258,6 +285,6 @@ private fun NotificationAppRow(
         VerticalDivider(Modifier.height(36.dp), color = colors.outlineVariant)
         Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = glyphEnabled,
             modifier = Modifier.padding(horizontal = 12.dp)
-                .semantics { contentDescription = "Allow ${app.label} notifications" })
+                .semantics { contentDescription = switchDescription })
     }
 }

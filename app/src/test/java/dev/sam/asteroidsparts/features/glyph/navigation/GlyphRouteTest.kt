@@ -29,6 +29,15 @@ class GlyphRouteTest {
         routes.forEach { assertEquals(it, GlyphRoute.from(it.segments)) }
     }
 
+    @Test fun callAppSpecificPagesRestore() {
+        val apps = category("Calls").child("call-apps", "1")
+        val app = apps.child("call-app", "pkg:com.whatsapp")
+        listOf(apps, app, app.child("call-app-pattern", "1"))
+            .forEach { assertEquals(it, GlyphRoute.from(it.segments)) }
+        assertNull(GlyphRoute.from(listOf("category=Calls", "call-apps=0")))
+        assertNull(GlyphRoute.from(listOf("category=Notifications", "call-apps=1")))
+    }
+
     @Test fun nestedNotificationPagesRestore() {
         val notifications = category("Notifications")
         val app = notifications.child("notification-app", "0")
