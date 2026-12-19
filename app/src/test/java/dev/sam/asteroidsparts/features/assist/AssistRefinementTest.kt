@@ -139,7 +139,7 @@ class AssistRefinementTest {
     @Test fun functionsAppearExactlyOnceWithDistinctIconsAndNoExtraAction() {
         val rows = assistFunctions.values.flatten()
         assertEquals(AssistCategory.entries, assistFunctions.keys.toList())
-        assertEquals(listOf(5, 3, 3, 6), assistFunctions.values.map { it.size })
+        assertEquals(listOf(5, 3, 4, 6), assistFunctions.values.map { it.size })
         assertEquals(listOf(ActionSpec.None) + BuiltInFunction.entries.map { ActionSpec.Function(it) },
             rows.map { it.first })
         assertEquals(rows.size, rows.map { it.second.icon }.distinct().size)

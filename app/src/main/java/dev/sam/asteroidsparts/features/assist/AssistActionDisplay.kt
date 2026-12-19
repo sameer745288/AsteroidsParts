@@ -31,6 +31,7 @@ internal data class AssistFunctionDisplay(
     @get:StringRes val label: Int,
     @get:DrawableRes val icon: Int,
     val category: AssistCategory,
+    @get:StringRes val description: Int? = null,
 )
 
 internal val noAssistAction = AssistFunctionDisplay(
@@ -48,6 +49,9 @@ internal fun BuiltInFunction.display(): AssistFunctionDisplay = when (this) {
     BuiltInFunction.RINGER_NORMAL -> AssistFunctionDisplay(R.string.assist_ring, R.drawable.ic_assist_notifications, AssistCategory.Sound)
     BuiltInFunction.RINGER_VIBRATE -> AssistFunctionDisplay(R.string.assist_vibrate, R.drawable.ic_assist_vibration, AssistCategory.Sound)
     BuiltInFunction.RINGER_SILENT -> AssistFunctionDisplay(R.string.assist_silent, R.drawable.ic_assist_notifications_off, AssistCategory.Sound)
+    BuiltInFunction.RINGER_CYCLE -> AssistFunctionDisplay(
+        R.string.assist_cycle_sound, R.drawable.ic_assist_cycle, AssistCategory.Sound, R.string.assist_cycle_sound_summary,
+    )
     BuiltInFunction.SCREENSHOT -> AssistFunctionDisplay(R.string.assist_screenshot, R.drawable.ic_assist_screenshot, AssistCategory.System)
     BuiltInFunction.DIGITAL_ASSISTANT -> AssistFunctionDisplay(R.string.assist_assistant, R.drawable.ic_assist_keyboard_voice, AssistCategory.System)
     BuiltInFunction.HOME -> AssistFunctionDisplay(R.string.assist_home, R.drawable.ic_assist_home, AssistCategory.System)

@@ -19,6 +19,7 @@ internal enum class BuiltInFunction(val persistentId: String) {
     RINGER_NORMAL("ringer_normal"),
     RINGER_VIBRATE("ringer_vibrate"),
     RINGER_SILENT("ringer_silent"),
+    RINGER_CYCLE("ringer_cycle"),
     SCREENSHOT("screenshot"),
     DIGITAL_ASSISTANT("digital_assistant"),
     HOME("home"),

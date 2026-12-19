@@ -31,6 +31,8 @@
     <string name="assist_ring">Normal</string>
     <string name="assist_vibrate">Vibrate</string>
     <string name="assist_silent">Silent</string>
+    <string name="assist_cycle_sound">Cycle through sound modes</string>
+    <string name="assist_cycle_sound_summary">Switch between Normal, Vibrate and Silent with each press.</string>
     <string name="assist_screenshot">Take screenshot</string>
     <string name="assist_assistant">Digital assistant</string>
     <string name="assist_home">Home</string>

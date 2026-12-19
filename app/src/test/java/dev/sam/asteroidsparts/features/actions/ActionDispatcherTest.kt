@@ -31,6 +31,7 @@ class ActionDispatcherTest {
             function(BuiltInFunction.RINGER_NORMAL) to ActionCommand.Ringer(RingerAction.NORMAL),
             function(BuiltInFunction.RINGER_VIBRATE) to ActionCommand.Ringer(RingerAction.VIBRATE),
             function(BuiltInFunction.RINGER_SILENT) to ActionCommand.Ringer(RingerAction.SILENT),
+            function(BuiltInFunction.RINGER_CYCLE) to ActionCommand.Ringer(RingerAction.CYCLE),
         )
         cases.forEach { (action, _) -> assertEquals(ActionResult.Requested, backend.dispatcher.dispatch(action) { true }) }
         assertEquals(cases.map { it.second }, backend.preparations)
@@ -140,6 +141,7 @@ class ActionDispatcherTest {
             backend.state = environment
             for (action in listOf(
                 BuiltInFunction.RINGER_NORMAL, BuiltInFunction.RINGER_VIBRATE, BuiltInFunction.RINGER_SILENT,
+                BuiltInFunction.RINGER_CYCLE,
             )) {
                 assertEquals(refused(reason), backend.dispatcher.dispatch(function(action)) { true })
             }

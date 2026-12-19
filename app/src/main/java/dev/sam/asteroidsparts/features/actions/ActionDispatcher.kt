@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
 internal enum class MediaAction { PLAY_PAUSE, NEXT, PREVIOUS }
-internal enum class RingerAction { NORMAL, VIBRATE, SILENT }
+internal enum class RingerAction { NORMAL, VIBRATE, SILENT, CYCLE }
 
 internal sealed interface ActionCommand {
     data class Launch(val component: LauncherComponent) : ActionCommand
@@ -74,6 +74,7 @@ internal fun BuiltInFunction.command(): ActionCommand = when (this) {
     BuiltInFunction.RINGER_NORMAL -> ActionCommand.Ringer(RingerAction.NORMAL)
     BuiltInFunction.RINGER_VIBRATE -> ActionCommand.Ringer(RingerAction.VIBRATE)
     BuiltInFunction.RINGER_SILENT -> ActionCommand.Ringer(RingerAction.SILENT)
+    BuiltInFunction.RINGER_CYCLE -> ActionCommand.Ringer(RingerAction.CYCLE)
     BuiltInFunction.OPEN_WALLET -> ActionCommand.System(SystemAction.WALLET)
     BuiltInFunction.SCREENSHOT -> ActionCommand.System(SystemAction.SCREENSHOT)
     BuiltInFunction.DIGITAL_ASSISTANT -> ActionCommand.System(SystemAction.ASSISTANT)

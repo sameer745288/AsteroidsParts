@@ -378,7 +378,8 @@ private fun LazyListScope.functionRows(
             val available = isAvailable(action)
             AssistChoiceRow(
                 label = stringResource(display.label),
-                description = if (available) null else stringResource(R.string.assist_function_requires_rom),
+                description = (if (available) display.description else R.string.assist_function_requires_rom)
+                    ?.let { stringResource(it) },
                 index = index, count = choices.size, selected = selected == action, enabled = enabled && available,
                 onSelect = { onSelect(action) },
                 leading = { Icon(painterResource(display.icon), null, Modifier.size(24.dp)) },

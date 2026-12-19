@@ -18,7 +18,7 @@ class ActionSpecTest {
     @Test fun savedIdsNeverChange() {
         assertEquals(listOf(
             "open_wallet", "open_camera", "rear_flashlight", "glyph_torch", "media_play_pause", "media_next",
-            "media_previous", "ringer_normal", "ringer_vibrate", "ringer_silent", "screenshot",
+            "media_previous", "ringer_normal", "ringer_vibrate", "ringer_silent", "ringer_cycle", "screenshot",
             "digital_assistant", "home", "back", "recents", "notification_shade",
         ), BuiltInFunction.entries.map { it.persistentId })
     }

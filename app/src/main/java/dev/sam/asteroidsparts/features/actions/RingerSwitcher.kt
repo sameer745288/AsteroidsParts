@@ -9,7 +9,7 @@ internal interface RingerControl {
     fun set(mode: RingerMode): ActionResult
 }
 
-/** One policy for the sound modes, whichever route changes them. */
+/** One policy for the fixed sound modes and for cycling, whichever route changes them. */
 internal class RingerSwitcher(
     private val control: RingerControl,
     private val hasVibrator: () -> Boolean,
@@ -22,6 +22,7 @@ internal class RingerSwitcher(
             RingerAction.NORMAL -> RingerMode.NORMAL
             RingerAction.VIBRATE -> RingerMode.VIBRATE
             RingerAction.SILENT -> RingerMode.SILENT
+            RingerAction.CYCLE -> current.next()
         }
         if (target == current) return ActionResult.AlreadySet
         if (target == RingerMode.VIBRATE && !hasVibrator()) {
@@ -33,5 +34,11 @@ internal class RingerSwitcher(
             true -> ActionResult.Refused(ActionRefusal.FLIP_MANAGES_RINGER)
             false -> control.set(target)
         }
+    }
+
+    private fun RingerMode.next() = when (this) {
+        RingerMode.NORMAL -> if (hasVibrator()) RingerMode.VIBRATE else RingerMode.SILENT
+        RingerMode.VIBRATE -> RingerMode.SILENT
+        RingerMode.SILENT -> RingerMode.NORMAL
     }
 }
