@@ -7,7 +7,7 @@ Everything the A059 product needs from this project, for LineageOS `lineage-24.0
 | `../Android.bp` | Both signed APKs, the system_server library and the Glyph host feature file |
 | `asteroidsparts.mk` | Product packages and the Lineage overlay |
 | `BoardConfig.mk` | Glyph group ID and SELinux directories |
-| `assistkey/` | Assist key handler and Glyph runtime host, loaded by the device key handler hook |
+| `assistkey/` | Assist key handler, its system actions and the Glyph runtime host, loaded by the device key handler hook |
 | `sign-apks.sh` | Builds and signs both APKs, then exports the public certificate |
 
 ## Include it
@@ -30,7 +30,7 @@ include packages/apps/AsteroidsParts/rom/BoardConfig.mk
 rom/sign-apks.sh ~/asteroids-product.jks asteroids
 ```
 
-Keep the keystore outside this repository and back it up. A build needs the APKs in `rom/prebuilts`. Run the script again after every app change.
+Keep the keystore outside this repository and back it up. A build needs the APKs in `rom/prebuilts`. Run the script again after every app change. A change in `assistkey/` or the Assist Key AIDL files also needs a ROM build, because that code runs in system_server.
 
 ## Glyph
 

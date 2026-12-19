@@ -22,29 +22,50 @@ The Glyph hardware gate is independent of entry discovery. Verify relative order
 
 ## Assist Key input and action support
 
-The device-tree GPIO key uses Linux `KEY_AI` (250). The vendor key layout maps scan code 250 to Android `KEYCODE_ASSIST` (219). The proposed system-server handler claims the complete physical sequence before generic Assist recognition, filters repeats and virtual input, then reports through private one-way AIDL. AsteroidsParts uses a non-exported service, validates the system caller on every report, drops queued input on unbind and serializes decisions on the main lane. The recognizer uses monotonic uptime, a 250 ms double window and release-time long press. The Android host reads the platform long-press timeout, normally 500 ms.
+The device-tree GPIO key uses Linux `KEY_AI` (250). `gpio-keys.kl` maps scan code 250 to Android `KEYCODE_ASSIST` (219). `AssistKeyHandler` runs in system_server through LineageOS's device key handler hook in `PhoneWindowManager.interceptKeyBeforeQueueing`. Returning `null` there stops the key before it wakes the display or reaches an app. The LineageOS 24.0 tree for this device has the hook, so no framework patch is needed. `rom/overlay` registers the handler and sets Android's own Assist press and long-press actions to none. A different base must be checked for the same hook.
 
-The public LineageOS 24.2 framework reference at `008444ab4b0b846a884dcbe6de97d8d5cd4e7451` has Android's generic Assist policy. The device-key-handler hook assumed by the candidate device integration must be present in the chosen product revision and run before generic Assist handling. The device overlay and library alone cannot intercept presses on that public reference. [QPR2 reference input policy](https://github.com/LineageOS/android_frameworks_base/blob/008444ab4b0b846a884dcbe6de97d8d5cd4e7451/services/core/java/com/android/server/policy/PhoneWindowManager.java) · [Android KeyEvent](https://developer.android.com/reference/android/view/KeyEvent#KEYCODE_ASSIST)
+The handler accepts physical devices only, drops repeats and reports through private one-way AIDL to a service that is not exported. It binds at start, on unlock, after a user switch and after a package change. If its retries run out, the next key press tries again. That press is lost and the following one works.
 
-| Capability | Current route and policy |
-| --- | --- |
-| Rear flashlight and media controls | Public Android APIs. Allowed while locked or asleep if input policy and user state permit. |
-| Glyph Torch | Shared Glyph controller and runtime policy. Physical output requires an eligible transport. |
-| Ringer modes | Public audio API on an awake, unlocked display. Applicable DND and Flip ringer restrictions still apply. |
-| Camera and exact app/alias launch | Foreground Activity route with awake, unlocked display checks. Available for debug simulation, with exact launcher revalidation for app assignments. The bound ROM service has no foreground Activity or system launch broker. |
-| Wallet, assistant, screenshot, Home, Back and Recents | Deferred typed assignments. The picker identifies these functions as unavailable and retains existing saved values. |
-| Notification shade | No production action is exposed. A future implementation requires the target SystemUI route. |
+The key always belongs to AsteroidsParts. With Assist Key turned off, or while the app is unavailable, a press does nothing. It never opens the digital assistant as a fallback.
 
-Pocket detection and screen-off use are the runtime-backed options. A covered proximity sensor or a timed-out reading blocks the gesture. A duplicate Down cannot substitute a different reading for the accepted press.
+The app checks the system caller on every report, drops queued input on unbind and decides on one lane. The recognizer uses monotonic uptime, a 250 ms double window and a release-time long press with Android's own long-press timeout. Without a double-press action, a single press runs at release.
 
-For ROM-only actions, verify the platform's real launch, Wallet, assistant, screenshot and navigation surfaces on the target revision. Use a private, typed system-side route with an explicit action allowlist, authenticated current-user session, bounded gesture validity and a final display/keyguard check. For app launch, re-resolve the exact stored launcher component in the active user and let the framework enforce background-start policy. Keep arbitrary intents, injected keys, shell, cross-user launch, and permission grants outside that interface.
+### System actions
+
+An app in the background may not open other apps or press Home. `AssistKeyActions` runs these for the key inside system_server. The handler gives one instance to each connection with the app. Its AIDL has no intents, commands or key codes, only the listed actions, one exact launcher component and the three sound modes.
+
+Each request needs all of these:
+
+- the UID of the installed system AsteroidsParts for the connected user
+- an open connection and a physical, uncanceled key release in the last 2.5 seconds, which allows one request
+- the current, unlocked user with setup finished
+- an awake display without a lock screen
+
+| Action | Route | Locked or display off |
+| --- | --- | --- |
+| Flashlight, media controls | Public Android APIs in the app | Works |
+| Glyph Torch | Existing Glyph controller | Works, within Glyph's own policy |
+| Normal, Vibrate, Silent, Cycle through sound modes | System action, the volume panel's route. It does not switch Do Not Disturb. Refused while Do Not Disturb mutes the ringer or Flip to Glyph manages it. | Refused |
+| Apps and launcher aliases | System action. The component is looked up again for the current user and must be enabled, exported and open to AsteroidsParts. | Refused |
+| Camera | System action, Android's still image camera intent | Refused |
+| Wallet | System action. Opens the wallet view or launcher entry of the default wallet app. | Refused |
+| Digital assistant | System action, `SearchManager.launchAssist` for the default assistant | Refused |
+| Screenshot | System action, SystemUI's screenshot service | Refused |
+| Home, Back, Recent apps | System action, the same injected navigation keys as Android's accessibility actions | Refused |
+| Notification shade | System action, `StatusBarManager` | Refused |
+
+Development builds run flashlight, Glyph Torch, media, sound modes, camera and apps from a simulated press in a foreground window. They use the public sound API, where Silent also turns on Do Not Disturb. The picker marks the other actions as unavailable there.
+
+Haptic feedback is on by default. It plays once, after the phone accepted an action, and follows the system's vibration settings. Pocket detection blocks a gesture when the proximity sensor is covered or does not answer within 500 ms. Phones without the sensor skip it.
+
+Both AIDL files may only gain methods and constants at the end. The handler changes only with a ROM build, while the app can be updated on its own. An updated app on an older image keeps flashlight, Glyph Torch, media and sound modes, and refuses the other actions. An older app on a newer image keeps its earlier actions.
 
 ## Product bring-up
 
 1. Rebase the reviewed device, driver, vendor and framework changes on the new QPR2 trees. Retain original device, vendor and OTA sources as references. Check the actual board path, light HAL, any Glyph writers, kernel errors and reset-on-lease-close behavior. Keep unrelated lighting and device services in the product.
 2. Import one AsteroidsParts ROM APK and one GlyphEngine APK as presigned `system_ext` applications. Use one dedicated product signer with separate UIDs. Plan and verify a data-preserving transition before replacing an installed development-signed APK. Maintain a matched rollback product. Keep both native Glyph gates off during build and policy bring-up.
 3. Limit the driver permission and DAC group to GlyphEngine. The app client uses the signature-only CONTROL permission. The hardware service authenticates each request and owns the exclusive kernel lease. Confirm an unused group ID, narrow SELinux attributes and enforcing policy. See [GlyphEngine and hardware qualification](glyph-phase11.md).
-4. Build the exact system-server Assist handler and Glyph lifecycle host. Verify primary/foreground user handling, package signer and UID boundaries, boot and unlock, Binder death, stale callback invalidation and permission loss. The current Assist handler proposal consumes the physical key when customization is disabled. Verify that behavior and the treatment of external keyboard Assist against the intended product policy.
+4. Build the exact system-server Assist handler and Glyph lifecycle host. Verify primary/foreground user handling, package signer and UID boundaries, boot and unlock, Binder death, stale callback invalidation and permission loss. The Assist handler consumes the physical key when customization is disabled. An external keyboard's Assist key is untouched, because the handler matches the A059 scan code.
 5. Verify package inventory, entries and search on the assembled product. Enable native Glyph only in an approved qualification image with verified exclusive access and fail-off behavior. Keep the legacy transport available in development until the replacement passes physical acceptance. Roll back the host, kernel/vendor ownership policy and package set together.
 
 ## Owner-controlled acceptance
@@ -52,5 +73,5 @@ For ROM-only actions, verify the platform's real launch, Wallet, assistant, scre
 - **Settings** — check both rows and neighbors, centered icons in light and dark Monet, direct navigation, Back and predictive back, search on supported Settings builds, unique entries and the production launcher list.
 - **Glyph controls and playback** — check master, brightness, Quick Settings feedback, Torch dot/rays, Flip, calls, notifications, Essential ownership, progress, volume, music and audio-synchronized previews. Confirm higher-priority contention and eligible restoration.
 - **Glyph lifecycle and safety** — qualify reboot, process death including loss of both sides, blocked I/O, service replacement, suspend/resume, thermal behavior, untethered battery and unrelated lights and camera. Verify electrical fail-off independently of successful writes.
-- **Assist Key** — check single/double/long, exact timing edges, rapid and repeated presses, each supported action, exact app and alias execution after the ROM route is integrated, pocket and screen-off policies, keyguard, reboot persistence, user switching, disconnection and service restart. Confirm one action per gesture and exclusive platform ownership.
+- **Assist Key** — check single/double/long, exact timing edges, rapid and repeated presses, each supported action, exact app and alias execution, sound mode cycling, haptic feedback, pocket and screen-off policies, keyguard, reboot persistence, user switching, disconnection and service restart. Confirm one action per gesture and exclusive platform ownership.
 - **UI responsiveness and accessibility** — check cold and warm app scroll, icon loading, search, tab transition, large text, TalkBack, reduced motion and predictive back. Use device frame timing for any refresh-rate claim.
