@@ -50,17 +50,21 @@ class ActionDispatcherTest {
         assertEquals(SYSTEM.map { ActionCommand.System(it.second) }, backend.requests)
     }
 
-    @Test fun theRomStartsAppsWithoutAWindowButOnlyWhileUnlockedAndAwake() = runBlocking {
-        val actions = listOf(LAUNCH, function(BuiltInFunction.OPEN_CAMERA)) + SYSTEM.map { it.first }
+    @Test fun theRomOpensAppsWalletAndCameraFromTheLockScreenAndNothingElse() = runBlocking {
+        val opens = listOf(LAUNCH, function(BuiltInFunction.OPEN_CAMERA), function(BuiltInFunction.OPEN_WALLET))
+        val others = SYSTEM.map { it.first } - opens.toSet() + function(BuiltInFunction.RINGER_CYCLE)
         val backend = Backend()
         backend.state = ROM
-        for (action in actions) assertEquals(ActionResult.Requested, backend.dispatcher.dispatch(action) { true })
-        backend.requests.clear()
-        for ((environment, reason) in RESTRICTED + (ACTIVE.copy(userAvailable = false) to ActionRefusal.USER_UNAVAILABLE)) {
+        for (action in opens + others) assertEquals(ActionResult.Requested, backend.dispatcher.dispatch(action) { true })
+        for ((environment, reason) in RESTRICTED) {
             backend.state = environment.copy(foregroundLaunchAllowed = false, systemActionsAvailable = true)
-            for (action in actions) {
-                assertEquals(refused(reason), backend.dispatcher.dispatch(action) { true })
-            }
+            for (action in opens) assertEquals(ActionResult.Requested, backend.dispatcher.dispatch(action) { true })
+            for (action in others) assertEquals(refused(reason), backend.dispatcher.dispatch(action) { true })
+        }
+        backend.requests.clear()
+        backend.state = ROM.copy(userAvailable = false)
+        for (action in opens + others) {
+            assertEquals(refused(ActionRefusal.USER_UNAVAILABLE), backend.dispatcher.dispatch(action) { true })
         }
         assertTrue(backend.requests.isEmpty())
     }

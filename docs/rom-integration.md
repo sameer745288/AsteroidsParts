@@ -39,16 +39,18 @@ Each request needs all of these:
 - the UID of the installed system AsteroidsParts for the connected user
 - an open connection and a physical, uncanceled key release in the last 2.5 seconds, which allows one request
 - the current, unlocked user with setup finished
-- an awake display without a lock screen
+- an awake display without a lock screen, except for apps, Wallet and Camera
+
+From the lock screen or with the display off, apps and Wallet wake the screen and ask Android's lock screen to unlock. They open only after SystemUI reports a successful unlock, and are looked up again first. Canceling opens nothing. Camera opens in Android's secure camera mode without an unlock, like the power button gesture. The "Allow when screen is off" switch and pocket detection still apply.
 
 | Action | Route | Locked or display off |
 | --- | --- | --- |
 | Flashlight, media controls | Public Android APIs in the app | Works |
 | Glyph Torch | Existing Glyph controller | Works, within Glyph's own policy |
 | Normal, Vibrate, Silent, Cycle through sound modes | System action, the volume panel's route. It does not switch Do Not Disturb. Refused while Do Not Disturb mutes the ringer or Flip to Glyph manages it. | Refused |
-| Apps and launcher aliases | System action. The component is looked up again for the current user and must be enabled, exported and open to AsteroidsParts. | Refused |
-| Camera | System action, Android's still image camera intent | Refused |
-| Wallet | System action. Opens the wallet view or launcher entry of the default wallet app. | Refused |
+| Apps and launcher aliases | System action. The component is looked up again for the current user and must be enabled, exported and open to AsteroidsParts. | Opens after unlocking |
+| Camera | System action, Android's still image camera intent | Opens the secure camera |
+| Wallet | System action. Opens the wallet view or launcher entry of the default wallet app. | Opens after unlocking |
 | Digital assistant | System action, `SearchManager.launchAssist` for the default assistant | Refused |
 | Screenshot | System action, SystemUI's screenshot service | Refused |
 | Home, Back, Recent apps | System action, the same injected navigation keys as Android's accessibility actions | Refused |

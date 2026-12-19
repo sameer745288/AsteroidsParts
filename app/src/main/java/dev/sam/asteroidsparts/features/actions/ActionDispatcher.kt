@@ -47,6 +47,8 @@ internal data class ActionEnvironment(
 ) {
     fun refusal(command: ActionCommand): ActionRefusal? = when {
         !userAvailable -> ActionRefusal.USER_UNAVAILABLE
+        // The ROM wakes the screen and leaves the unlock to Android's lock screen.
+        command.opensFromLockScreen && systemActionsAvailable -> null
         command.requiresUnlockedDisplay && !displayInteractive -> ActionRefusal.DISPLAY_ASLEEP
         command.requiresUnlockedDisplay && keyguardShowing -> ActionRefusal.KEYGUARD
         (command is ActionCommand.Launch || command == ActionCommand.OpenCamera) &&
@@ -55,6 +57,11 @@ internal data class ActionEnvironment(
         else -> null
     }
 }
+
+/** Apps and Wallet open after the user unlocks. Camera opens in Android's secure camera mode. */
+private val ActionCommand.opensFromLockScreen: Boolean
+    get() = this is ActionCommand.Launch || this == ActionCommand.OpenCamera ||
+        this == ActionCommand.System(SystemAction.WALLET)
 
 /** Torch and media controls remain available while the device is locked or its display is off. */
 private val ActionCommand.requiresUnlockedDisplay: Boolean

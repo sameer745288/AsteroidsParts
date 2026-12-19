@@ -2,7 +2,9 @@ package dev.sam.asteroidsparts.assist;
 
 // Private same-ROM interface, implemented in system_server and handed only to the bound
 // AsteroidsParts service. Append methods and constants only. Every call that acts needs a fresh
-// physical key release, an unlocked awake screen and the current user. One release allows one call.
+// physical key release and the current user. One release allows one call. Apps and Wallet wake the
+// screen and open after the user unlocks it. Camera opens in secure mode over a lock screen.
+// Everything else needs an unlocked awake screen.
 interface IAssistKeyActions {
     const int RESULT_ACCEPTED = 0;
     const int RESULT_ALREADY_SET = 1;
