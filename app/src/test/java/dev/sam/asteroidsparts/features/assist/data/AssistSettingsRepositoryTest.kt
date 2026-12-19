@@ -62,6 +62,34 @@ class AssistSettingsRepositoryTest {
         }
     }
 
+    @Test fun finishingTheTourIsRememberedAndTouchesNoSetting() = runBlocking {
+        val file = settingsFile()
+        withStore(file) { store ->
+            val repository = AssistSettingsRepository(store)
+            repository.setEnabled(true)
+            repository.setAction(AssistPressGesture.LONG, APP)
+            val before = repository.ready()
+            assertEquals(0, repository.tourVersion.first())
+            val keys = store.data.first().asMap().keys
+            repository.completeTour(1)
+            assertEquals(before, repository.ready())
+            assertEquals(setOf(AssistSettingsKeys.tourVersion), store.data.first().asMap().keys - keys)
+        }
+        withStore(file) { store ->
+            val repository = AssistSettingsRepository(store)
+            assertEquals(1, repository.tourVersion.first())
+            assertEquals(APP, repository.ready().long)
+        }
+    }
+
+    @Test fun anUnreadableStoreHasNoTourVersion() = runBlocking {
+        val broken = object : DataStore<Preferences> {
+            override val data = flow<Preferences> { throw IOException("unreadable") }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) = throw IOException()
+        }
+        assertEquals(null, AssistSettingsRepository(broken).tourVersion.first())
+    }
+
     @Test fun concurrentWritesPreserveUnrelatedKeysAndGestureAssignments() = runBlocking {
         withStore(settingsFile()) { store ->
             val unknownKey = stringPreferencesKey("future_value")

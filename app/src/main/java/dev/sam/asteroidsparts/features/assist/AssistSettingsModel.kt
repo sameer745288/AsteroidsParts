@@ -18,6 +18,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -26,15 +28,23 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Raise this only when everyone should see the Assist Key tour again. */
+internal const val ASSIST_TOUR_VERSION = 1
+
 internal class AssistSettingsModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         // All Assist windows edit the same DataStore, even during activity handoff.
         val master = AssistMasterSwitch()
     }
 
-    val editor = AssistSettingsEditor(AssistSettingsRepository.get(application), viewModelScope, master)
+    private val repository = AssistSettingsRepository.get(application)
+    val editor = AssistSettingsEditor(repository, viewModelScope, master)
     val settings = editor.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), AssistSettingsState.Loading)
+    /** Null until the settings screen or the tour can be shown without a placeholder. */
+    val needsTour = combine(repository.tourVersion, editor.settings) { version, _ ->
+        version != null && version < ASSIST_TOUR_VERSION
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
     val launcherApps by lazy { launcherAppCatalog(application, viewModelScope) }
 }
 
@@ -102,6 +112,8 @@ internal class AssistSettingsEditor(
     fun setPocketDetection(enabled: Boolean) = saveOption { setPocketDetection(enabled) }
     fun setScreenOffAllowed(allowed: Boolean) = saveOption { setScreenOffAllowed(allowed) }
     fun setHapticFeedback(enabled: Boolean) = saveOption { setHapticFeedback(enabled) }
+
+    fun completeTour(version: Int) = saveOption { completeTour(version) }
 
     // The switch follows the stored value. DataStore applies rapid changes in order.
     private fun saveOption(write: suspend AssistSettingsRepository.() -> Unit) {

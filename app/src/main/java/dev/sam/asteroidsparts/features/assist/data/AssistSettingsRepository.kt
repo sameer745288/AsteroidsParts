@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dev.sam.asteroidsparts.features.actions.ActionSpec
@@ -46,6 +47,7 @@ internal object AssistSettingsKeys {
     val pocketDetection = booleanPreferencesKey("pocket_detection")
     val screenOffAllowed = booleanPreferencesKey("screen_off_allowed")
     val hapticFeedback = booleanPreferencesKey("haptic_feedback")
+    val tourVersion = intPreferencesKey("assist_tour_version")
     private val single = stringPreferencesKey("single_action")
     private val double = stringPreferencesKey("double_action")
     private val long = stringPreferencesKey("long_action")
@@ -89,6 +91,19 @@ internal class AssistSettingsRepository(private val store: DataStore<Preferences
         .catch { error ->
             if (error is IOException) emit(AssistSettingsState.Unavailable) else throw error
         }
+
+    /**
+     * The newest Assist Key tour this user finished, 0 for none. Kept apart from [state] because it
+     * isn't a setting. Null when the store can't be read, so a broken store never shows the tour.
+     */
+    val tourVersion: Flow<Int?> = store.data
+        .map<Preferences, Int?> { it.asMap()[AssistSettingsKeys.tourVersion] as? Int ?: 0 }
+        .distinctUntilChanged()
+        .catch { error -> if (error is IOException) emit(null) else throw error }
+
+    suspend fun completeTour(version: Int) {
+        store.edit { it[AssistSettingsKeys.tourVersion] = version }
+    }
 
     suspend fun setEnabled(enabled: Boolean) {
         store.edit { it[AssistSettingsKeys.enabled] = enabled }

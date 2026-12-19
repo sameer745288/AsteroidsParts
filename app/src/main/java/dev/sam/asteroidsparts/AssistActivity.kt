@@ -6,8 +6,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModelProvider
 import dev.sam.asteroidsparts.features.assist.AssistGestureActivity
-import dev.sam.asteroidsparts.features.assist.AssistKeyScreen
 import dev.sam.asteroidsparts.features.assist.AssistSettingsModel
+import dev.sam.asteroidsparts.features.assist.tour.AssistKeyEntry
 import dev.sam.asteroidsparts.ui.theme.AsteroidsPartsTheme
 
 /** Separate activity so Android owns the predictive cross-activity transition. */
@@ -26,7 +26,7 @@ class AssistActivity : ComponentActivity() {
         val model = ViewModelProvider(this)[AssistSettingsModel::class.java]
         setContent {
             AsteroidsPartsTheme {
-                AssistKeyScreen(
+                AssistKeyEntry(
                     model = model,
                     onBack = { finish() },
                     onGestureClick = { gesture ->

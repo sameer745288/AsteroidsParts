@@ -1,0 +1,47 @@
+<resources>
+    <!-- Assist Key tour. Page controls, credits and action names come from the shared strings. -->
+    <string name="assist_tour_choose_action">Choose action</string>
+    <string name="assist_tour_done">Done</string>
+    <string name="assist_tour_explore">Explore Assist Key</string>
+    <string name="assist_tour_phone">Right side of the phone, with the Assist Key magnified below the power button</string>
+    <string name="assist_tour_key">Illustrated Assist Key</string>
+    <string name="assist_tour_preview">%1$s preview: %2$s</string>
+
+    <string name="assist_tour_meet_title">Meet the Assist Key.</string>
+    <string name="assist_tour_meet_body">Find the smaller button below the power button on the right side of your phone.</string>
+    <string name="assist_tour_switch_note">Just for practice. Your phone settings stay unchanged.</string>
+
+    <string name="assist_tour_gestures_title">Three ways to press.</string>
+    <string name="assist_tour_gestures_body">Tap the highlighted key once, twice or hold it. You can also choose a row.</string>
+    <string name="assist_tour_select_gesture">Select a gesture to customize</string>
+    <string name="assist_tour_release">Long press. Let go.</string>
+    <string name="assist_tour_recognized">%1$s selected</string>
+
+    <string name="assist_tour_action_body">Choose a function or app. Tap the key to try it.</string>
+    <string name="assist_tour_try">Try this shortcut</string>
+    <string name="assist_tour_pressed">Preview: %1$s</string>
+
+    <string name="assist_tour_sound_title">Cycle sound modes.</string>
+    <string name="assist_tour_sound_body">Tap the highlighted key to switch from Normal to Vibrate to Silent and back.</string>
+    <string name="assist_tour_sound_mode">Sound mode: %1$s</string>
+    <string name="assist_tour_try_normal">Try normal mode</string>
+    <string name="assist_tour_try_vibrate">Try vibrate mode</string>
+    <string name="assist_tour_try_silent">Try silent mode</string>
+    <string name="assist_tour_sound_note">Preview only. Your ringer stays unchanged.</string>
+
+    <string name="assist_tour_pocket_title">Avoid pocket presses.</string>
+    <string name="assist_tour_pocket_body">Pocket detection can ignore a press when the proximity sensor is covered.</string>
+    <string name="assist_tour_pocket_try">Try a screen-off flashlight press</string>
+    <string name="assist_tour_clear">Sensor clear</string>
+    <string name="assist_tour_covered">Covered</string>
+    <string name="assist_tour_press_ignored">Press ignored</string>
+    <string name="assist_tour_press_works">Flashlight turns on</string>
+    <string name="assist_tour_reason_screen_off">Screen-off actions are off.</string>
+    <string name="assist_tour_reason_covered">The sensor is covered.</string>
+    <string name="assist_tour_reason_clear">The sensor is clear.</string>
+    <string name="assist_tour_reason_detection_off">Pocket detection is off.</string>
+    <string name="assist_tour_pocket_note">Preview only. The flashlight stays off.</string>
+
+    <string name="assist_tour_done_title">Make it yours.</string>
+    <string name="assist_tour_done_body">Tap a gesture to edit your demo shortcut.</string>
+</resources>
