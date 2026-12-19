@@ -1,5 +1,7 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.features.glyph.animations.patternSummary
+import dev.sam.asteroidsparts.features.glyph.animations.patternLabel
 import dev.sam.asteroidsparts.ui.components.SettingsDeleteDialog
 import dev.sam.asteroidsparts.features.glyph.engine.GeneratedLibrary
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
@@ -177,7 +179,7 @@ fun ContactCallSettingsScreen(
         )
         if (confirmDelete) {
             SettingsDeleteDialog(title = "Delete settings?",
-                text = "${contact.name} will use the global call animation again.",
+                text = "${contact.name} will use your usual call animation again.",
                 confirmLabel = "Delete",
                 onConfirm = {
                     repository.submit { it.copy(contactCalls = it.contactCalls - activeKey) }
@@ -206,7 +208,7 @@ fun ContactCallSettingsScreen(
         ) {
             when {
                 !granted -> {
-                    Text("Allow Contacts access to choose contact-specific Glyph animations.")
+                    Text("Allow access to your contacts to choose an animation for each one.")
                     Button(onClick = { permission.launch(Manifest.permission.READ_CONTACTS) }) { Text("Allow contacts access") }
                 }
                 loadFailed -> {
@@ -218,11 +220,11 @@ fun ContactCallSettingsScreen(
                 else -> {
                     ContactSearchBar(query = query, onQueryChange = { query = it })
                     if (configured.isNotEmpty()) {
-                        SettingsGroup(title = "Configured contacts") {
+                        SettingsGroup(title = "Contacts with their own animation") {
                             configured.forEachIndexed { row, contact ->
                                 val rule = rules.getValue(contact.key)
                                 ContactPickerRow(name = contact.name,
-                                    summary = rule.pattern + if (rule.reverse) " · Reversed" else "",
+                                    summary = patternSummary(rule.pattern, rule.reverse),
                                     index = row, count = configured.size, onClick = { openEditor(contact) })
                             }
                         }
@@ -280,7 +282,7 @@ private fun ContactAnimationEditor(
                     previewEnabled = glyphEnabled, onPreview = { playing = !playing }
                 )
                 SettingsGroup(title = "Animation") {
-                    ContactPickerRow(name = "Pattern", summary = pattern, index = 0, count = 2,
+                    ContactPickerRow(name = "Pattern", summary = patternLabel(pattern), index = 0, count = 2,
                         avatar = false, enabled = glyphEnabled, onClick = onPattern)
                     SwitchPreference(title = "Reverse animation", summary = "Play animation from end to beginning",
                         checked = reversed, enabled = glyphEnabled, onCheckedChange = onReverse,
@@ -299,7 +301,7 @@ private fun ContactAnimationEditor(
                         }
                     }
                 }
-                Text("This pattern overrides the global call animation for $name. Uses this pattern when caller identification is available. Contact-specific patterns take priority over embedded ringtone animations.",
+                Text("Plays instead of your usual call animation when $name calls. AsteroidsParts needs access to your phone, call log and contacts to recognize the caller.",
                     color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = 12.dp))
             }

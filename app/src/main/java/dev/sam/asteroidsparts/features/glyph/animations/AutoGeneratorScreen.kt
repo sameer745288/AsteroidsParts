@@ -85,7 +85,7 @@ fun AutoGeneratorScreen(
                 .padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("Local audio · Up to 30 seconds and 32 MiB · Mono or stereo, 8–96 kHz",
+            Text("Turn a ringtone or a short audio file into a Glyph animation. Files can be up to 30 seconds long and 32 MB.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp))
@@ -139,7 +139,7 @@ fun AutoGeneratorScreen(
             }
             if (generating && progress >= 0f) {
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                Text("Analyzing and generating · ${(progress * 100).toInt()}%")
+                Text("Creating animation · ${(progress * 100).toInt()}%")
             } else if (model.status.isNotBlank()) Text(model.status)
             if (generating) TextButton(onClick = model::cancel) { Text("Cancel") }
 
@@ -149,25 +149,22 @@ fun AutoGeneratorScreen(
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Animation ready", style = MaterialTheme.typography.titleLarge)
                         Text("$sourceLabel · ${generatorModes[mode].title}")
-                        Text(clip.metadata)
-                        Text("${clip.animation.frameCount} frames · 60 FPS")
-                        model.saved?.let { Text(it) }
+                        Text("${model.style.label} · ${clipLength(clip.animation.frameCount)}")
+                        model.saved?.let { Text("Saved as ${patternLabel(it)}") }
                     }
                 }
             }
             val available = generated && !generating
             SettingsGroup(title = "Output") {
-                GeneratorAction(if (playing) "Stop preview" else "Play preview",
-                    if (visualOnly) "Audio and screen preview" else "Audio and synchronized Glyph preview", available, 0, 5) { playing = !playing }
-                GeneratorAction("Save animation", "Keep in custom patterns", available && model.saved == null, 1, 5) {
+                GeneratorAction("Save animation", "Add it to your custom patterns", available && model.saved == null, 0, 4) {
                     playing = false
                     model.save()
                 }
-                GeneratorAction("Set call animation", "Save and use instead of embedded sync · Forward",
-                    available, 2, 5) { playing = false; model.save(true) }
-                GeneratorAction("Set notification animation", "Save and use with sync off · Forward",
-                    available, 3, 5) { playing = false; model.save(false) }
-                GeneratorAction("Export CSV", "Choose a destination", available, 4, 5) {
+                GeneratorAction("Set call animation", "Save it and use it for incoming calls",
+                    available, 1, 4) { playing = false; model.save(true) }
+                GeneratorAction("Set notification animation", "Save it and use it for notifications",
+                    available, 2, 4) { playing = false; model.save(false) }
+                GeneratorAction("Export CSV", "Choose where to save the file", available, 3, 4) {
                     playing = false
                     model.prepareExport()
                     exportPicker.launch("Glyph.csv")
@@ -175,14 +172,14 @@ fun AutoGeneratorScreen(
             }
             if (model.library.isNotEmpty()) SettingsGroup(title = "Saved animations") {
                 model.library.forEachIndexed { index, id ->
-                    GeneratorAction(id, "Remove animation", !generating, index, model.library.size) { playing = false; removal = id }
+                    GeneratorAction(patternLabel(id), "${savedClipDetail(id)} · Tap to remove", !generating, index, model.library.size) { playing = false; removal = id }
                 }
             }
         }
     }
     removal?.let { id ->
         SettingsDeleteDialog(title = "Remove animation?",
-            text = "$id will be removed. Its assignments will revert to defaults.",
+            text = "${patternLabel(id)} will be removed. Anything using it goes back to its default pattern.",
             confirmLabel = "Remove", onConfirm = { removal = null; model.remove(id) },
             onDismiss = { removal = null })
     }

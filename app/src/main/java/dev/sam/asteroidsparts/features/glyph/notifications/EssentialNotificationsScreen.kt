@@ -152,7 +152,7 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
                                     draftName = it
                                 }
                             })
-                        EssentialPreferenceRow("Apps", if (draftApps.isEmpty()) "Any" else draftApps.joinToString(", ") { appLabels[it] ?: it },
+                        EssentialPreferenceRow("Apps", if (draftApps.isEmpty()) "Any" else draftApps.joinToString(", ") { appLabels[it] ?: "Unavailable app" },
                             1, 3, EssentialIcon.Apps, onClick = {
                                 pickerApps = ArrayList(draftApps)
                                 pickerQuery = ""

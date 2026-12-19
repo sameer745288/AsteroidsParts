@@ -13,11 +13,11 @@ import kotlin.math.*
 
 internal const val MAX_SECONDS = 30
 internal enum class GeneratorMode(val title: String, val description: String, val projection: MusicVisualizationMode) {
-    BEATS("Beat trigger", "Pulse on detected onsets", MusicVisualizationMode.BEAT_TRIGGER),
+    BEATS("Beat trigger", "Pulse on each beat", MusicVisualizationMode.BEAT_TRIGGER),
     SMOOTH("Band intensity", "Smooth bass, middle and treble", MusicVisualizationMode.BAND_INTENSITY),
-    INVERTED("Inverted band intensity", "Emphasize quieter regions", MusicVisualizationMode.INVERTED_BAND_INTENSITY),
-    FREQUENCY("Frequency", "Seven-band spectrum", MusicVisualizationMode.BAND_INTENSITY),
-    PATTERN("Pattern", "Rotate frequency regions on each beat", MusicVisualizationMode.BAND_INTENSITY)
+    INVERTED("Inverted band intensity", "Brighten the quieter parts", MusicVisualizationMode.INVERTED_BAND_INTENSITY),
+    FREQUENCY("Frequency", "Light up by pitch, from bass to treble", MusicVisualizationMode.BAND_INTENSITY),
+    PATTERN("Pattern", "Change the pattern on each beat", MusicVisualizationMode.BAND_INTENSITY)
 }
 
 /** Contiguous decoded sample positions are the clock. No dependency on decoder buffer sizes. */

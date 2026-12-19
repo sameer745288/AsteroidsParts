@@ -69,8 +69,8 @@ internal class MusicPreviewSelection(private val fallbackDelayMs: Long = 750) {
 
 internal data class ActiveAudioApp(val packageName: String, val label: String)
 internal data class AudioSourceState(val apps: List<ActiveAudioApp> = emptyList(), val musicActive: Boolean = false) {
-    val description: String get() = if (apps.isNotEmpty()) "Detected active media apps · global audio mix"
-        else if (musicActive) "System audio · source unavailable" else "No active audio source"
+    val description: String get() = if (apps.isNotEmpty()) "Playing now"
+        else if (musicActive) "Sound is playing" else "Nothing is playing"
 }
 
 /** Only published PLAYING local sessions are candidates, never installed-app guesses.

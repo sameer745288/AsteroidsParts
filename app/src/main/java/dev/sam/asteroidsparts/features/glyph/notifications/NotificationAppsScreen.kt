@@ -1,5 +1,7 @@
 package dev.sam.asteroidsparts.features.glyph.notifications
 
+import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApp
+import dev.sam.asteroidsparts.features.glyph.animations.patternLabel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -57,14 +59,24 @@ internal data class NotificationAppItem(
 @Composable
 internal fun rememberNotificationApps(): State<List<NotificationAppItem>?> {
     val context = LocalContext.current.applicationContext
+    return rememberAppItems { InstalledCallingApps.list(context) }
+}
+
+/** Loads the apps from [source] and their icons. A new [revision] reloads behind the current list. */
+@Composable
+internal fun rememberAppItems(
+    revision: Int = 0,
+    source: suspend () -> List<InstalledCallingApp>
+): State<List<NotificationAppItem>?> {
+    val context = LocalContext.current.applicationContext
     val configuration = LocalConfiguration.current
     val densityDpi = configuration.densityDpi
     val uiMode = configuration.uiMode
     val locale = configuration.locales.toLanguageTags()
     val sizePx = with(LocalDensity.current) { 40.dp.roundToPx().coerceAtLeast(1) }
-    return produceState<List<NotificationAppItem>?>(null, context, densityDpi, uiMode, locale, sizePx) {
+    return produceState<List<NotificationAppItem>?>(null, context, densityDpi, uiMode, locale, sizePx, revision) {
         value = withContext(Dispatchers.IO) {
-            InstalledCallingApps.list(context).map { app ->
+            source().map { app ->
                 ensureActive()
                 val key = InstalledAppIcons.Key(app.packageName, sizePx, densityDpi, uiMode)
                 NotificationAppItem(app.packageName, app.label, InstalledAppIcons.load(context, key))
@@ -82,23 +94,29 @@ internal fun NotificationAppsScreen(
     onAppClick: (String) -> Unit,
     onBack: () -> Unit
 ) {
+    val apps by rememberNotificationApps()
     AppSpecificScreen(
+        apps = apps,
+        noApps = "No apps installed",
         controlsEnabled = controlsEnabled,
         isChecked = { rules[it]?.enabled == true },
-        summary = { rules[it]?.pattern ?: "Global animation · $globalPattern" },
+        summary = { rules[it]?.pattern?.let(::patternLabel) ?: "Default · ${patternLabel(globalPattern)}" },
         switchDescription = { "Allow $it notifications" },
-        help = "Allow an app to play its notification animation. Notification access is required. Low-importance, ongoing, call and DND-blocked notifications are excluded.",
+        help = "Choose which apps use Glyph lights for notifications. AsteroidsParts needs notification access to see them. Silent, ongoing and call notifications, and those blocked by Do Not Disturb, don’t play an animation.",
         onCheckedChange = onRuleChange, onAppClick = onAppClick, onBack = onBack
     )
 }
 
 /**
  * Dedicated native subpage shared by Calls and Notifications. The search field never changes
- * list placement or identity. Apps in [first] lead the list; the rest stay alphabetical.
+ * list placement or identity. [apps] is null while loading. Apps in [first] lead the list; the
+ * rest stay alphabetical. [noApps] is shown when there is nothing to search in the first place.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppSpecificScreen(
+    apps: List<NotificationAppItem>?,
+    noApps: String,
     controlsEnabled: Boolean,
     isChecked: (String) -> Boolean,
     summary: (String) -> String,
@@ -109,7 +127,6 @@ internal fun AppSpecificScreen(
     onBack: () -> Unit,
     first: Set<String> = emptySet()
 ) {
-    val apps by rememberNotificationApps()
     var query by rememberSaveable { mutableStateOf("") }
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -153,7 +170,7 @@ internal fun AppSpecificScreen(
                                 CircularProgressIndicator()
                             }
                         } else {
-                            Text("No matching apps", modifier = Modifier.padding(16.dp))
+                            Text(if (apps.isEmpty()) noApps else "No matching apps", modifier = Modifier.padding(16.dp))
                         }
                     }
                 } else {

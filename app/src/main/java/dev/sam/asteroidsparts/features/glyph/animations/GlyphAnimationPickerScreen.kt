@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.animations
 
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.Orientation
@@ -95,8 +96,8 @@ fun GlyphAnimationPickerScreen(
         (customPatterns + retained).distinct().filterNot { it in bundled }.sortedBy { it.lowercase() }
     }
     val allPatterns = bundled + custom
-    val filteredBundled = bundled.filter { it.contains(query.trim(), ignoreCase = true) }
-    val filteredCustom = custom.filter { it.contains(query.trim(), ignoreCase = true) }
+    val filteredBundled = bundled.filter { patternLabel(it).contains(query.trim(), ignoreCase = true) }
+    val filteredCustom = custom.filter { patternLabel(it).contains(query.trim(), ignoreCase = true) }
 
     fun stopPreview() {
         requestId++
@@ -142,7 +143,7 @@ fun GlyphAnimationPickerScreen(
             runForegroundGlyphPreview(context, attempt) {
                 playGlyphPreview(context, source.path, reversePreview, source.forwardReverse,
                     onTransport = { physical -> attempt.publish {
-                        previewStatus = if (physical) "Glyph preview" else "On-screen preview · hardware unavailable"
+                        previewStatus = if (physical) "Playing on your Glyph lights" else "Playing on screen only"
                     } },
                     onFrame = { next -> attempt.publish { frames.value = next } })
             }
@@ -152,7 +153,8 @@ fun GlyphAnimationPickerScreen(
             attempt.finish {
                 frames.value = GlyphFrame.Off
                 if (latestAttempt === attempt) {
-                    previewStatus = "Preview failed: ${e.message ?: e.javaClass.simpleName}"
+                    Log.w("GlyphPreview", "Pattern preview failed", e)
+                    previewStatus = "Couldn’t play this preview. Try again."
                     previewPattern = null
                 }
             }
@@ -221,9 +223,9 @@ fun GlyphAnimationPickerScreen(
                         }
                     )
                     Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(previewPattern?.let { "Previewing $it" } ?: draft,
+                        Text(previewPattern?.let { "Previewing ${patternLabel(it)}" } ?: patternLabel(draft),
                             style = MaterialTheme.typography.titleLarge)
-                        Text(previewStatus ?: "Play to preview the Glyph animation",
+                        Text(previewStatus ?: "Tap play to preview this pattern",
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                 }
@@ -320,7 +322,7 @@ fun GlyphAnimationPickerScreen(
                 }
                 if (allPatterns.isEmpty()) {
                     item(key = "no-patterns") {
-                        Text("No patterns found. Check the bundled CSV assets in assets/glyph.",
+                        Text("No patterns are available.",
                             color = colors.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                     }
@@ -338,7 +340,7 @@ fun GlyphAnimationPickerScreen(
                                     color = colors.settingsPreferenceBackground) {
                                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text("No custom patterns", style = MaterialTheme.typography.titleMedium)
-                                        Text("Save a clip in Auto Generator to use it here.",
+                                        Text("Save an animation in Auto Generator to use it here.",
                                             style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                                     }
                                 }
@@ -383,7 +385,7 @@ private fun GlyphPatternRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             RadioButton(selected = selected, onClick = null)
-            Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text(patternLabel(name), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         }
     }
 }

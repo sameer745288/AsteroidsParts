@@ -1,5 +1,9 @@
 package dev.sam.asteroidsparts.features.glyph.audio
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import dev.sam.asteroidsparts.features.glyph.runtime.rememberMusicVisualizerControl
 import dev.sam.asteroidsparts.ui.components.SettingsChoiceDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,6 +27,15 @@ import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.SwitchPreference
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
+/** What the Music Visualizer switch shows and does. Each build provides its own in RuntimeControls. */
+internal class MusicVisualizerControl(
+    val checked: Boolean,
+    val notice: Notice? = null,
+    val onCheckedChange: (Boolean) -> Unit,
+) {
+    class Notice(val message: String, val onOpenSettings: (() -> Unit)? = null)
+}
+
 private val visualizerModes = listOf(
     "Beat trigger",
     "Band intensity",
@@ -38,7 +51,8 @@ internal fun MusicAudioScreen(
 ) {
     val glyphEnabled = settings.enabled
     val brightness = settings.brightness
-    val visualizerEnabled = settings.musicVisualizerEnabled
+    val visualizer = rememberMusicVisualizerControl(settings, repository)
+    val visualizerEnabled = visualizer.checked
     val mode = settings.musicVisualizerMode.ordinal
     var choosingStyle by rememberSaveable { mutableStateOf(false) }
     var choosingMode by rememberSaveable { mutableStateOf(false) }
@@ -64,7 +78,7 @@ internal fun MusicAudioScreen(
                     checked = visualizerEnabled,
                     enabled = glyphEnabled,
                     index = 0, count = 3,
-                    onCheckedChange = { value -> repository.submit { it.copy(musicVisualizerEnabled = value) } }
+                    onCheckedChange = visualizer.onCheckedChange
                 )
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -113,11 +127,18 @@ internal fun MusicAudioScreen(
                     }
                 }
             }
-            dev.sam.asteroidsparts.features.glyph.runtime.RuntimeMusicControls()
+            visualizer.notice?.let { notice ->
+                Column(Modifier.padding(horizontal = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(notice.message, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    notice.onOpenSettings?.let { open ->
+                        TextButton(onClick = open) { Text("Open app settings") }
+                    }
+                }
+            }
             if (!glyphEnabled || !visualizerEnabled) {
                 Text(
                     if (!glyphEnabled) "Turn on Glyph lights to use these features."
-                    else "Enable Music Visualizer to change the visualization mode.",
+                    else "Turn on Music Visualizer to change its mode and style.",
                     modifier = Modifier.padding(horizontal = 12.dp),
                     color = colors.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall

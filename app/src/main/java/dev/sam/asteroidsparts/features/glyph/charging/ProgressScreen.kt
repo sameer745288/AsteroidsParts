@@ -150,7 +150,7 @@ internal fun ProgressScreen(
             )
 
             if (demoLevel != null) {
-                Text("$demoLevel% · Simulated LED fill", style = MaterialTheme.typography.labelLarge,
+                Text("Sample level · $demoLevel%", style = MaterialTheme.typography.labelLarge,
                     color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
             }
 
@@ -214,7 +214,7 @@ internal fun ProgressScreen(
                 }
                 SettingsPreference(
                     title = "Preview volume indicator",
-                    summary = if (playing && previewVolume) "Tap to stop" else "Play a rising and falling LED level",
+                    summary = if (playing && previewVolume) "Tap to stop" else "See the lights rise and fall",
                     index = 2, count = 3, enabled = glyphEnabled,
                     onClick = {
                         if (playing && previewVolume) { playing = false; previewVolume = false }
@@ -322,7 +322,7 @@ internal fun ProgressMediaAppPicker(
                     }
                 }
                 item {
-                    Text("Select apps that support media playback progress. No selection disables media output.", Modifier.padding(12.dp),
+                    Text("Choose apps that show playback progress. If none are selected, media progress stays off.", Modifier.padding(12.dp),
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }

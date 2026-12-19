@@ -4,5 +4,5 @@
     <string name="settings_glyph_interface_summary">Options for Glyph lights</string>
     <string name="settings_assist_key_title">Assist key</string>
     <string name="settings_assist_key_summary">Customize single, double and long press</string>
-    <string name="assist_integration">App and Camera launches require ROM action support.</string>
+    <string name="assist_integration">Opening apps or the camera with the Assist Key isn’t supported yet.</string>
 </resources>

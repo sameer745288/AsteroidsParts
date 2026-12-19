@@ -80,7 +80,7 @@ internal fun ChargingScreen(
             )
 
             if (demoLevel != null) {
-                Text("$demoLevel% · Simulated LED fill", style = MaterialTheme.typography.labelLarge,
+                Text("Sample level · $demoLevel%", style = MaterialTheme.typography.labelLarge,
                     color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp))
             }
 
@@ -110,7 +110,7 @@ internal fun ChargingScreen(
 
             Text(
                 if (glyphEnabled) {
-                    "Preview fills only the selected strip. Automatic playback uses the actual battery level when the charging monitor is active."
+                    "The preview shows a sample level. When you plug in, the lights show your battery level."
                 } else {
                     "Turn on Glyph lights to use the battery level indicator."
                 },

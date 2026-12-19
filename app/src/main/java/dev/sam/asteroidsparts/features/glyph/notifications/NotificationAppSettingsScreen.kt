@@ -1,5 +1,7 @@
 package dev.sam.asteroidsparts.features.glyph.notifications
 
+import dev.sam.asteroidsparts.features.glyph.animations.patternSummary
+import dev.sam.asteroidsparts.features.glyph.animations.patternLabel
 import dev.sam.asteroidsparts.ui.components.SettingsDeleteDialog
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.calls.InstalledAppIcon
@@ -34,6 +36,9 @@ import dev.sam.asteroidsparts.ui.components.SettingsPage
 import dev.sam.asteroidsparts.ui.components.SwitchPreference
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
+/** Shown for a saved channel the app has not posted to since its name was last known. */
+private const val UNNAMED_CHANNEL = "Notification channel"
+
 /** Persistent app-wide settings and channel-specific overrides. */
 @Composable
 internal fun NotificationAppSettingsScreen(
@@ -49,7 +54,7 @@ internal fun NotificationAppSettingsScreen(
     val pattern = rule.pattern ?: globalPattern
     val reverse = if (rule.pattern == null) globalReverse else rule.reverse
     val channels = remember(observedChannels, rule.channels) {
-        (rule.channels.keys.associateWith { it } + observedChannels).entries
+        (rule.channels.keys.associateWith { UNNAMED_CHANNEL } + observedChannels).entries
             .sortedWith(compareBy({ it.value.lowercase() }, { it.key }))
     }
     val channelId = navigation.value("notification-channel")?.removePrefix("channel:")
@@ -64,7 +69,7 @@ internal fun NotificationAppSettingsScreen(
                     else old.channels + (channelId to next))
             }
         }
-        NotificationPatternEditor(title = observedChannels[channelId] ?: channelId,
+        NotificationPatternEditor(title = observedChannels[channelId] ?: UNNAMED_CHANNEL,
             subtitle = "$app · Notification channel", glyphEnabled = glyphEnabled && rule.enabled,
             brightness = brightness, pattern = channelPattern, reversed = channelReverse,
             bundledPatterns = bundledPatterns,
@@ -86,12 +91,12 @@ internal fun NotificationAppSettingsScreen(
             LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 item(key = "header") {
-                    Text("$app · Channels observed by the Glyph listener. Receive a notification to discover more.",
+                    Text("A channel appears here after $app sends a notification on it.",
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                         modifier = Modifier.padding(12.dp))
                 }
                 if (channels.isEmpty()) item(key = "empty") {
-                    Text("No channels discovered yet. Allow notification access and receive a notification from this app.",
+                    Text("No channels yet. Make sure AsteroidsParts has notification access, then wait for a notification from $app.",
                         modifier = Modifier.padding(16.dp), color = colors.onSurfaceVariant)
                 }
                 items(channels.size, key = { "channel:${channels[it].key}" }) { index ->
@@ -99,7 +104,7 @@ internal fun NotificationAppSettingsScreen(
                     val channel = rule.channels[id]
                     val description = when {
                         channel?.enabled == false -> "Off"
-                        channel?.pattern != null -> channel.pattern + if (channel.reverse) " · Reversed" else ""
+                        channel?.pattern != null -> patternSummary(channel.pattern, channel.reverse)
                         else -> "Use app animation"
                     }
                     NotificationSettingRow(title = name, summary = description, enabled = glyphEnabled && rule.enabled,
@@ -130,19 +135,23 @@ internal fun NotificationAppSettingsScreen(
             }
             if (rule.enabled) {
                 SettingsGroup(title = "Animation") {
-                    SwitchPreference(title = "Use global animation", summary = "Inherit the main notification settings",
+                    SwitchPreference(title = "Use default animation", summary = "Use the pattern from your notification settings",
                         checked = rule.pattern == null, enabled = glyphEnabled,
                         onCheckedChange = { inherit -> onRuleChange {
                             if (inherit) it.copy(pattern = null, reverse = false)
                             else it.copy(pattern = globalPattern, reverse = globalReverse)
                         } }, index = 0, count = 2)
-                    NotificationSettingRow(title = "Pattern", summary = pattern + if (reverse) " · Reversed" else "",
+                    NotificationSettingRow(title = "Pattern", summary = patternSummary(pattern, reverse),
                         enabled = glyphEnabled && rule.pattern != null, index = 1, count = 2,
                         onClick = { navigation.open("notification-editor", -2) })
                 }
                 SettingsGroup(title = "Channels") {
                     NotificationSettingRow(title = "Notification channels",
-                        summary = if (channels.isEmpty()) "Receive notifications to discover channels" else "${channels.size} discovered or configured",
+                        summary = when (channels.size) {
+                            0 -> "Channels appear after this app sends a notification"
+                            1 -> "1 channel"
+                            else -> "${channels.size} channels"
+                        },
                         enabled = glyphEnabled, onClick = { navigation.open("notification-channels") })
                 }
             }
@@ -208,11 +217,11 @@ private fun NotificationPatternEditor(
             val offset = if (inherited != null && onInheritChange != null) 1 else 0
             SettingsGroup(title = "Animation") {
                 if (inherited != null && onInheritChange != null) {
-                    SwitchPreference(title = "Use app animation", summary = "Inherit this app’s effective pattern",
+                    SwitchPreference(title = "Use app animation", summary = "Use the pattern chosen for this app",
                         checked = inherited, enabled = playbackEnabled, onCheckedChange = onInheritChange,
                         index = 0, count = 3)
                 }
-                NotificationSettingRow(title = "Pattern", summary = pattern,
+                NotificationSettingRow(title = "Pattern", summary = patternLabel(pattern),
                     enabled = playbackEnabled && custom, index = offset, count = 2 + offset, onClick = {
                         playing = false
                         navigation.open("notification-editor-pattern")
@@ -232,7 +241,7 @@ private fun NotificationPatternEditor(
                             Column(Modifier.weight(1f)) {
                                 Text("Delete settings", style = MaterialTheme.typography.titleMedium,
                                     color = colors.error.copy(alpha = if (canDelete) 1f else .38f))
-                                Text("Restore default channel configuration", style = MaterialTheme.typography.bodyMedium,
+                                Text("Use the app animation for this channel again", style = MaterialTheme.typography.bodyMedium,
                                     color = colors.onSurfaceVariant.copy(alpha = if (canDelete) 1f else .38f))
                             }
                             if (canDelete) SettingsArrow()
@@ -240,8 +249,8 @@ private fun NotificationPatternEditor(
                     }
                 }
             }
-            Text(if (channelEnabled != null) "These settings apply only to this notification channel. Sound synchronization is not connected yet."
-                else "The selected animation applies to new notifications from this app unless a channel overrides it. Sound synchronization is not connected yet.",
+            Text(if (channelEnabled != null) "These settings apply only to this notification channel."
+                else "Plays for new notifications from this app, unless a channel has its own animation.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
         }

@@ -16,6 +16,8 @@ internal fun GlyphAnimation.writeCsv(writer: Writer, checkActive: () -> Unit = {
     }
 }
 
+internal class GeneratedLibraryFullException : IllegalStateException("64 saved animations maximum")
+
 /** Versioned, self-describing keys fit existing pattern fields. Only strict keys reach the filesystem. */
 internal class GeneratedLibrary(private val root: File) {
     companion object {
@@ -35,7 +37,7 @@ internal class GeneratedLibrary(private val root: File) {
     fun save(animation: GlyphAnimation, mode: String, style: String, checkActive: () -> Unit = {}): String {
         require(animation.frameCount <= 30 * GlyphAnimation.FPS)
         require(root.isDirectory || root.mkdirs())
-        check(list().size < 64) { "Remove a saved animation first (64 maximum)" }
+        if (list().size >= 64) throw GeneratedLibraryFullException()
         val id = "Generated 1 $mode $style ${animation.frameCount}f ${UUID.randomUUID().toString().takeLast(12)}"
         val destination = file(id)
         val temp = File.createTempFile("clip", ".part", root)

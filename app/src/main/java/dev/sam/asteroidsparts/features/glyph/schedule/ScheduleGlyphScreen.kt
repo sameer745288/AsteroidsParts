@@ -139,7 +139,7 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
                         Text("12:00", style = MaterialTheme.typography.labelSmall)
                         Text("24:00", style = MaterialTheme.typography.labelSmall)
                     }
-                    Text(if (saved.enabled) "Glyph master switch on" else "Glyph master switch off", style = MaterialTheme.typography.bodySmall)
+                    Text(if (saved.enabled) "Glyph lights on" else "Glyph lights off", style = MaterialTheme.typography.bodySmall)
                 }
             }
             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp),
@@ -153,12 +153,12 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
                 }
             }
             SettingsGroup(title = "Quiet hours") {
-                ScheduleTimeRow("Start time", formatTime(start), "Glyph features are disabled", enabled, 0) { editingTime = "start" }
-                ScheduleTimeRow("End time", formatTime(end), "Glyph features are re-enabled", enabled, 1) { editingTime = "end" }
+                ScheduleTimeRow("Start time", formatTime(start), "Glyph lights turn off", enabled, 0) { editingTime = "start" }
+                ScheduleTimeRow("End time", formatTime(end), "Glyph lights turn back on", enabled, 1) { editingTime = "end" }
             }
             if (start > end) Text("Ends the following day", Modifier.padding(horizontal = 12.dp),
                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-            if (start == end) Text("Start and end times must differ for this preview.", Modifier.padding(horizontal = 12.dp),
+            if (start == end) Text("Choose different start and end times.", Modifier.padding(horizontal = 12.dp),
                 color = colors.error, style = MaterialTheme.typography.bodySmall)
             SettingsGroup(title = "Active days") {
                 Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = colors.settingsPreferenceBackground) {

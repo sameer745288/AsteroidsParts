@@ -20,6 +20,13 @@ internal data class GeneratedClip(
     val previewAudio: File? = null,
 )
 
+/** The message is shown to the user as is. */
+internal class AudioImportException(message: String) : IllegalArgumentException(message)
+
+private fun requireAudio(condition: Boolean, message: () -> String) {
+    if (!condition) throw AudioImportException(message())
+}
+
 internal suspend fun importAudio(
     context: Context, uri: Uri, mode: GeneratorMode, style: MusicAnimationStyle,
     previewAudio: File,
@@ -40,7 +47,7 @@ internal suspend fun importAudio(
                     if (read < 0) break
                     check(read > 0) { "Audio source made no progress" }
                     total += read
-                    require(total <= 32L * 1024 * 1024) { "Choose audio up to 32 MiB" }
+                    requireAudio(total <= 32L * 1024 * 1024) { "This file is too large. Choose one up to 32 MB." }
                     output.write(bytes, 0, read)
                 }
             }
@@ -64,15 +71,15 @@ internal suspend fun decodeAudio(
         extractor.setDataSource(input.absolutePath)
         val track = (0 until extractor.trackCount).firstOrNull {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
-        } ?: error("No supported audio track")
+        } ?: throw AudioImportException("This file has no audio that can be used. Try another file.")
         extractor.selectTrack(track)
         val format = extractor.getTrackFormat(track)
         val mime = requireNotNull(format.getString(MediaFormat.KEY_MIME))
         val duration = format.getLong(MediaFormat.KEY_DURATION, -1L)
-        require(duration <= MAX_SECONDS * 1_000_000L) { "Choose audio up to $MAX_SECONDS seconds" }
+        requireAudio(duration <= MAX_SECONDS * 1_000_000L) { "This audio is too long. Choose one up to $MAX_SECONDS seconds." }
         val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-        require(channels in 1..2 && rate in 8000..96000) { "Use mono or stereo audio at 8–96 kHz" }
+        requireAudio(channels in 1..2 && rate in 8000..96000) { "Choose a mono or stereo file with a sample rate of 8–96 kHz." }
         var generator: OfflineGenerator? = null
         fun consume(buffer: ByteBuffer, pcm: MediaFormat) {
             job.ensureActive()

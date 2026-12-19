@@ -1,8 +1,8 @@
 <resources>
     <string name="assist_title">Assist Key</string>
     <string name="assist_master">Use Assist Key</string>
-    <string name="assist_integration">You can save your choices now. The physical Assist Key requires ROM integration.</string>
-    <string name="assist_function_requires_rom">Requires ROM action support</string>
+    <string name="assist_integration">Your choices are saved. The Assist Key responds only when AsteroidsParts is built into your phone’s software.</string>
+    <string name="assist_function_requires_rom">Not supported yet</string>
     <string name="assist_mistouch_display">Mistouch prevention &amp; display</string>
     <string name="assist_pocket_detection">Pocket detection</string>
     <string name="assist_pocket_detection_summary">Ignore key presses when the proximity sensor is covered</string>
@@ -43,7 +43,7 @@
     <string name="assist_apps_error">Couldn’t load apps.</string>
     <string name="assist_retry">Try again</string>
     <string name="assist_app_unavailable">%1$s · App unavailable</string>
-    <string name="assist_assigned_unavailable">Assigned app unavailable · %1$s</string>
+    <string name="assist_assigned_unavailable">This app is unavailable. Choose another app.</string>
     <string name="assist_apps_empty">No launchable apps found</string>
     <string name="assist_no_matches">No matching apps</string>
     <string name="assist_disabled">Turn on Assist Key to change this assignment.</string>

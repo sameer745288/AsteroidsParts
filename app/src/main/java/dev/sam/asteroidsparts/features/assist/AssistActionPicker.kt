@@ -419,7 +419,7 @@ private fun LazyListScope.appRows(
                 item(key = "missing_assignment", contentType = "missing_assignment") {
                     AssistChoiceRow(
                         label = assigned.component.packageName,
-                        description = stringResource(R.string.assist_assigned_unavailable, assigned.component.className),
+                        description = stringResource(R.string.assist_assigned_unavailable),
                         appRow = true, index = 0, count = 1, selected = true, enabled = false, onSelect = {},
                         leading = { LauncherPlaceholder() },
                         rowColor = rowColor,

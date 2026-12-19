@@ -63,7 +63,7 @@ internal suspend fun playAlertAudioPreview(
             playAudioGlyphPreview(app, animation, snapshot, visualOnly = false, onFrame = onFrame)
         } else {
             withContext(Dispatchers.Main.immediate) {
-                Toast.makeText(app, "Tone unavailable or silent · Glyph only", Toast.LENGTH_SHORT).show()
+                Toast.makeText(app, "This sound can’t be played. Showing the animation only.", Toast.LENGTH_SHORT).show()
             }
             playGeneratedGlyphPreview(app, animation, onFrame = onFrame)
         }

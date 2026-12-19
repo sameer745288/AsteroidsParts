@@ -148,8 +148,8 @@ abstract class LiveMusicService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         startForeground(609, Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Glyph music visualization active")
-            .setContentText("Internal output mix only; use Music & audio settings. Stop to release capture.")
+            .setContentTitle("Music Visualizer is on")
+            .setContentText("Glyph lights are following the sound playing on your phone.")
             .setContentIntent(open).setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build()).build(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)

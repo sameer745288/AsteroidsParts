@@ -1,5 +1,7 @@
 package dev.sam.asteroidsparts.features.glyph.animations
 
+import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
+import android.util.Log
 import android.app.Application
 import android.media.RingtoneManager
 import android.net.Uri
@@ -15,6 +17,15 @@ import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.engine.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+
+/** Only messages written for the user reach the screen; the cause goes to the log. */
+internal fun generatorErrorMessage(error: Exception): String = when (error) {
+    is AudioImportException -> error.message.orEmpty()
+    is GeneratedLibraryFullException -> "You can keep up to 64 saved animations. Remove one and try again."
+    is SecurityException -> "This file can’t be opened anymore. Choose it again."
+    is IllegalArgumentException, is IllegalStateException -> "This audio can’t be used. Try another file."
+    else -> "Something went wrong. Check that the file is available and that there is free space, then try again."
+}
 
 internal class GeneratorModel(private val app: Application) : AndroidViewModel(app) {
     private val repository = GlyphSettingsRepository.get(app)
@@ -64,11 +75,8 @@ internal class GeneratorModel(private val app: Application) : AndroidViewModel(a
                 status = "Cancelled"
                 throw e
             } catch (e: Exception) {
-                status = when (e) {
-                    is SecurityException -> "Access denied. Choose the document again."
-                    is IllegalArgumentException, is IllegalStateException -> "Failed · ${e.message ?: "Unsupported audio"}"
-                    else -> "Failed · Check file access, format and free space."
-                }
+                Log.w("GlyphGenerator", "$label failed", e)
+                status = generatorErrorMessage(e)
             } finally {
                 busy = false
             }
@@ -103,12 +111,13 @@ internal class GeneratorModel(private val app: Application) : AndroidViewModel(a
                 previewCacheCleanup.prepare(app.cacheDir)
                 val document = if (input == 2) selected else RingtoneManager.getActualDefaultRingtoneUri(
                     app, if (input == 0) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION)
-                importAudio(app, requireNotNull(document) { "No tone selected" }, choice, projection, audio) {
+                importAudio(app, document ?: throw AudioImportException("No sound is set. Choose another audio source."), choice, projection, audio) {
                     progress.value = it
                 }
             }
             retained = true
-            status = "Completed"
+            status = ""
+            Log.d("GlyphGenerator", "Generated ${clip?.metadata}")
         } finally {
             if (!retained) audio.delete()
         }
@@ -133,7 +142,13 @@ internal class GeneratorModel(private val app: Application) : AndroidViewModel(a
         saved = id
         reload()
         if (call != null) repository.submit { it.assignClip(id, call) }
-        status = if (call == null) "Saved" else "Assignment queued · Feature switch unchanged"
+        val settings = (repository.state.value as? GlyphSettingsState.Ready)?.settings
+        status = when (call) {
+            null -> "Saved to custom patterns"
+            true -> "Set for calls" + if (settings?.callEnabled == false) ". Turn on Glyph for calls to use it." else ""
+            false -> "Set for notifications" +
+                if (settings?.notificationEnabled == false) ". Turn on Glyph for notifications to use it." else ""
+        }
     }
 
     fun remove(id: String) = runTask("Removing…") {
@@ -163,7 +178,7 @@ internal class GeneratorModel(private val app: Application) : AndroidViewModel(a
                     throw e
                 }
             }
-            status = "CSV exported"
+            status = "Animation exported"
         }
     }
 }

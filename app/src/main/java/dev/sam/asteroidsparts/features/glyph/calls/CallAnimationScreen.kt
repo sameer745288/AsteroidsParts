@@ -1,5 +1,7 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.features.glyph.animations.patternSummary
+import dev.sam.asteroidsparts.features.glyph.animations.patternLabel
 import dev.sam.asteroidsparts.features.glyph.engine.glyphAlertPreviewLevels
 import android.content.res.AssetManager
 import androidx.compose.foundation.clickable
@@ -54,12 +56,6 @@ fun CallAnimationScreen(
     val rules = (saved as? GlyphSettingsState.Ready)?.settings?.appCalls.orEmpty()
     val ready = saved is GlyphSettingsState.Ready
     val activePackage = navigation.value("call-app")?.takeIf { it.startsWith("pkg:") }?.removePrefix("pkg:")
-    val installed by produceState(
-        if (activePackage != null) InstalledCallingApps.cached(context).orEmpty() else emptyList(),
-        context, activePackage
-    ) {
-        if (activePackage != null) value = InstalledCallingApps.list(context)
-    }
     fun changeRule(pkg: String, change: (AppCallRule) -> AppCallRule) {
         repository.submit { settings -> settings.copy(appCalls = settings.appCalls +
             (pkg to change(settings.appCalls[pkg] ?: AppCallRule()))) }
@@ -70,10 +66,14 @@ fun CallAnimationScreen(
     val colors = MaterialTheme.colorScheme
 
     if (activePackage != null) {
-        val app = installed.firstOrNull { it.packageName == activePackage }
+        val state = rememberCallApp(activePackage)
+        if (state !is CallAppState.Available) {
+            CallAppUnavailableScreen(loading = state == CallAppState.Loading, onBack = { navigation.close() })
+            return
+        }
         val rule = rules[activePackage] ?: AppCallRule()
         ThirdPartyCallAppScreen(
-            app = app?.label ?: activePackage, glyphEnabled = glyphEnabled && ready && app != null,
+            app = state.app.label, glyphEnabled = glyphEnabled && ready,
             brightness = brightness, enabled = rule.enabled,
             pattern = rule.pattern, reversed = rule.reverse,
             configured = activePackage in rules, bundledPatterns = patterns,
@@ -90,19 +90,22 @@ fun CallAnimationScreen(
     }
 
     if (navigation.has("call-apps")) {
+        val callApps by rememberCallApps()
         AppSpecificScreen(
+            apps = callApps,
+            noApps = "No supported calling apps installed",
             controlsEnabled = glyphEnabled && ready,
             isChecked = { rules[it]?.enabled == true },
             summary = { pkg ->
                 val rule = rules[pkg] ?: AppCallRule()
-                rule.pattern + if (rule.reverse) " · Reversed" else ""
+                patternSummary(rule.pattern, rule.reverse)
             },
             switchDescription = { "Enable $it call animation" },
-            help = "Enable an app to play an animation for its incoming calls. Notification access is required; app compatibility varies.",
+            help = "Choose which apps use Glyph lights for incoming calls. AsteroidsParts needs notification access to see them. Only apps with supported voice or video calls are listed.",
             onCheckedChange = { pkg, value -> changeRule(pkg) { it.copy(enabled = value) } },
             onAppClick = { pkg -> navigation.open("call-app", "pkg:$pkg") },
             onBack = { navigation.close() },
-            first = InstalledCallingApps.suggested
+            first = CallAppEligibility.supported
         )
         return
     }
@@ -181,13 +184,13 @@ fun CallAnimationScreen(
             SettingsGroup(title = "Animation") {
                 SwitchPreference(
                     title = "Sync with ringtone",
-                    summary = "Use embedded Glyph animation when supported",
+                    summary = "Use the ringtone’s own animation when it has one",
                     checked = syncWithRingtone, enabled = glyphEnabled,
                     onCheckedChange = onSyncChange, index = 0, count = 3
                 )
                 CallSettingRow(
                     title = if (syncWithRingtone) "Pattern (Fallback)" else "Pattern",
-                    summary = selectedPattern,
+                    summary = patternLabel(selectedPattern),
                     enabled = glyphEnabled, index = 1, count = 3,
                     onClick = {
                         playing = false
@@ -201,12 +204,9 @@ fun CallAnimationScreen(
                     onCheckedChange = onReverseChange, index = 2, count = 3
                 )
             }
-            Text("Clover supports custom CSV animations in /sdcard/Glyph/Call. Custom imports are not connected in this prototype yet.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
             SettingsGroup(title = "Contacts") {
                 CallSettingRow(title = "Contact-specific settings",
-                    summary = "Choose a contact to set options for",
+                    summary = "Choose an animation for each contact",
                     enabled = glyphEnabled, onClick = {
                         playing = false
                         navigation.open("contacts")
@@ -214,19 +214,31 @@ fun CallAnimationScreen(
             }
             SettingsGroup(title = "Apps") {
                 CallSettingRow(title = "App-specific",
-                    summary = "Choose allowed apps and individual animations",
+                    summary = "Choose which apps use Glyph lights for incoming calls",
                     enabled = glyphEnabled, onClick = {
                         playing = false
                         navigation.open("call-apps")
                     })
             }
-            Text(if (glyphEnabled) "Incoming calls use embedded ringtone animations when available, or the selected fallback."
+            Text(if (glyphEnabled) "If your ringtone has no Glyph animation, calls play the pattern you choose here."
                 else "Turn on Glyph lights to use these settings.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
 
+}
+
+/** Covers the short check and an app that was removed, disabled or is not a supported calling app. */
+@Composable
+private fun CallAppUnavailableScreen(loading: Boolean, onBack: () -> Unit) {
+    SettingsPage(title = "App-specific", onBack = onBack) { padding ->
+        if (!loading) {
+            Text("This app isn’t available for call animations.",
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(padding).padding(horizontal = 24.dp, vertical = 16.dp))
+        }
+    }
 }
 
 @Composable

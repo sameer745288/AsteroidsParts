@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.notifications
 
+import dev.sam.asteroidsparts.features.glyph.animations.patternLabel
 import dev.sam.asteroidsparts.features.glyph.engine.glyphAlertPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApp
 import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApps
@@ -85,7 +86,7 @@ fun NotificationAnimationScreen(
         val app = apps?.firstOrNull { it.packageName == activeApp }
         if (app == null || settings == null) {
             SettingsPage(title = "Notification settings", onBack = { navigation.close() }) { padding ->
-                Text(if (apps == null || settings == null) "Loading…" else "Application unavailable",
+                Text(if (apps == null || settings == null) "Loading…" else "This app is no longer available.",
                     Modifier.padding(padding).padding(16.dp))
             }
         } else {
@@ -162,13 +163,13 @@ fun NotificationAnimationScreen(
             SettingsGroup(title = "Animation") {
                 SwitchPreference(
                     title = "Sync with notification sound",
-                    summary = "Use embedded animation in preview when supported · live alerts use patterns",
+                    summary = "Previews use the sound’s own animation when it has one. Notifications play your pattern.",
                     checked = syncWithNotificationSound, enabled = glyphEnabled,
                     onCheckedChange = onSyncChange, index = 0, count = 3
                 )
                 NotificationSettingRow(
                     title = if (syncWithNotificationSound) "Pattern (Fallback)" else "Pattern",
-                    summary = selectedPattern,
+                    summary = patternLabel(selectedPattern),
                     enabled = glyphEnabled, index = 1, count = 3,
                     onClick = {
                         playing = false
@@ -197,7 +198,7 @@ fun NotificationAnimationScreen(
             SettingsGroup(title = "Apps") {
                 NotificationSettingRow(
                     title = "App-specific",
-                    summary = "Choose allowed apps and individual animations",
+                    summary = "Choose which apps use Glyph lights for notifications",
                     enabled = glyphEnabled,
                     onClick = {
                         playing = false

@@ -121,12 +121,12 @@ class MusicLiveStateTest {
             AudioSourceCandidate("c", "Paused", false, true),
             AudioSourceCandidate("d", "Remote cast", true, false)), true)
         assertEquals(listOf("Player A", "Player B"), value.apps.map { it.label })
-        assertEquals("Detected active media apps · global audio mix", value.description)
+        assertEquals("Playing now", value.description)
     }
 
     @Test fun unknownAndStoppedSourcesHaveMeaningfulFallbacks() {
-        assertEquals("System audio · source unavailable", selectAudioSources(emptyList(), true).description)
-        assertEquals("No active audio source", selectAudioSources(emptyList(), false).description)
+        assertEquals("Sound is playing", selectAudioSources(emptyList(), true).description)
+        assertEquals("Nothing is playing", selectAudioSources(emptyList(), false).description)
     }
 
     @Test fun activeIntervalsExcludePriorBlockedTimeAndRestartAfterCaptureResume() {

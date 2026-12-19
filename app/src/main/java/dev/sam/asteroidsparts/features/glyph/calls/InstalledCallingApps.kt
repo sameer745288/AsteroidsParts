@@ -13,10 +13,6 @@ import kotlinx.coroutines.sync.withLock
 internal data class InstalledCallingApp(val packageName: String, val label: String)
 
 internal object InstalledCallingApps {
-    val suggested = setOf("com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger",
-        "org.telegram.messenger.web", "org.thoughtcrime.securesms", "com.discord", "com.viber.voip",
-        "com.facebook.orca", "com.microsoft.teams", "com.google.android.apps.tachyon")
-
     private const val CACHE_TTL_MS = 30_000L
     private data class Snapshot(val locale: String, val loadedAt: Long, val apps: List<InstalledCallingApp>)
     @Volatile private var snapshot: Snapshot? = null
@@ -29,9 +25,9 @@ internal object InstalledCallingApps {
         }?.apps
     }
 
-    suspend fun list(context: Context): List<InstalledCallingApp> = withContext(Dispatchers.IO) {
+    suspend fun list(context: Context, refresh: Boolean = false): List<InstalledCallingApp> = withContext(Dispatchers.IO) {
         scanLock.withLock {
-            cached(context) ?: scan(context).also {
+            cached(context)?.takeUnless { refresh } ?: scan(context).also {
                 snapshot = Snapshot(context.resources.configuration.locales.toLanguageTags(),
                     SystemClock.elapsedRealtime(), it)
             }

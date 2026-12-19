@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.gestures
 
+import dev.sam.asteroidsparts.features.glyph.animations.patternLabel
 import dev.sam.asteroidsparts.ui.components.SettingsChoiceDialog
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import android.content.res.AssetManager
@@ -130,7 +131,7 @@ fun FlipToGlyphScreen(
             SettingsGroup(title = "Animation") {
                 SwitchPreference(
                     title = "Play animation",
-                    summary = "Show an animation once a flip is detected",
+                    summary = "Play an animation when you turn the phone face down",
                     checked = playAnimation,
                     enabled = featuresEnabled,
                     index = 0,
@@ -140,7 +141,7 @@ fun FlipToGlyphScreen(
 
                 FlipChoicePreference(
                     title = "Flip to Glyph animation",
-                    summary = animation,
+                    summary = patternLabel(animation),
                     enabled = featuresEnabled && playAnimation,
                     index = 1,
                     count = 2,
@@ -169,7 +170,7 @@ fun FlipToGlyphScreen(
             }
 
             Text(
-                text = "Flip detection runs when the Glyph monitoring service is active. Ringer changes require notification policy access.",
+                text = "Changing the ringer mode needs Do Not Disturb access.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp)

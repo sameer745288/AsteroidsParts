@@ -197,11 +197,11 @@ private fun MusicFrequencyPreview(enabled: Boolean, owner: LifecycleOwner?, anal
         Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Audio preview", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text(if (live) "Live" else if (demoActive) "Demo" else "Idle", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                Text(if (live) "Live" else if (demoActive) "Sample" else "Idle", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
             MusicFrequencyBands(enabled, owner, analysis, demoFrames, live, demoActive)
-            Text(if (live) "Live frequency bands · global audio mix" else if (demoActive) "Simulated waveform · no live audio"
-                else "No live capture · device preview uses a demo",
+            Text(if (live) "Following the sound playing on your phone" else if (demoActive) "Playing a sample animation"
+                else "Tap play to see a sample animation",
                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             MusicAudioSources(owner)
         }
@@ -249,7 +249,7 @@ private fun MusicFrequencyBands(enabled: Boolean, owner: LifecycleOwner?, analys
     val levels by rememberMusicBandLevels(enabled, owner, analysis, demoFrames)
     val colors = MaterialTheme.colorScheme
     Canvas(Modifier.fillMaxWidth().height(48.dp).graphicsLayer().semantics {
-        contentDescription = if (live) "Live audio frequency bands" else if (demoActive) "Simulated audio waveform" else "Audio frequency bands idle"
+        contentDescription = if (live) "Audio levels, live" else if (demoActive) "Audio levels, sample" else "Audio levels, idle"
     }) {
         val bands = levels
         val gap = 5.dp.toPx()
@@ -278,7 +278,7 @@ private fun MusicAudioSources(owner: LifecycleOwner?) {
         if (sources.apps.isEmpty()) Text(sources.description,
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         else {
-            Text("Active media apps:", color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text("Playing now:", color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall)
             for (app in sources.apps) {
                 InstalledAppIcon(app.packageName, app.label, 20.dp)

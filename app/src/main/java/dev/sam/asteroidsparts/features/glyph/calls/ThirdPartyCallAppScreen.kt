@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.features.glyph.animations.patternLabel
 import dev.sam.asteroidsparts.ui.components.SettingsDeleteDialog
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import androidx.compose.foundation.Image
@@ -118,7 +119,7 @@ internal fun ThirdPartyCallAppScreen(
                 }
             }
             SettingsGroup(title = "Animation") {
-                AppCallPreference("Pattern", pattern, glyphEnabled, 0, 2) {
+                AppCallPreference("Pattern", patternLabel(pattern), glyphEnabled, 0, 2) {
                     playing = false
                     navigation.open("call-app-pattern")
                 }
@@ -136,21 +137,21 @@ internal fun ThirdPartyCallAppScreen(
                         Column(Modifier.weight(1f)) {
                             Text("Delete settings", style = MaterialTheme.typography.titleMedium,
                                 color = colors.error.copy(alpha = if (configured) 1f else .38f))
-                            Text("Remove this app’s custom rule and disable call animations", style = MaterialTheme.typography.bodyMedium,
+                            Text("Turn off call animations for this app and reset its pattern", style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant.copy(alpha = if (configured) 1f else .38f))
                         }
                         if (configured) SettingsArrow()
                     }
                 }
             }
-            Text("Incoming call notifications from this app can trigger the selected pattern when notification access is enabled.",
+            Text("Plays when this app shows an incoming call. AsteroidsParts needs notification access to see it.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
     if (confirmDelete) {
         SettingsDeleteDialog(title = "Delete settings?",
-            text = "Remove the custom call animation settings and disable Glyph calls for $app?",
+            text = "Call animations for $app will be turned off and its pattern will be reset.",
             confirmLabel = "Delete", onConfirm = { confirmDelete = false; onDelete() },
             onDismiss = { confirmDelete = false })
     }
