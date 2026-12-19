@@ -193,6 +193,50 @@ class AssistKeyRuntimeTest {
         }
     }
 
+    @Test fun onlyAnAcceptedActionVibratesAndOnlyOnce() {
+        for ((result, expected) in listOf(
+            ActionResult.Requested to 1, ActionResult.AlreadySet to 0, ActionResult.Failed to 0,
+            ActionResult.Refused(ActionRefusal.KEYGUARD) to 0, ActionResult.Refused(ActionRefusal.DO_NOT_DISTURB) to 0,
+        )) {
+            val host = Host()
+            host.result = result
+            host.tap()
+            host.advance(500)
+            assertEquals("$result", expected, host.vibrations)
+        }
+        val pair = Host()
+        pair.tap()
+        pair.advance(50)
+        pair.tap()
+        pair.advance(500)
+        assertEquals(1, pair.vibrations)
+    }
+
+    @Test fun hapticsStayOffWhenDisabledBlockedOrUnassigned() {
+        val off = Host(saved = SAVED.copy(hapticFeedback = false))
+        val covered = Host(device = LOCKED).apply { reading = CompletableDeferred(PocketReading.COVERED) }
+        val unassigned = Host(saved = SAVED.copy(single = ActionSpec.None))
+        for (host in listOf(off, covered, unassigned)) {
+            host.tap()
+            host.advance(500)
+            assertEquals(0, host.vibrations)
+        }
+        assertEquals(listOf(FLASH), off.executed)
+    }
+
+    @Test fun rapidCyclePressesEachRunOnceWithoutADoubleAssignment() {
+        val host = Host(saved = SAVED.copy(single = CYCLE, double = ActionSpec.None))
+        repeat(5) {
+            host.tap()
+            // Hardware repeats and a duplicated release change nothing.
+            host.resendDown()
+            host.up()
+            host.advance(60)
+        }
+        assertEquals(List(5) { CYCLE }, host.executed)
+        assertEquals(5, host.vibrations)
+    }
+
     @Test fun settingsAreReadAgainAfterAFailureOnTheNextEvent() {
         var reads = 0
         val source = flow {
@@ -243,6 +287,8 @@ class AssistKeyRuntimeTest {
         val outcomes = mutableListOf<Pair<AssistPressGesture, AssistOutcome>>()
         var reading = CompletableDeferred(PocketReading.CLEAR)
         var pocketReads = 0
+        var vibrations = 0
+        var result: ActionResult = ActionResult.Requested
         var pocketReadActive = false
         private val sleepers = mutableListOf<Pair<Long, CompletableDeferred<Unit>>>()
         private var press = AssistKeyPress(1, 0)
@@ -263,7 +309,7 @@ class AssistKeyRuntimeTest {
             execute = { action, stillCurrent ->
                 if (stillCurrent()) {
                     executed += action
-                    ActionResult.Requested
+                    result
                 } else ActionResult.Refused(ActionRefusal.STALE_REQUEST)
             },
             uptimeMillis = { now },
@@ -272,6 +318,7 @@ class AssistKeyRuntimeTest {
                 sleepers += (now + millis) to wake
                 wake.await()
             },
+            vibrate = { vibrations++ },
             onOutcome = { match, outcome -> outcomes += match.gesture to outcome },
         )
 
@@ -306,6 +353,7 @@ class AssistKeyRuntimeTest {
         val FLASH = ActionSpec.Function(BuiltInFunction.REAR_FLASHLIGHT)
         val MEDIA = ActionSpec.Function(BuiltInFunction.MEDIA_PLAY_PAUSE)
         val GLYPH = ActionSpec.Function(BuiltInFunction.GLYPH_TORCH)
+        val CYCLE = ActionSpec.Function(BuiltInFunction.RINGER_CYCLE)
         val SAVED = AssistSettings(enabled = true, single = FLASH, double = MEDIA, long = GLYPH)
         val AWAKE = ActionEnvironment(
             userAvailable = true, displayInteractive = true, keyguardShowing = false, foregroundLaunchAllowed = false,

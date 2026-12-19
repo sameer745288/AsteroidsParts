@@ -188,6 +188,21 @@ class AssistSettingsRepositoryTest {
         }
     }
 
+    @Test fun hapticChoiceAndCycleAssignmentSurviveARestart() = runBlocking {
+        val cycle = ActionSpec.Function(BuiltInFunction.RINGER_CYCLE)
+        val file = settingsFile()
+        withStore(file) { store ->
+            val repository = AssistSettingsRepository(store)
+            assertTrue(repository.ready().hapticFeedback)
+            repository.setHapticFeedback(false)
+            for (gesture in AssistPressGesture.entries) repository.setAction(gesture, cycle)
+        }
+        withStore(file) { store ->
+            assertEquals(AssistSettings(single = cycle, double = cycle, long = cycle, hapticFeedback = false),
+                AssistSettingsRepository(store).ready())
+        }
+    }
+
     @Test fun optionsMigrateAfterAssignmentsWereAlreadyImportedWithoutReplayingThem() = runBlocking {
         val file = settingsFile()
         withStore(file) { store ->

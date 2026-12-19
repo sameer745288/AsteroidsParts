@@ -24,6 +24,7 @@ internal data class AssistSettings(
     val long: ActionSpec = ActionSpec.None,
     val pocketDetection: Boolean = true,
     val screenOffAllowed: Boolean = true,
+    val hapticFeedback: Boolean = true,
 ) {
     fun assignment(gesture: AssistPressGesture): ActionSpec = when (gesture) {
         AssistPressGesture.SINGLE -> single
@@ -44,6 +45,7 @@ internal object AssistSettingsKeys {
     val optionsImported = booleanPreferencesKey("preview_options_imported_v1")
     val pocketDetection = booleanPreferencesKey("pocket_detection")
     val screenOffAllowed = booleanPreferencesKey("screen_off_allowed")
+    val hapticFeedback = booleanPreferencesKey("haptic_feedback")
     private val single = stringPreferencesKey("single_action")
     private val double = stringPreferencesKey("double_action")
     private val long = stringPreferencesKey("long_action")
@@ -79,6 +81,7 @@ internal class AssistSettingsRepository(private val store: DataStore<Preferences
                 long = read(AssistPressGesture.LONG),
                 pocketDetection = values[AssistSettingsKeys.pocketDetection] as? Boolean ?: true,
                 screenOffAllowed = values[AssistSettingsKeys.screenOffAllowed] as? Boolean ?: true,
+                hapticFeedback = values[AssistSettingsKeys.hapticFeedback] as? Boolean ?: true,
             ))
         }
         .distinctUntilChanged()
@@ -97,6 +100,10 @@ internal class AssistSettingsRepository(private val store: DataStore<Preferences
 
     suspend fun setScreenOffAllowed(allowed: Boolean) {
         store.edit { it[AssistSettingsKeys.screenOffAllowed] = allowed }
+    }
+
+    suspend fun setHapticFeedback(enabled: Boolean) {
+        store.edit { it[AssistSettingsKeys.hapticFeedback] = enabled }
     }
 
     suspend fun setAction(gesture: AssistPressGesture, action: ActionSpec) {

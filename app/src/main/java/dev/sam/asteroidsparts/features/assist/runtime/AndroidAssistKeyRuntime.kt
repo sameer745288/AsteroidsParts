@@ -10,6 +10,10 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.provider.Settings
 import android.view.ViewConfiguration
 import dev.sam.asteroidsparts.features.actions.SystemActions
 import dev.sam.asteroidsparts.features.actions.android.actionEnvironment
@@ -41,6 +45,7 @@ internal class AndroidAssistKeyRuntime(
         execute = dispatcher::dispatch,
         uptimeMillis = SystemClock::uptimeMillis,
         timing = AssistGestureTiming(longPressMillis = ViewConfiguration.getLongPressTimeout().toLong()),
+        vibrate = app::vibrateForAssistKey,
         onOutcome = onOutcome,
     )
     private val changes = object : BroadcastReceiver() {
@@ -67,6 +72,18 @@ internal class AndroidAssistKeyRuntime(
         app.unregisterReceiver(changes)
         runtime.close()
     }
+}
+
+/** Hardware feedback follows the system's vibration strength and also works with the screen off. */
+private fun Context.vibrateForAssistKey() {
+    // Android applies this switch to touch feedback only, so honor it here.
+    if (Settings.System.getInt(contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return
+    val vibrator = getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
+    if (!vibrator.hasVibrator()) return
+    vibrator.vibrate(
+        VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK),
+        VibrationAttributes.createForUsage(VibrationAttributes.USAGE_HARDWARE_FEEDBACK),
+    )
 }
 
 private class ProximityPocketSensor(context: Context) : PocketSensor {

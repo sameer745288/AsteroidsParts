@@ -8,6 +8,9 @@
     <string name="assist_pocket_detection_summary">Ignore key presses when the proximity sensor is covered</string>
     <string name="assist_screen_off">Allow when screen is off</string>
     <string name="assist_screen_off_summary">Use flashlight, Glyph Torch and media controls while the screen is off</string>
+    <string name="assist_feedback">Feedback</string>
+    <string name="assist_haptics">Haptic feedback</string>
+    <string name="assist_haptics_summary">Vibrate when an Assist Key action is performed.</string>
     <bool name="assist_foreground_preview_available">false</bool>
     <bool name="assist_system_actions_available">false</bool>
     <string name="assist_gestures">Gestures &amp; actions</string>

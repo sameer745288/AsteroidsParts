@@ -101,6 +101,7 @@ internal class AssistSettingsEditor(
 
     fun setPocketDetection(enabled: Boolean) = saveOption { setPocketDetection(enabled) }
     fun setScreenOffAllowed(allowed: Boolean) = saveOption { setScreenOffAllowed(allowed) }
+    fun setHapticFeedback(enabled: Boolean) = saveOption { setHapticFeedback(enabled) }
 
     // The switch follows the stored value. DataStore applies rapid changes in order.
     private fun saveOption(write: suspend AssistSettingsRepository.() -> Unit) {

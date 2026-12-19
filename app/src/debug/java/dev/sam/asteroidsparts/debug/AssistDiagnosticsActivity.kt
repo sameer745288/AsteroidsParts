@@ -85,7 +85,8 @@ class AssistDiagnosticsActivity : Activity() {
                     AssistSettingsState.Unavailable -> "Settings unavailable"
                     is AssistSettingsState.Ready -> with(state.settings) {
                         "Enabled: $enabled\nSingle: $single\nDouble: $double\nLong: $long\n" +
-                            "Pocket detection: $pocketDetection\nAllow when screen is off: $screenOffAllowed"
+                            "Pocket detection: $pocketDetection\nAllow when screen is off: $screenOffAllowed\n" +
+                            "Haptic feedback: $hapticFeedback"
                     }
                 }
             }

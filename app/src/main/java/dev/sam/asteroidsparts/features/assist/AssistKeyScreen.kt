@@ -116,6 +116,15 @@ internal fun AssistKeyScreen(
                         onCheckedChange = { model.editor.setScreenOffAllowed(it) },
                     )
                 }
+                SettingsGroup(stringResource(R.string.assist_feedback)) {
+                    SwitchPreference(
+                        title = stringResource(R.string.assist_haptics),
+                        summary = stringResource(R.string.assist_haptics_summary),
+                        checked = settings?.hapticFeedback ?: true,
+                        enabled = enabled,
+                        onCheckedChange = { model.editor.setHapticFeedback(it) },
+                    )
+                }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }

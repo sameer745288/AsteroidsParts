@@ -52,6 +52,7 @@ internal class AssistKeyRuntime(
     private val uptimeMillis: () -> Long,
     private val timing: AssistGestureTiming = AssistGestureTiming(),
     private val sleep: suspend (Long) -> Unit = { delay(it) },
+    private val vibrate: () -> Unit = {},
     private val onOutcome: (AssistGestureMatch, AssistOutcome) -> Unit = { _, _ -> },
 ) : AutoCloseable {
     private val scope = CoroutineScope(parent.coroutineContext + SupervisorJob(parent.coroutineContext[Job]))
@@ -180,6 +181,8 @@ internal class AssistKeyRuntime(
             } else {
                 AssistOutcome.Dispatched(execute(match.action) { isCurrent(match) })
             }
+            // Only for work the phone accepted. Refused, canceled and unchanged presses stay quiet.
+            if (outcome == AssistOutcome.Dispatched(ActionResult.Requested) && saved?.hapticFeedback == true) vibrate()
             onOutcome(match, outcome)
         }
     }
