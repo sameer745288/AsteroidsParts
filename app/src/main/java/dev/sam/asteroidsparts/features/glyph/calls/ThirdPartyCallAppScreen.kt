@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.ui.components.SettingsDeleteDialog
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -18,7 +19,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
@@ -149,12 +149,10 @@ internal fun ThirdPartyCallAppScreen(
         }
     }
     if (confirmDelete) {
-        AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground, onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete settings?") },
-            text = { Text("Remove the custom call animation settings and disable Glyph calls for $app?") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) {
-                Text("Delete", color = colors.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+        SettingsDeleteDialog(title = "Delete settings?",
+            text = "Remove the custom call animation settings and disable Glyph calls for $app?",
+            confirmLabel = "Delete", onConfirm = { confirmDelete = false; onDelete() },
+            onDismiss = { confirmDelete = false })
     }
 }
 

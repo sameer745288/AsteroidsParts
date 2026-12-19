@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.gestures
 
+import dev.sam.asteroidsparts.ui.components.SettingsChoiceDialog
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import android.content.res.AssetManager
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
@@ -28,7 +29,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
 import dev.sam.asteroidsparts.features.glyph.components.GlyphDevicePreview
@@ -43,13 +43,6 @@ import dev.sam.asteroidsparts.ui.components.preferenceShape
 private const val FLIP_ANIMATION_DEFAULT = "Default"
 private const val FLIP_ANIMATION_NOTIFICATION =
     "Use notification animation (forwards-reverse)"
-
-private val flipRingerModes = listOf(
-    "Follow system",
-    "Ring",
-    "Vibrate",
-    "Silent"
-)
 
 @Composable
 fun FlipToGlyphScreen(
@@ -185,14 +178,12 @@ fun FlipToGlyphScreen(
     }
 
     if (showRingerModePicker) {
-        FlipChoiceDialog(
+        SettingsChoiceDialog(
             title = "Ringer mode",
-            options = flipRingerModes,
-            selected = ringerMode,
-            onSelect = { label ->
-                val mode = FlipRingerMode.entries.first { it.label == label }
-                repository.submit { it.copy(flipRingerMode = mode) }
-            },
+            options = FlipRingerMode.entries,
+            selected = config?.flipRingerMode ?: FlipRingerMode.FOLLOW_SYSTEM,
+            label = { it.label },
+            onSelect = { mode -> repository.submit { it.copy(flipRingerMode = mode) } },
             onDismiss = { showRingerModePicker = false }
         )
     }
@@ -282,60 +273,6 @@ private fun FlipChoicePreference(
         }
         SettingsArrow()
     }
-}
-
-@Composable
-private fun FlipChoiceDialog(
-    title: String,
-    options: List<String>,
-    selected: String,
-    supportingText: String? = null,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                options.forEach { option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                onSelect(option)
-                                onDismiss()
-                            }
-                            .heightIn(min = 52.dp)
-                            .padding(horizontal = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = option == selected,
-                            onClick = null
-                        )
-                        Text(
-                            text = option,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    }
-                }
-                if (supportingText != null) {
-                    Text(
-                        text = supportingText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 8.dp, start = 8.dp, end = 8.dp)
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        }
-    )
 }
 
 /**

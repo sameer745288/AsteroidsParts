@@ -8,6 +8,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Surface
+import dev.sam.asteroidsparts.ui.components.SettingsListDialog
+import dev.sam.asteroidsparts.ui.components.dialogRowShape
+import dev.sam.asteroidsparts.ui.theme.settingsSheetPreferenceBackground
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.layout.Arrangement
@@ -16,16 +22,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,25 +49,25 @@ import dev.sam.asteroidsparts.R
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettings
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
-import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsNavigationBackground
 import dev.sam.asteroidsparts.ui.theme.settingsNavigationContent
 
 /** [manifest] is null for special access, which Android grants only from its own settings page. */
-private enum class RuntimePermission(val title: String, val use: String, val manifest: String?) {
+private enum class RuntimePermission(val title: String, val use: String,
+    @DrawableRes val icon: Int, val manifest: String?) {
     NOTIFICATIONS("Notification access",
-        "Lights up for notifications, app calls and media progress", null),
+        "Lights up for notifications, app calls and media progress", R.drawable.ic_glyph_notifications, null),
     DO_NOT_DISTURB("Do Not Disturb access",
-        "Lets Flip to Glyph silence the phone when it is face down", null),
-    PHONE("Phone", "Detects incoming calls so the lights can play",
+        "Lets Flip to Glyph silence the phone when it is face down", R.drawable.ic_assist_notifications_off, null),
+    PHONE("Phone", "Detects incoming calls so the lights can play", R.drawable.ic_glyph_calls,
         Manifest.permission.READ_PHONE_STATE),
-    CALL_LOG("Call log", "Recognizes who is calling for contact patterns",
+    CALL_LOG("Call log", "Recognizes who is calling for contact patterns", R.drawable.ic_permission_call_log,
         Manifest.permission.READ_CALL_LOG),
-    CONTACTS("Contacts", "Matches the caller to your contact patterns",
+    CONTACTS("Contacts", "Matches the caller to your contact patterns", R.drawable.ic_permission_contacts,
         Manifest.permission.READ_CONTACTS),
-    MICROPHONE("Microphone", "Lets the Music Visualizer follow the sound that is playing",
+    MICROPHONE("Microphone", "Lets the Music Visualizer follow the sound that is playing", R.drawable.ic_assist_keyboard_voice,
         Manifest.permission.RECORD_AUDIO),
-    POST("Show notifications", "Shows a notification while the Music Visualizer is running",
+    POST("Show notifications", "Shows a notification while the Music Visualizer is running", R.drawable.ic_assist_notifications,
         Manifest.permission.POST_NOTIFICATIONS);
 
     /** Ask only for what the features the user turned on need. */
@@ -153,32 +155,34 @@ internal fun RuntimePermissionsAction() {
             contentDescription = "Permissions needed", modifier = Modifier.size(24.dp))
     }
     if (open) {
-        AlertDialog(
-            containerColor = colors.settingsDialogBackground,
-            onDismissRequest = { open = false },
-            title = { Text("Permissions") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                    missing.forEach { permission ->
-                        val label = if (permission.manifest in refused) "Settings" else "Allow"
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(permission.title, style = MaterialTheme.typography.titleMedium,
-                                    color = colors.onSurface)
-                                Text(permission.use, style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant)
-                            }
-                            FilledTonalButton(onClick = { allow(permission) },
-                                modifier = Modifier.semantics {
-                                    contentDescription = "$label ${permission.title}"
-                                }) { Text(label) }
+        SettingsListDialog(
+            title = "Permissions", dismissLabel = "Close", onDismiss = { open = false },
+            icon = R.drawable.ic_glyph_permissions,
+            wide = true,
+            supportingText = "Some Glyph features need your permission to work."
+        ) {
+            missing.forEachIndexed { index, permission ->
+                val label = if (permission.manifest in refused) "Settings" else "Allow"
+                Surface(Modifier.fillMaxWidth(), shape = dialogRowShape(index, missing.size),
+                    color = colors.settingsSheetPreferenceBackground, contentColor = colors.onSurface) {
+                    Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(painterResource(permission.icon), contentDescription = null,
+                            modifier = Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(permission.title, style = MaterialTheme.typography.titleMedium)
+                            Text(permission.use, style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant)
                         }
+                        FilledTonalButton(onClick = { allow(permission) },
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            modifier = Modifier.semantics {
+                                contentDescription = "$label ${permission.title}"
+                            }) { Text(label) }
                     }
                 }
-            },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } }
-        )
+            }
+        }
     }
 }

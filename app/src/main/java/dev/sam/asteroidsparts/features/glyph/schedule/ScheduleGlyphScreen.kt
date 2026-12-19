@@ -17,16 +17,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
@@ -332,20 +333,29 @@ private fun ScheduleTimeDialog(title: String, initialMinutes: Int, onDismiss: ()
     val context = LocalContext.current
     val state = rememberTimePickerState(initialHour = initialMinutes / 60,
         initialMinute = initialMinutes % 60, is24Hour = DateFormat.is24HourFormat(context))
-    var keyboardMode by rememberSaveable { mutableStateOf(false) }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.settingsDialogBackground) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(title, Modifier.align(Alignment.Start), style = MaterialTheme.typography.titleMedium)
-                if (keyboardMode) TimeInput(state = state) else TimePicker(state = state)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { keyboardMode = !keyboardMode }) { Text(if (keyboardMode) "Clock" else "Keyboard") }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    TextButton(onClick = { onConfirm(state.hour * 60 + state.minute) }) { Text("OK") }
-                }
-            }
-        }
+    // The clock needs height; short windows (landscape) only get the keyboard fields.
+    val tall = LocalConfiguration.current.screenHeightDp.dp > TimePickerDialogDefaults.MinHeightForTimePicker
+    var mode by rememberSaveable(stateSaver = Saver<TimePickerDisplayMode, Boolean>(
+        save = { it == TimePickerDisplayMode.Picker },
+        restore = { if (it) TimePickerDisplayMode.Picker else TimePickerDisplayMode.Input })) {
+        mutableStateOf(TimePickerDisplayMode.Picker)
+    }
+    TimePickerDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
+        title = {
+            Text(title, Modifier.padding(bottom = 20.dp), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+        modeToggleButton = {
+            if (tall) TimePickerDialogDefaults.DisplayModeToggle(displayMode = mode, onDisplayModeChange = {
+                mode = if (mode == TimePickerDisplayMode.Picker) TimePickerDisplayMode.Input
+                    else TimePickerDisplayMode.Picker
+            })
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { Button(onClick = { onConfirm(state.hour * 60 + state.minute) }) { Text("Save") } }
+    ) {
+        if (tall && mode == TimePickerDisplayMode.Picker) TimePicker(state = state) else TimeInput(state = state)
     }
 }

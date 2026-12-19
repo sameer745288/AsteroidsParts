@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.charging
 
+import dev.sam.asteroidsparts.ui.components.SettingsChoiceDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -11,7 +12,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphStrip
 import dev.sam.asteroidsparts.ui.components.SettingsPreference
-import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 
 @Composable
 internal fun ChargingStripPreference(
@@ -37,28 +37,7 @@ internal fun GlyphStripPreference(
     SettingsPreference(title = title, summary = strip.label,
         enabled = enabled, index = index, count = count, onClick = { open = true })
     if (open && enabled) {
-        AlertDialog(
-            containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
-            onDismissRequest = { open = false },
-            title = { Text(title) },
-            text = {
-                Column(Modifier.selectableGroup()) {
-                    GlyphStrip.entries.forEach { option ->
-                        Row(
-                            Modifier.fillMaxWidth().selectable(
-                                selected = strip == option,
-                                role = Role.RadioButton,
-                                onClick = { open = false; onSelected(option) }
-                            ).heightIn(min = 56.dp).padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(selected = strip == option, onClick = null)
-                            Text(option.label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("Cancel") } }
-        )
+        SettingsChoiceDialog(title = title, options = GlyphStrip.entries, selected = strip,
+            label = { it.label }, onSelect = onSelected, onDismiss = { open = false })
     }
 }

@@ -1,10 +1,9 @@
 package dev.sam.asteroidsparts.features.glyph.audio
 
+import dev.sam.asteroidsparts.ui.components.SettingsChoiceDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -13,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettings
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
@@ -129,60 +127,18 @@ internal fun MusicAudioScreen(
     }
 
     if (choosingStyle && modeAvailable) {
-        AlertDialog(containerColor = colors.settingsDialogBackground,
-            onDismissRequest = { choosingStyle = false },
-            title = { Text("Animation style") },
-            text = {
-                Column(Modifier.selectableGroup()) {
-                    MusicAnimationStyle.entries.forEach { style ->
-                        Row(Modifier.fillMaxWidth().selectable(
-                            selected = settings.musicAnimationStyle == style,
-                            role = Role.RadioButton,
-                            onClick = {
-                                repository.submit { it.copy(musicAnimationStyle = style) }
-                                choosingStyle = false
-                            }).heightIn(min = 64.dp).padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            RadioButton(selected = settings.musicAnimationStyle == style, onClick = null)
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(style.label, style = MaterialTheme.typography.bodyLarge)
-                                Text(style.description, style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { choosingStyle = false }) { Text("Cancel") } })
+        SettingsChoiceDialog(title = "Animation style",
+            options = MusicAnimationStyle.entries, selected = settings.musicAnimationStyle,
+            label = { it.label }, description = { it.description },
+            onSelect = { style -> repository.submit { it.copy(musicAnimationStyle = style) } },
+            onDismiss = { choosingStyle = false })
     }
 
     if (choosingMode && modeAvailable) {
-        AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
-            onDismissRequest = { choosingMode = false },
-            title = { Text("Visualizer mode") },
-            text = {
-                Column(Modifier.selectableGroup()) {
-                    visualizerModes.forEachIndexed { index, label ->
-                        Row(
-                            Modifier.fillMaxWidth().selectable(
-                                selected = mode == index,
-                                role = Role.RadioButton,
-                                onClick = {
-                                    repository.submit { it.copy(musicVisualizerMode = MusicVisualizationMode.entries[index]) }
-                                    choosingMode = false
-                                }
-                            ).heightIn(min = 56.dp).padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            RadioButton(selected = mode == index, onClick = null)
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { choosingMode = false }) { Text("Cancel") } }
-        )
+        SettingsChoiceDialog(title = "Visualizer mode",
+            options = MusicVisualizationMode.entries, selected = settings.musicVisualizerMode,
+            label = { visualizerModes[it.ordinal] },
+            onSelect = { value -> repository.submit { it.copy(musicVisualizerMode = value) } },
+            onDismiss = { choosingMode = false })
     }
 }

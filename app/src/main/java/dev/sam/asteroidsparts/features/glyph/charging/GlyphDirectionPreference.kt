@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.charging
 
+import dev.sam.asteroidsparts.ui.components.SettingsChoiceDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -11,7 +12,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.features.glyph.engine.GlyphFillDirection
 import dev.sam.asteroidsparts.ui.components.SettingsPreference
-import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 
 @Composable
 internal fun GlyphDirectionPreference(
@@ -26,28 +26,7 @@ internal fun GlyphDirectionPreference(
     SettingsPreference(title = "Fill direction", summary = direction.label,
         enabled = enabled, index = index, count = count, onClick = { open = true })
     if (open && enabled) {
-        AlertDialog(
-            containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
-            onDismissRequest = { open = false },
-            title = { Text("Fill direction") },
-            text = {
-                Column(Modifier.selectableGroup()) {
-                    GlyphFillDirection.entries.forEach { option ->
-                        Row(
-                            Modifier.fillMaxWidth().selectable(
-                                selected = direction == option,
-                                role = Role.RadioButton,
-                                onClick = { open = false; onSelected(option) },
-                            ).heightIn(min = 56.dp).padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = direction == option, onClick = null)
-                            Text(option.label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
-        )
+        SettingsChoiceDialog(title = "Fill direction", options = GlyphFillDirection.entries,
+            selected = direction, label = { it.label }, onSelect = onSelected, onDismiss = { open = false })
     }
 }

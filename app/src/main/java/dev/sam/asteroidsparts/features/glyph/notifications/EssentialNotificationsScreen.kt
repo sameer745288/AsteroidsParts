@@ -1,5 +1,8 @@
 package dev.sam.asteroidsparts.features.glyph.notifications
 
+import dev.sam.asteroidsparts.ui.components.SettingsChoiceDialog
+import dev.sam.asteroidsparts.ui.components.SettingsDeleteDialog
+import dev.sam.asteroidsparts.ui.components.SettingsTextDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -35,7 +38,6 @@ import dev.sam.asteroidsparts.features.glyph.data.EssentialNotificationTimeout
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
 import java.util.UUID
-import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
@@ -195,15 +197,15 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
             }
         }
         if (confirmDelete && existing) {
-            AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground, onDismissRequest = { confirmDelete = false },
-                title = { Text("Delete rule?") },
-                text = { Text("Delete ${editedRule?.name.orEmpty()}? This removes the saved rule.") },
-                confirmButton = { TextButton(onClick = {
+            SettingsDeleteDialog(title = "Delete rule?",
+                text = "Delete ${editedRule?.name.orEmpty()}? This removes the saved rule.",
+                confirmLabel = "Delete",
+                onConfirm = {
                     val id = draftId
                     repository.submit { old -> old.copy(essentialRules = old.essentialRules.filterNot { it.id == id }) }
                     closeEditor()
-                }) { Text("Delete", color = colors.error) } },
-                dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+                },
+                onDismiss = { confirmDelete = false })
         }
         return
     }
@@ -259,22 +261,11 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
         }
     }
     if (showTimeout) {
-        AlertDialog(onDismissRequest = { showTimeout = false },
-            title = { Text("Persistent lighting timeout") },
-            text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).selectableGroup()) {
-                    EssentialNotificationTimeout.entries.forEach { timeout ->
-                        Row(Modifier.fillMaxWidth().selectable(selected = ready.essentialTimeout == timeout, role = Role.RadioButton) {
-                            repository.submit { it.copy(essentialTimeout = timeout) }
-                            showTimeout = false
-                        }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            RadioButton(selected = ready.essentialTimeout == timeout, onClick = null)
-                            Text(timeout.label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-            }, confirmButton = { TextButton(onClick = { showTimeout = false }) { Text("Cancel") } })
+        SettingsChoiceDialog(title = "Persistent lighting timeout",
+            options = EssentialNotificationTimeout.entries, selected = ready.essentialTimeout,
+            label = { it.label },
+            onSelect = { timeout -> repository.submit { it.copy(essentialTimeout = timeout) } },
+            onDismiss = { showTimeout = false })
     }
 }
 
@@ -388,19 +379,12 @@ private fun EssentialPreferenceRow(title: String, summary: String, index: Int, c
 private fun EssentialEditDialogTrigger(title: String, value: String, hint: String,
     singleLine: Boolean, onApply: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    var draft by rememberSaveable { mutableStateOf("") }
     val name = title == "Rule name"
     EssentialPreferenceRow(title, value.ifBlank { if (name) "Enter a name" else "Any" },
         if (name) 0 else 2, 3, if (name) EssentialIcon.Label else EssentialIcon.Keywords,
-        onClick = { draft = value; open = true })
-    if (open) AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground, onDismissRequest = { open = false }, title = { Text(title) },
-        text = {
-            OutlinedTextField(value = draft, onValueChange = { draft = it },
-                modifier = Modifier.fillMaxWidth(), label = { Text(title) },
-                supportingText = { Text(hint) }, singleLine = singleLine)
-        },
-        confirmButton = { TextButton(onClick = { onApply(draft); open = false }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } })
+        onClick = { open = true })
+    if (open) SettingsTextDialog(title = title, initial = value, hint = hint,
+        singleLine = singleLine, onConfirm = { onApply(it); open = false }, onDismiss = { open = false })
 }
 
 @Composable

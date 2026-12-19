@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.notifications
 
+import dev.sam.asteroidsparts.ui.components.SettingsDeleteDialog
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.calls.InstalledAppIcon
 import dev.sam.asteroidsparts.features.glyph.data.AppNotificationRule
@@ -19,7 +20,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
@@ -247,12 +247,10 @@ private fun NotificationPatternEditor(
         }
     }
     if (confirmDelete && onDelete != null) {
-        AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground, onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete settings?") },
-            text = { Text("Restore the default animation settings for this notification channel?") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) {
-                Text("Delete", color = colors.error) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+        SettingsDeleteDialog(title = "Delete settings?",
+            text = "Restore the default animation settings for this notification channel?",
+            confirmLabel = "Delete", onConfirm = { confirmDelete = false; onDelete() },
+            onDismiss = { confirmDelete = false })
     }
 }
 

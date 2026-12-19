@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.calls
 
+import dev.sam.asteroidsparts.ui.components.SettingsDeleteDialog
 import dev.sam.asteroidsparts.features.glyph.engine.GeneratedLibrary
 import dev.sam.asteroidsparts.features.glyph.engine.glyphCardPreviewLevels
 import android.Manifest
@@ -35,7 +36,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
@@ -176,18 +176,14 @@ fun ContactCallSettingsScreen(
             onBack = { closeEditor() }
         )
         if (confirmDelete) {
-            AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
-                onDismissRequest = { confirmDelete = false },
-                title = { Text("Delete settings?") },
-                text = { Text("${contact.name} will use the global call animation again.") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        repository.submit { it.copy(contactCalls = it.contactCalls - activeKey) }
-                        closeEditor()
-                    }) { Text("Delete", color = colors.error) }
+            SettingsDeleteDialog(title = "Delete settings?",
+                text = "${contact.name} will use the global call animation again.",
+                confirmLabel = "Delete",
+                onConfirm = {
+                    repository.submit { it.copy(contactCalls = it.contactCalls - activeKey) }
+                    closeEditor()
                 },
-                dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
-            )
+                onDismiss = { confirmDelete = false })
         }
         return
     }

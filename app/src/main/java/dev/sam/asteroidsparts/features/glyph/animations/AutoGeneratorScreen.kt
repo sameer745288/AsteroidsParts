@@ -1,5 +1,6 @@
 package dev.sam.asteroidsparts.features.glyph.animations
 
+import dev.sam.asteroidsparts.ui.components.SettingsDeleteDialog
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphRuntimePolicy
 import androidx.lifecycle.ViewModelProvider
@@ -21,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
@@ -181,11 +181,10 @@ fun AutoGeneratorScreen(
         }
     }
     removal?.let { id ->
-        AlertDialog(containerColor = MaterialTheme.colorScheme.settingsDialogBackground,
-            onDismissRequest = { removal = null }, title = { Text("Remove animation?") },
-            text = { Text("$id will be removed. Its assignments will revert to defaults.") },
-            dismissButton = { TextButton(onClick = { removal = null }) { Text("Cancel") } },
-            confirmButton = { TextButton(onClick = { removal = null; model.remove(id) }) { Text("Remove") } })
+        SettingsDeleteDialog(title = "Remove animation?",
+            text = "$id will be removed. Its assignments will revert to defaults.",
+            confirmLabel = "Remove", onConfirm = { removal = null; model.remove(id) },
+            onDismiss = { removal = null })
     }
 }
 

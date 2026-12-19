@@ -27,7 +27,7 @@ internal val ColorScheme.settingsSheetPreferenceBackground: Color
             onSurface.copy(alpha = .10f).compositeOver(sheet)
         } else preference
     }
-internal val ColorScheme.settingsDialogBackground: Color get() = surfaceContainer
+internal val ColorScheme.settingsDialogBackground: Color get() = surfaceContainerHigh
 internal val ColorScheme.settingsMasterOn: Color get() = primaryContainer
 internal val ColorScheme.settingsMasterOnContent: Color get() = onPrimaryContainer
 internal val ColorScheme.settingsMasterOff: Color get() = surfaceBright
