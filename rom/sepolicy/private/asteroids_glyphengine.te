@@ -1,1 +1,4 @@
 app_domain(asteroids_glyphengine)
+
+# Every app needs the standard services to attach to the activity manager.
+allow asteroids_glyphengine app_api_service:service_manager find;
