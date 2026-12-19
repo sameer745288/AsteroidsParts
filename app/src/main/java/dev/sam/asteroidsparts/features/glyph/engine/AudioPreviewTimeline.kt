@@ -14,4 +14,12 @@ internal class AudioPreviewTimeline(private val frameCount: Int) {
         last = due
         return due
     }
+
+    companion object {
+        private const val RESTART_MS = 250
+
+        /** Tones tagged ANDROID_LOOP restart by themselves and never report completion.
+         * A large backwards jump is the next pass; a small one is clock jitter. */
+        fun restarted(previousMs: Int, positionMs: Int) = previousMs - positionMs > RESTART_MS
+    }
 }

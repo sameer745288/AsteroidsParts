@@ -127,6 +127,8 @@ private suspend fun playAudioClock(
                     ensureActive()
                     check(!failed) { "Audio preview failed" }
                     val position = player.currentPosition
+                    // One pass is a complete preview, even when the tone loops itself.
+                    if (AudioPreviewTimeline.restarted(previousPosition, position)) break
                     val now = SystemClock.elapsedRealtime()
                     if (position > previousPosition) {
                         previousPosition = position

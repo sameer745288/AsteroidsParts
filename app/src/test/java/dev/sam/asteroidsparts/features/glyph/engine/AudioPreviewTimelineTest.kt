@@ -1,5 +1,7 @@
 package dev.sam.asteroidsparts.features.glyph.engine
 
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudioPreviewTimelineTest {
@@ -35,5 +37,13 @@ class AudioPreviewTimelineTest {
         val clock = AudioPreviewTimeline(1800)
         check(clock.advance(-1) == 0)
         check(clock.advance(Int.MAX_VALUE) == 1800)
+    }
+
+    @Test fun loopingToneEndsAfterOnePassButJitterDoesNot() {
+        assertTrue(AudioPreviewTimeline.restarted(6_200, 0))
+        assertTrue(AudioPreviewTimeline.restarted(6_200, 40))
+        assertFalse(AudioPreviewTimeline.restarted(6_200, 6_190))
+        assertFalse(AudioPreviewTimeline.restarted(6_200, 6_200))
+        assertFalse(AudioPreviewTimeline.restarted(-1, 0))
     }
 }
