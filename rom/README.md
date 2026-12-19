@@ -40,3 +40,7 @@ Keep the keystore outside this repository and back it up. A build needs the APKs
 2. The device cleanup that gives the LED nodes to the `vendor_asteroids_glyphengine` group and removes the old owners.
 
 The APKs have their own gates: `glyph_rom_enabled` in AsteroidsParts and the application's `enabled` flag in GlyphEngine. Both are on. Change both together, and turn them off for a product without exclusive access and LED shut-off. See [Phase 11](../docs/glyph-phase11.md).
+
+### Nothing Camera
+
+GlyphEngine's `CameraLightService` shows the camera's Glyph fill light and its 3 and 10 second timer countdowns. Only the ROM's own `com.nothing.camera` can use it, through the client in `vendor/nothing/camera/patches`. AsteroidsParts always comes first: the camera light goes off when AsteroidsParts needs the LEDs and returns afterwards. Both APKs of the pair work without the camera part.

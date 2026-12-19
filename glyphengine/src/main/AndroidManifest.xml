@@ -4,9 +4,14 @@
     <uses-permission android:name="dev.sam.glyphengine.DRIVER" />
     <queries>
         <package android:name="dev.sam.asteroidsparts" />
+        <package android:name="com.nothing.camera" />
     </queries>
-    <application android:allowBackup="false" android:label="GlyphEngine">
+    <!-- Nothing Camera does not declare this package, so it has to be visible without that. -->
+    <application android:allowBackup="false" android:forceQueryable="true"
+        android:label="GlyphEngine">
         <service android:name=".GlyphEngineService" android:exported="true"
             android:permission="dev.sam.glyphengine.CONTROL" />
+        <service android:name=".CameraLightService" android:exported="true"
+            android:permission="android.permission.CONTROL_DEVICE_LIGHTS" />
     </application>
 </manifest>

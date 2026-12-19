@@ -12,9 +12,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.UserManager
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphContract
-import dev.sam.asteroidsparts.features.glyph.hardware.GlyphSessionOwner
-import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphHardware
-import java.io.FileInputStream
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -75,7 +72,7 @@ class GlyphEngineService : Service() {
 
         private fun authorized() = !retired && Binder.getCallingUid() == uid
 
-        override fun recoverIdle() = authorized() && driver.recoverIdle()
+        override fun recoverIdle() = authorized() && camera.withoutCamera { driver.recoverIdle() }.also { if (it) camera.resume() }
 
         override fun protocol() = if (authorized()) GlyphContract.VERSION else 0
 
@@ -84,7 +81,7 @@ class GlyphEngineService : Service() {
             if (!authorized() || current != null) return false
             val recipient = IBinder.DeathRecipient { abandon(lease) }
             lease.linkToDeath(recipient, 0)
-            if (!driver.acquire(lease)) {
+            if (!camera.withoutCamera { driver.acquire(lease) }) {
                 lease.unlinkToDeath(recipient, 0)
                 return false
             }
@@ -110,7 +107,7 @@ class GlyphEngineService : Service() {
             current = null
             death?.let { runCatching { lease.unlinkToDeath(it, 0) } }
             death = null
-            return driver.release(lease)
+            return try { driver.release(lease) } finally { camera.resume() }
         }
 
         fun retire() {
@@ -122,11 +119,8 @@ class GlyphEngineService : Service() {
     }
 
     private companion object {
-        // No fallback to unguarded sysfs or the legacy mmap device on an old kernel.
-        val driver = GlyphSessionOwner(
-            openGuard = { FileInputStream("/dev/aw20036_lease") },
-            create = { Phone3aGlyphHardware() },
-        )
+        val driver = GlyphOutput.driver
+        val camera = GlyphOutput.camera
         // Only one token can be active. A newer retire can exist only if an older
         // queued token has already been released (for example by Binder death).
         val cleanup = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,

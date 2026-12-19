@@ -25,3 +25,7 @@ android {
         aidl.srcDir("../app/src/rom/aidl")
     }
 }
+
+dependencies {
+    testImplementation(libs.junit)
+}
