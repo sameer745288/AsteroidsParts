@@ -2,6 +2,10 @@
 
 The permanent charging monitor observes Android's sticky `ACTION_BATTERY_CHANGED` broadcast. Initial state is a baseline, not a charging event. An unplugged-to-plugged transition generates a three-second animation (two-second fill to the actual battery fraction, one-second hold). Repeated battery updates do not replay it. Invalid battery readings are skipped. Disconnecting cancels active playback. Changing charging enable/strip/direction cancels the pulse; the shared controller also enforces master switch, brightness and power-save policy. If another owner holds the output lock, the event is dropped instead of queued. The engine handles LED cleanup. A bounded partial wake lock helps short playback with screen off.
 
+## Shake to show battery level
+
+While external power is connected, a deliberate back-and-forth shake replays the same fill at the current battery level. The detector needs four alternating strokes over 10 m/s² within 1.5 seconds, so bumps, lifting and turning the phone over are ignored. The Phone (3a) has no wake-up accelerometer, so the monitor holds a partial wake lock while it listens. Both stop on disconnect, when the option is off and whenever the runtime policy blocks Glyph output.
+
 ## Debug host
 
 The normal APK cannot depend on manifest charger broadcasts or assume it can start a service from the background. A debug-only, non-exported `specialUse` foreground service is explicitly started from Glyph Diagnostics while visible. It hosts the permanent monitor using the existing debug Binder transport. A notification allows stopping it; the diagnostics screen also has a stop button. It does not auto-start at boot, restart after process death, or survive force-stop. Release builds have no service or debug permissions; the final ROM host must supply native transport, appropriate wake-lock and SELinux permissions, and a lifecycle independent of UI. Clover still limits brightness and must have its master switch enabled while its own charging/other competing features are disabled for isolation.

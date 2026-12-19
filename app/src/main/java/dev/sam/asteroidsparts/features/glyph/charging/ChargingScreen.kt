@@ -90,7 +90,7 @@ internal fun ChargingScreen(
                     summary = "Show battery level when plugging in",
                     checked = batteryLevel,
                     enabled = glyphEnabled,
-                    index = 0, count = 3,
+                    index = 0, count = 4,
                     onCheckedChange = { value -> repository.submit { it.copy(chargingEnabled = value) } }
                 )
                 ChargingStripPreference(strip, glyphEnabled) { selected ->
@@ -99,12 +99,13 @@ internal fun ChargingScreen(
                     requestedStrip = selected
                     repository.submit { it.copy(chargingStrip = selected) }
                 }
-                GlyphDirectionPreference(direction, glyphEnabled, index = 2, count = 3) { selected ->
+                GlyphDirectionPreference(direction, glyphEnabled, index = 2, count = 4) { selected ->
                     playing = false
                     requestedStrip = null
                     requestedDirection = selected
                     repository.submit { it.copy(chargingDirection = selected) }
                 }
+                ChargingShakePreference(settings, repository)
             }
 
             Text(

@@ -32,6 +32,8 @@ internal data class GlyphSettings(
     val essentialRules: List<EssentialNotificationRule> = emptyList(),
     val essentialTimeout: EssentialNotificationTimeout = EssentialNotificationTimeout.DEFAULT,
     val chargingEnabled: Boolean = false,
+    /** Only effective with [chargingEnabled] and while external power is connected. */
+    val chargingShakeEnabled: Boolean = true,
     val chargingStrip: GlyphStrip = GlyphStrip.UPPER_LEFT,
     val chargingDirection: GlyphFillDirection = GlyphFillDirection.FORWARD,
     val progressStrip: GlyphStrip = GlyphStrip.RIGHT,

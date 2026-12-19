@@ -55,7 +55,7 @@ class GlyphSettingsRepositoryTest {
             essentialRules = listOf(EssentialNotificationRule("rule-1", "Important mail", listOf("org.example.mail"), listOf("urgent")),
                 EssentialNotificationRule("rule-2", "Messages", listOf("org.example.messages"))),
             essentialTimeout = EssentialNotificationTimeout.MINUTES_5,
-            chargingEnabled = true, chargingStrip = GlyphStrip.RIGHT,
+            chargingEnabled = true, chargingShakeEnabled = false, chargingStrip = GlyphStrip.RIGHT,
             chargingDirection = GlyphFillDirection.REVERSE,
             progressStrip = GlyphStrip.LOWER_LEFT,
             progressDirection = GlyphFillDirection.FORWARD,

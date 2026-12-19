@@ -77,6 +77,7 @@ internal class GlyphSettingsRepository(
         val essentialRules = stringPreferencesKey("essential_notification_rules")
         val essentialTimeout = stringPreferencesKey("essential_notification_timeout")
         val charging = booleanPreferencesKey("charging_enabled")
+        val chargingShake = booleanPreferencesKey("charging_shake_enabled")
         val strip = stringPreferencesKey("charging_strip")
         val chargingDirection = stringPreferencesKey("charging_direction")
         val progressStrip = stringPreferencesKey("progress_strip")
@@ -117,6 +118,7 @@ internal class GlyphSettingsRepository(
         essentialRules = decodeEssentialRules(prefs[Keys.essentialRules]),
         essentialTimeout = EssentialNotificationTimeout.restore(prefs[Keys.essentialTimeout]),
         chargingEnabled = prefs[Keys.charging] ?: false,
+        chargingShakeEnabled = prefs[Keys.chargingShake] ?: true,
         chargingStrip = GlyphSettings.restoreStrip(prefs[Keys.strip]),
         chargingDirection = GlyphFillDirection.restore(prefs[Keys.chargingDirection]),
         progressStrip = GlyphSettings.restoreProgressStrip(prefs[Keys.progressStrip]),
@@ -345,6 +347,7 @@ internal class GlyphSettingsRepository(
             prefs[Keys.essentialRules] = encodeEssentialRules(next.essentialRules)
             prefs[Keys.essentialTimeout] = next.essentialTimeout.name
             prefs[Keys.charging] = next.chargingEnabled
+            prefs[Keys.chargingShake] = next.chargingShakeEnabled
             prefs[Keys.strip] = next.chargingStrip.name
             prefs[Keys.chargingDirection] = next.chargingDirection.name
             prefs[Keys.progressStrip] = next.progressStrip.name

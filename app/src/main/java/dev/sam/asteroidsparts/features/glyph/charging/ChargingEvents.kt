@@ -14,7 +14,9 @@ internal class ChargingConnectionTracker {
         previous = plugged
         if (old == null || old == plugged) return null
         if (!plugged) return ChargingEvent.Disconnected
-        val fraction = if (scale > 0 && level in 0..scale) level.toFloat() / scale else null
-        return ChargingEvent.Connected(fraction)
+        return ChargingEvent.Connected(batteryFraction(level, scale))
     }
 }
+
+internal fun batteryFraction(level: Int, scale: Int): Float? =
+    if (scale > 0 && level in 0..scale) level.toFloat() / scale else null

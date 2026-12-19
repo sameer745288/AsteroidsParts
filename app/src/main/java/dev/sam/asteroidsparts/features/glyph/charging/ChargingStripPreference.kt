@@ -19,7 +19,7 @@ internal fun ChargingStripPreference(
     enabled: Boolean,
     onSelected: (GlyphStrip) -> Unit,
 ) {
-    GlyphStripPreference("Charging light location", strip, enabled, index = 1, count = 3, onSelected = onSelected)
+    GlyphStripPreference("Charging light location", strip, enabled, index = 1, count = 4, onSelected = onSelected)
 }
 
 /** Shared native single-choice preference for independently saved strip locations. */

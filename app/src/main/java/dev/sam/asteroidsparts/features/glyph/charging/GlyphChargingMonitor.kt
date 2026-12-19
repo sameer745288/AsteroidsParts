@@ -20,6 +20,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -40,6 +42,10 @@ internal class GlyphChargingMonitor(
     private val tracker = ChargingConnectionTracker()
     private var registered = false
     private var playback: Job? = null
+    private var plugged = false
+    private var level: Float? = null
+    private var shakeAllowed = false
+    private val shake = ChargingShakeSensor(app, ::onShake)
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) { readBattery(intent) }
     }
@@ -50,15 +56,34 @@ internal class GlyphChargingMonitor(
             Context.RECEIVER_NOT_EXPORTED)
         registered = true
         sticky?.let(::readBattery)
+        scope.launch {
+            combine(repository.state, controller.policy) { state, policy ->
+                val settings = (state as? GlyphSettingsState.Ready)?.settings
+                settings != null && settings.enabled && settings.chargingEnabled &&
+                    settings.chargingShakeEnabled && policy is GlyphRuntimePolicy.Allowed
+            }.distinctUntilChanged().collect { shakeAllowed = it; updateShake() }
+        }
+    }
+
+    private fun updateShake() = shake.setRunning(registered && plugged && shakeAllowed)
+
+    private fun onShake() {
+        Log.d(TAG, "Shake")
+        val fraction = level ?: return
+        if (playback?.isActive == true) return
+        playback = scope.launch { play(fraction) }
     }
 
     private fun readBattery(intent: Intent) {
         if (intent.action != Intent.ACTION_BATTERY_CHANGED || !intent.hasExtra(BatteryManager.EXTRA_PLUGGED)) return
-        val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
-        if (plugged < 0) return
-        when (val event = tracker.update(plugged != 0,
-            intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1),
-            intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1))) {
+        val source = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
+        if (source < 0) return
+        val charge = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+        plugged = source != 0
+        level = batteryFraction(charge, scale)
+        updateShake()
+        when (val event = tracker.update(plugged, charge, scale)) {
             null -> Unit
             ChargingEvent.Disconnected -> { playback?.cancel(); playback = null }
             is ChargingEvent.Connected -> {
@@ -116,6 +141,7 @@ internal class GlyphChargingMonitor(
 
     fun close() {
         if (registered) { app.unregisterReceiver(receiver); registered = false }
+        updateShake()
         scope.cancel()
     }
 
