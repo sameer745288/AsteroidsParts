@@ -13,12 +13,12 @@ AsteroidsParts → authenticated private AIDL → GlyphEngine
 | --- | --- |
 | :app:assembleDebug | Visual by default. Only an explicit -PlegacyGlyphBridge=true build may use the old debug adapter. |
 | :app:assembleRelease | Standalone visual transport. |
-| :app:assembleRom | Native Settings entries and non-debug runtime. Physical Glyph transport is gated off by default. |
-| :glyphengine:assembleRelease | GlyphEngine hardware service. Application disabled in the manifest. |
+| :app:assembleRom | Native Settings entries and non-debug runtime. Physical Glyph transport is enabled, and needs the lease driver and GlyphEngine. |
+| :glyphengine:assembleRelease | GlyphEngine hardware service. |
 
 Build the ROM pair together with `./gradlew :app:assembleRom :glyphengine:assembleRelease`. The unsigned outputs are `app/build/outputs/apk/rom/app-rom-unsigned.apk` and `glyphengine/build/outputs/apk/release/glyphengine-release-unsigned.apk`.
 
-Both ROM APKs require the same dedicated product signer and separate application UIDs. Neither requests the system UID. The product image must contain both apps, the feature `dev.sam.asteroidsparts.GLYPH_HOST`, the client's `glyph_rom_enabled` resource and an enabled GlyphEngine application. The system user must be unlocked and in the foreground on Asteroids / A059. Keep both gates disabled until the product has exclusive ownership and an authorized migration plan.
+Both ROM APKs require the same dedicated product signer and separate application UIDs. Neither requests the system UID. The product image must contain both apps, the feature `dev.sam.asteroidsparts.GLYPH_HOST`, the client's `glyph_rom_enabled` resource and an enabled GlyphEngine application. The system user must be unlocked and in the foreground on Asteroids / A059. Both gates are on. Turn both off for a product without exclusive ownership.
 
 The controller remains responsible for saved intent, power, scheduling and priorities. The ROM host binds the non-exported GlyphRuntimeService for the unlocked primary user. No application boot receiver starts a foreground service. Charging, Flip, cellular and volume registrations follow settings. Notification access stays user-controlled and hosts VoIP, alerts, Essential, transfers and media sessions. Music needs a visible start with audio permission and runs as a stoppable nonsticky foreground service. The volume adapter still needs confirmation of the product's broadcast delivery. User switch, permission and package events require validation on the actual image. Last unbind invalidates the runtime generation, cancels its settings collector and removes the monitor, broadcast and AppOps registrations without waiting for service destruction. A subsequent bind creates a fresh scope. Music capture is stopped, not automatically restarted.
 

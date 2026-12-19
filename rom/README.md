@@ -39,4 +39,4 @@ Keep the keystore outside this repository and back it up. A build needs the APKs
 1. The AW20036 lease driver, which provides `/dev/aw20036_lease` and resets the LEDs when the lease closes.
 2. The device cleanup that gives the LED nodes to the `vendor_asteroids_glyphengine` group and removes the old owners.
 
-The APKs have their own gates: `glyph_rom_enabled` in AsteroidsParts and the application's `enabled` flag in GlyphEngine. Change both together, only after exclusive access and LED shut-off are verified on the device. See [Phase 11](../docs/glyph-phase11.md).
+The APKs have their own gates: `glyph_rom_enabled` in AsteroidsParts and the application's `enabled` flag in GlyphEngine. Both are on. Change both together, and turn them off for a product without exclusive access and LED shut-off. See [Phase 11](../docs/glyph-phase11.md).

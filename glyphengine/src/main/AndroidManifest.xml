@@ -5,7 +5,7 @@
     <queries>
         <package android:name="dev.sam.asteroidsparts" />
     </queries>
-    <application android:allowBackup="false" android:enabled="false" android:label="GlyphEngine">
+    <application android:allowBackup="false" android:label="GlyphEngine">
         <service android:name=".GlyphEngineService" android:exported="true"
             android:permission="dev.sam.glyphengine.CONTROL" />
     </application>

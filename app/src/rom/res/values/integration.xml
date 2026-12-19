@@ -1,4 +1,4 @@
 <resources>
-    <!-- Keep false until the product has migrated all writers and verified cleanup. -->
-    <bool name="glyph_rom_enabled">false</bool>
+    <!-- Needs the AW20036 lease driver and an enabled GlyphEngine. Change both together. -->
+    <bool name="glyph_rom_enabled">true</bool>
 </resources>
