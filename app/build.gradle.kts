@@ -29,6 +29,8 @@ android {
         create("rom") {
             isDebuggable = false
             matchingFallbacks += "release"
+            // Shrink and obfuscate everything. Classes named in the manifest keep their names.
+            optimization { enable = true }
         }
         release {
             optimization {

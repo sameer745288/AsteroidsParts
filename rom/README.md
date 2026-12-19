@@ -30,6 +30,11 @@ include packages/apps/AsteroidsParts/rom/BoardConfig.mk
 rom/sign-apks.sh ~/asteroids-product.jks asteroids
 ```
 
+R8 shrinks and obfuscates both APKs. To read a crash log of such a build, keep its
+`app/build/outputs/mapping/rom/mapping.txt` and
+`glyphengine/build/outputs/mapping/release/mapping.txt` outside this repository, and use them with
+`retrace` from the Android SDK. Every build replaces these files.
+
 Keep the keystore outside this repository and back it up. A build needs the APKs in `rom/prebuilts`. Run the script again after every app change. A change in `assistkey/` or the Assist Key AIDL files also needs a ROM build, because that code runs in system_server.
 
 ## Glyph

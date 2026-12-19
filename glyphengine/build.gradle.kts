@@ -14,6 +14,12 @@ android {
         versionCode = 1
         versionName = "1.0"
     }
+    buildTypes {
+        release {
+            // Shrink and obfuscate everything. Classes named in the manifest keep their names.
+            optimization { enable = true }
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
