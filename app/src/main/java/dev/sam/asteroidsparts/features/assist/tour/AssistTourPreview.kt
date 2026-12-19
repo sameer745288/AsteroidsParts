@@ -117,11 +117,12 @@ internal fun tourKeyClick(label: String, onClick: () -> Unit): Modifier {
 
 /**
  * Recognizes single, double and long presses. Timers, animations and half-finished gestures end
- * when [active] does. [onHold] is called once a press is long enough, while it is still held.
+ * when [active] does, or when [choice] changes because a gesture was picked another way. [onHold] is called once a press is long enough, while it is still held.
  */
 @Composable
 internal fun tourKeyPractice(
     active: Boolean,
+    choice: Int,
     motion: AssistPressMotion,
     onHold: () -> Unit,
     onGesture: (AssistGesture) -> Unit,
@@ -134,7 +135,7 @@ internal fun tourKeyPractice(
     val description = stringResource(R.string.assist_tour_key)
     val labels = AssistGesture.entries.map { it.label }
 
-    DisposableEffect(active) {
+    DisposableEffect(active, choice) {
         onDispose {
             timer.value?.cancel()
             practice.cancel()

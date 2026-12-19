@@ -107,9 +107,21 @@ class AssistTourTest {
         selected("Double press")
         SystemClock.sleep(400); rule.waitForIdle(); row("Double press").assertIsSelected()
         tap(); selected("Single press"); row("Single press").assertIsSelected()
-        row("Long press").performClick()
+        // A tick wins over a tap on the key that is still being timed.
+        val long = row("Long press").fetchSemanticsNode().boundsInWindow.center
+        tap()
+        at.set(long.x.toInt(), long.y.toInt(), long.x.toInt(), long.y.toInt()); tap()
+        SystemClock.sleep(500); rule.waitForIdle(); row("Long press").assertIsSelected()
         next(); title("Long press")
         back(); title("Three ways to press."); row("Long press").assertIsSelected()
+    }
+
+    @Test fun theThirdPageIsNamedAfterTheTickedGesture() {
+        show(); next()
+        for (gesture in listOf("Double press", "Long press", "Single press", "Long press")) {
+            row(gesture).performClick().assertIsSelected()
+            next(); title(gesture); back()
+        }
     }
 
     @Test fun functionsAndAppsChangeOnlyTheDemo() {

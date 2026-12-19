@@ -108,6 +108,8 @@ internal fun TourGesturesPage(tour: TourScope) = TourPageLayout(AssistTourPage.G
     val motion = remember { AssistPressMotion() }
     // Null until the key is used, true while a long press waits for its release.
     var holding by remember { mutableStateOf<Boolean?>(null) }
+    // Counts ticked rows, so a tap on the key that is still being timed can't replace a newer tick.
+    var rowChoices by remember { mutableIntStateOf(0) }
     val gesture = tour.state.gesture
     val action = tour.state.selected
     val (icon, fullColor) = rememberTourIcon(action, tour.catalog, tour.apps)
@@ -116,7 +118,7 @@ internal fun TourGesturesPage(tour: TourScope) = TourPageLayout(AssistTourPage.G
         icon = icon, fullColorIcon = fullColor, motion = motion,
         description = stringResource(R.string.assist_tour_preview, gesture.label, tour.summary(gesture)),
         key = tourKeyPractice(
-            active = tour.active, motion = motion,
+            active = tour.active, choice = rowChoices, motion = motion,
             onHold = { holding = true },
             onGesture = { pressed ->
                 holding = false
@@ -141,6 +143,7 @@ internal fun TourGesturesPage(tour: TourScope) = TourPageLayout(AssistTourPage.G
         )
     }
     TourGestureRows(tour, Modifier.selectableGroup(), selected = { it == gesture }) { row ->
+        rowChoices++
         holding = null
         tour.update { it.copy(gesture = row) }
     }
@@ -361,8 +364,8 @@ internal fun TourDonePage(tour: TourScope) = TourPageLayout(AssistTourPage.Done)
     SettingsGroup(stringResource(R.string.assist_gestures)) {
         TourGestureRows(tour) { row -> tour.update { it.edit(row) } }
     }
-    TourNote(stringResource(R.string.intro_credit), Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), TextAlign.Center)
-    TourAuthorChip(Modifier.align(Alignment.CenterHorizontally))
+    TourNote(stringResource(R.string.intro_credit), Modifier.padding(start = 8.dp, top = 12.dp, end = 8.dp, bottom = 6.dp))
+    TourAuthorChip(Modifier.padding(start = 8.dp))
 }
 
 @Composable
