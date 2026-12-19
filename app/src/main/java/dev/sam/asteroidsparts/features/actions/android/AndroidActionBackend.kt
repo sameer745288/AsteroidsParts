@@ -1,13 +1,11 @@
 package dev.sam.asteroidsparts.features.actions.android
 
-import android.Manifest
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
@@ -30,6 +28,8 @@ import dev.sam.asteroidsparts.features.actions.LauncherComponent
 import dev.sam.asteroidsparts.features.actions.MediaAction
 import dev.sam.asteroidsparts.features.actions.PreparedAction
 import dev.sam.asteroidsparts.features.actions.RingerAction
+import dev.sam.asteroidsparts.features.actions.RingerSwitcher
+import dev.sam.asteroidsparts.features.actions.SystemActions
 import dev.sam.asteroidsparts.features.actions.apps.launchableActivities
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphTorchState
@@ -47,13 +47,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal fun androidActionDispatcher(
     context: Context,
     foregroundActivity: () -> Activity? = { null },
+    systemActions: () -> SystemActions? = { null },
 ): ActionDispatcher = ActionDispatcher(
-    AndroidActionBackend(context.applicationContext, foregroundActivity),
+    AndroidActionBackend(context.applicationContext, foregroundActivity, systemActions),
     Dispatchers.Main.immediate,
 )
 
 /** Shared by gesture hosts so input policy and action admission read the same device state. */
-internal fun Context.actionEnvironment(foregroundLaunchAllowed: Boolean): ActionEnvironment {
+internal fun Context.actionEnvironment(
+    foregroundLaunchAllowed: Boolean = false,
+    systemActionsAvailable: Boolean = false,
+): ActionEnvironment {
     val users = getSystemService(UserManager::class.java)
     val power = getSystemService(PowerManager::class.java)
     val keyguard = getSystemService(KeyguardManager::class.java)
@@ -63,22 +67,32 @@ internal fun Context.actionEnvironment(foregroundLaunchAllowed: Boolean): Action
         displayInteractive = power?.isInteractive == true && display?.state == Display.STATE_ON,
         keyguardShowing = keyguard == null || keyguard.isKeyguardLocked || keyguard.isDeviceLocked,
         foregroundLaunchAllowed = foregroundLaunchAllowed,
+        systemActionsAvailable = systemActionsAvailable,
     )
 }
 
 private class AndroidActionBackend(
     private val context: Context,
     private val foregroundActivity: () -> Activity?,
+    private val systemActions: () -> SystemActions?,
 ) : ActionBackend {
-    override fun environment() = context.actionEnvironment(foregroundLaunchAllowed = launchActivity() != null)
+    override fun environment() = context.actionEnvironment(
+        foregroundLaunchAllowed = launchActivity() != null,
+        systemActionsAvailable = systemActions() != null,
+    )
 
     override suspend fun prepare(command: ActionCommand): PreparedAction = when (command) {
         is ActionCommand.Launch -> prepareLaunch(command.component)
-        ActionCommand.OpenCamera -> prepareActivityLaunch(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+        ActionCommand.OpenCamera -> prepareStart(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)) {
+            it.openCamera()
+        }
         ActionCommand.RearFlashlight -> prepareFlashlight()
         ActionCommand.GlyphTorch -> PreparedAction.Ready(::toggleGlyphTorch)
         is ActionCommand.Media -> PreparedAction.Ready { sendMedia(command.action) }
-        is ActionCommand.Ringer -> PreparedAction.Ready { setRinger(command.action) }
+        is ActionCommand.Ringer -> prepareRinger(command.action)
+        is ActionCommand.System -> PreparedAction.Ready {
+            systemActions()?.perform(command.action) ?: ActionResult.Refused(ActionRefusal.REQUIRES_ROM)
+        }
     }
 
     private fun launchActivity(): Activity? = foregroundActivity()?.takeIf {
@@ -94,13 +108,18 @@ private class AndroidActionBackend(
             }
         }
         if (!exists) return PreparedAction.Refused(ActionRefusal.APP_UNAVAILABLE)
-        return prepareActivityLaunch(Intent.makeMainActivity(ComponentName(component.packageName, component.className)))
+        val intent = Intent.makeMainActivity(ComponentName(component.packageName, component.className))
+        return prepareStart(intent) { it.launch(component) }
     }
 
-    private fun prepareActivityLaunch(intent: Intent) =
+    /** The ROM starts activities for a key press. Elsewhere only a foreground window may. */
+    private fun prepareStart(intent: Intent, viaSystem: (SystemActions) -> ActionResult) =
         PreparedAction.Ready {
+            val system = systemActions()
             val activity = launchActivity()
-            if (activity == null) {
+            if (system != null) {
+                viaSystem(system)
+            } else if (activity == null) {
                 ActionResult.Refused(ActionRefusal.FOREGROUND_REQUIRED)
             } else {
                 try {
@@ -181,37 +200,26 @@ private class AndroidActionBackend(
         return ActionResult.Requested
     }
 
-    private fun setRinger(action: RingerAction): ActionResult {
-        val audio = context.getSystemService(AudioManager::class.java)
-            ?: return ActionResult.Refused(ActionRefusal.SERVICE_UNAVAILABLE)
-        if (audio.isVolumeFixed) return ActionResult.Refused(ActionRefusal.FIXED_VOLUME)
-        val mode = when (action) {
-            RingerAction.NORMAL -> AudioManager.RINGER_MODE_NORMAL
-            RingerAction.VIBRATE -> AudioManager.RINGER_MODE_VIBRATE
-            RingerAction.SILENT -> AudioManager.RINGER_MODE_SILENT
+    private suspend fun prepareRinger(action: RingerAction): PreparedAction {
+        // The first press after this process starts can arrive before the settings do.
+        val glyph = withTimeoutOrNull(SETTINGS_TIMEOUT_MS) {
+            GlyphSettingsRepository.get(context).state.first { it != GlyphSettingsState.Loading }
+        } as? GlyphSettingsState.Ready
+        return PreparedAction.Ready {
+            RingerSwitcher(
+                control = systemActions()?.ringer ?: PublicRingerControl(context),
+                hasVibrator = {
+                    context.getSystemService(VibratorManager::class.java)?.defaultVibrator?.hasVibrator() == true
+                },
+                flipManagesRinger = glyph?.settings?.let {
+                    it.flipToGlyphEnabled && it.flipRingerMode != FlipRingerMode.FOLLOW_SYSTEM
+                },
+            ).apply(action)
         }
-        if (audio.ringerMode == mode) return ActionResult.AlreadySet
-        if (context.checkSelfPermission(Manifest.permission.MODIFY_AUDIO_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
-            return ActionResult.Refused(ActionRefusal.PERMISSION_DENIED)
-        }
-        if (action == RingerAction.VIBRATE &&
-            context.getSystemService(VibratorManager::class.java)?.defaultVibrator?.hasVibrator() != true
-        ) return ActionResult.Refused(ActionRefusal.NO_VIBRATOR)
-
-        // Flip restores a lease on face-up. Treat a configured ringer override as its owner.
-        val glyph = (GlyphSettingsRepository.get(context).state.value as? GlyphSettingsState.Ready)?.settings
-            ?: return ActionResult.Refused(ActionRefusal.RINGER_SETTINGS_UNAVAILABLE)
-        if (glyph.flipToGlyphEnabled && glyph.flipRingerMode != FlipRingerMode.FOLLOW_SYSTEM) {
-            return ActionResult.Refused(ActionRefusal.FLIP_MANAGES_RINGER)
-        }
-
-        // Android enforces Notification Policy Access when this would change DND.
-        audio.ringerMode = mode
-        return if (audio.ringerMode == mode) ActionResult.Requested
-        else ActionResult.Refused(ActionRefusal.PLATFORM_REJECTED)
     }
 
     private companion object {
         const val TORCH_STATE_TIMEOUT_MS = 1_000L
+        const val SETTINGS_TIMEOUT_MS = 500L
     }
 }

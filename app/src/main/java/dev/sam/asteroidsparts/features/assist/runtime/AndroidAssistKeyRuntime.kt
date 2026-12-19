@@ -11,6 +11,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
 import android.view.ViewConfiguration
+import dev.sam.asteroidsparts.features.actions.SystemActions
 import dev.sam.asteroidsparts.features.actions.android.actionEnvironment
 import dev.sam.asteroidsparts.features.actions.android.androidActionDispatcher
 import dev.sam.asteroidsparts.features.assist.data.AssistSettingsRepository
@@ -27,14 +28,15 @@ internal class AndroidAssistKeyRuntime(
     context: Context,
     scope: CoroutineScope,
     foregroundActivity: () -> Activity? = { null },
+    systemActions: () -> SystemActions? = { null },
     onOutcome: (AssistGestureMatch, AssistOutcome) -> Unit = { _, _ -> },
 ) : AutoCloseable {
     private val app = context.applicationContext
-    private val dispatcher = androidActionDispatcher(app, foregroundActivity)
+    private val dispatcher = androidActionDispatcher(app, foregroundActivity, systemActions)
     private val runtime = AssistKeyRuntime(
         parent = scope,
         settings = AssistSettingsRepository.get(app).state,
-        environment = { app.actionEnvironment(foregroundLaunchAllowed = false) },
+        environment = { app.actionEnvironment() },
         pocket = ProximityPocketSensor(app),
         execute = dispatcher::dispatch,
         uptimeMillis = SystemClock::uptimeMillis,

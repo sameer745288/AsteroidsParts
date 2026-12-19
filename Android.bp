@@ -24,8 +24,9 @@ android_app_import {
 java_library {
     name: "asteroids-assist-key",
     srcs: [
+        "rom/assistkey/policy/**/*.java",
         "rom/assistkey/src/**/*.java",
-        "app/src/rom/aidl/dev/sam/asteroidsparts/assist/IAssistKeyInput.aidl",
+        "app/src/rom/aidl/dev/sam/asteroidsparts/assist/*.aidl",
     ],
     aidl: {
         local_include_dirs: ["app/src/rom/aidl"],

@@ -15,6 +15,14 @@ class ActionSpecTest {
         assertEquals("media_play_pause", BuiltInFunction.MEDIA_PLAY_PAUSE.persistentId)
     }
 
+    @Test fun savedIdsNeverChange() {
+        assertEquals(listOf(
+            "open_wallet", "open_camera", "rear_flashlight", "glyph_torch", "media_play_pause", "media_next",
+            "media_previous", "ringer_normal", "ringer_vibrate", "ringer_silent", "screenshot",
+            "digital_assistant", "home", "back", "recents", "notification_shade",
+        ), BuiltInFunction.entries.map { it.persistentId })
+    }
+
     @Test fun aLaunchAssignmentIdentifiesTheActivityOrAlias() {
         val component = LauncherComponent("dev.example", "dev.example.Main")
         val launch = ActionSpec.LaunchApp(component)

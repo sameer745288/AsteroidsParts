@@ -5,10 +5,12 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.sam.asteroidsparts.R
+import dev.sam.asteroidsparts.features.actions.ActionCommand
 import dev.sam.asteroidsparts.features.actions.ActionSpec
 import dev.sam.asteroidsparts.features.actions.BuiltInFunction
 import dev.sam.asteroidsparts.features.actions.apps.LauncherApp
 import dev.sam.asteroidsparts.features.actions.apps.LauncherAppCatalogState
+import dev.sam.asteroidsparts.features.actions.command
 
 internal enum class AssistPickerTab(@get:StringRes val label: Int) {
     Functions(R.string.assist_functions),
@@ -51,7 +53,16 @@ internal fun BuiltInFunction.display(): AssistFunctionDisplay = when (this) {
     BuiltInFunction.HOME -> AssistFunctionDisplay(R.string.assist_home, R.drawable.ic_assist_home, AssistCategory.System)
     BuiltInFunction.BACK -> AssistFunctionDisplay(R.string.assist_back, R.drawable.ic_assist_arrow_back, AssistCategory.System)
     BuiltInFunction.RECENTS -> AssistFunctionDisplay(R.string.assist_recents, R.drawable.ic_assist_view_agenda, AssistCategory.System)
+    BuiltInFunction.NOTIFICATION_SHADE -> AssistFunctionDisplay(R.string.assist_notification_shade, R.drawable.ic_assist_top_panel_open, AssistCategory.System)
 }
+
+/** What this build can run. Saved assignments stay visible either way. */
+internal fun ActionSpec.isAvailable(systemActions: Boolean, foregroundLaunch: Boolean): Boolean =
+    when ((this as? ActionSpec.Function)?.function?.command()) {
+        is ActionCommand.System -> systemActions
+        ActionCommand.OpenCamera -> systemActions || foregroundLaunch
+        else -> true
+    }
 
 internal val assistFunctions = (listOf(ActionSpec.None to noAssistAction) +
     BuiltInFunction.entries.map { ActionSpec.Function(it) to it.display() })

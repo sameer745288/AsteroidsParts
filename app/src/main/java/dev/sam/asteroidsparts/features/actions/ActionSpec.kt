@@ -24,6 +24,7 @@ internal enum class BuiltInFunction(val persistentId: String) {
     HOME("home"),
     BACK("back"),
     RECENTS("recents"),
+    NOTIFICATION_SHADE("notification_shade"),
 }
 
 /** An explicit launcher activity or alias. The settings owner supplies the current user. */

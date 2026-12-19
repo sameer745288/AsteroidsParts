@@ -15,8 +15,7 @@ internal class AssistKeyIngress(
     @Volatile private var open = true
 
     fun onKey(deviceId: Int, down: Boolean, downTime: Long, eventTime: Long, canceled: Boolean) {
-        // Exact match: another user's system UID is a different number and has no business here.
-        if (callingUid() != SYSTEM_UID) throw SecurityException("Assist Key input is system-only")
+        enforceSystem()
         // Physical devices have positive IDs. Injected events use the virtual keyboard.
         if (!open || deviceId <= 0 || downTime <= 0 || eventTime < downTime ||
             (down && canceled)) return
@@ -24,6 +23,17 @@ internal class AssistKeyIngress(
         val transition = if (down) AssistKeyTransition.Down(press)
         else AssistKeyTransition.Up(press, eventTime, canceled)
         post { if (open) onTransition(transition) }
+    }
+
+    /** Runs [accept] on the runtime's lane, before any key report that follows it. */
+    fun onAttach(accept: () -> Unit) {
+        enforceSystem()
+        post { if (open) accept() }
+    }
+
+    // Exact match: another user's system UID is a different number and has no business here.
+    private fun enforceSystem() {
+        if (callingUid() != SYSTEM_UID) throw SecurityException("Assist Key input is system-only")
     }
 
     override fun close() {

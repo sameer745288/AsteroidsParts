@@ -28,7 +28,8 @@ import com.android.internal.os.DeviceKeyHandler;
 import dev.sam.asteroidsparts.assist.IAssistKeyInput;
 
 /**
- * Forwards the A059 Assist Key to AsteroidsParts. Gestures, settings and actions stay in the app.
+ * Forwards the A059 Assist Key to AsteroidsParts. Gestures, settings and choices stay in the app,
+ * which can ask {@link AssistKeyActions} for the few actions only the system can run.
  *
  * Key events arrive on an input thread, so that path never blocks: one volatile read, a wake
  * lock and a oneway call. Binding state is confined to the main thread.
@@ -51,7 +52,7 @@ public final class AssistKeyHandler implements DeviceKeyHandler {
     private final PowerManager.WakeLock mWakeLock;
     private final Runnable mRetry = this::reconcile;
     private final Runnable mRecover = this::recover;
-    private volatile IAssistKeyInput mInput;
+    private volatile Session mSession;
     private Connection mBinding;
     private int mRetries;
 
@@ -92,16 +93,17 @@ public final class AssistKeyHandler implements DeviceKeyHandler {
             return event;
         }
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
-        IAssistKeyInput input = mInput;
-        if (input == null) {
+        Session session = mSession;
+        if (session == null) {
             if (down && event.getRepeatCount() == 0 && !mHandler.hasCallbacks(mRecover)) {
                 mHandler.post(mRecover);
             }
         } else if (!down || event.getRepeatCount() == 0) {
             mWakeLock.acquire(WAKE_LOCK_MS);
+            if (!down && !event.isCanceled()) session.actions.onKeyReleased();
             try {
-                input.onKey(event.getDeviceId(), down, event.getDownTime(), event.getEventTime(),
-                        event.isCanceled());
+                session.input.onKey(event.getDeviceId(), down, event.getDownTime(),
+                        event.getEventTime(), event.isCanceled());
             } catch (RemoteException e) {
                 Log.w(TAG, "Dropped key event", e);
             }
@@ -134,9 +136,10 @@ public final class AssistKeyHandler implements DeviceKeyHandler {
         int user = currentUser();
         UserHandle handle = UserHandle.of(user);
         if (!mContext.getSystemService(UserManager.class).isUserUnlocked(handle)) return;
-        if (!isSystemApp(handle)) return;
+        int uid = systemAppUid(handle);
+        if (uid < 0) return;
 
-        Connection binding = new Connection(user);
+        Connection binding = new Connection(user, uid);
         mBinding = binding;
         boolean bound = false;
         try {
@@ -152,12 +155,12 @@ public final class AssistKeyHandler implements DeviceKeyHandler {
     }
 
     /** A sideloaded app that only shares the package name must never receive key input. */
-    private boolean isSystemApp(UserHandle user) {
+    private int systemAppUid(UserHandle user) {
         try {
             ApplicationInfo app = mContext.getPackageManager().getApplicationInfoAsUser(APP, 0, user);
-            return app.enabled && (app.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            return app.enabled && (app.flags & ApplicationInfo.FLAG_SYSTEM) != 0 ? app.uid : -1;
         } catch (PackageManager.NameNotFoundException e) {
-            return false;
+            return -1;
         }
     }
 
@@ -167,7 +170,7 @@ public final class AssistKeyHandler implements DeviceKeyHandler {
 
     private void unbind() {
         mHandler.removeCallbacks(mRetry);
-        mInput = null;
+        endSession();
         Connection old = mBinding;
         mBinding = null;
         if (old == null) return;
@@ -178,24 +181,46 @@ public final class AssistKeyHandler implements DeviceKeyHandler {
         }
     }
 
+    private void endSession() {
+        Session old = mSession;
+        mSession = null;
+        if (old != null) old.actions.close();
+    }
+
+    private record Session(IAssistKeyInput input, AssistKeyActions actions) {}
+
     private final class Connection implements ServiceConnection {
         final int user;
+        final int uid;
 
-        Connection(int user) {
+        Connection(int user, int uid) {
             this.user = user;
+            this.uid = uid;
         }
 
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
             if (this != mBinding) return;
-            mInput = IAssistKeyInput.Stub.asInterface(binder);
+            endSession();
+            IAssistKeyInput input = IAssistKeyInput.Stub.asInterface(binder);
+            AssistKeyActions actions =
+                    new AssistKeyActions(mContext, user, uid, APP, WAKE_LOCK_MS);
+            try {
+                // An older app ignores this call and still receives keys.
+                input.attach(actions);
+            } catch (RemoteException e) {
+                // onServiceDisconnected follows and Android reconnects.
+                Log.w(TAG, "AsteroidsParts died while connecting", e);
+                return;
+            }
+            mSession = new Session(input, actions);
             mRetries = 0;
         }
 
         @Override
         public void onServiceDisconnected(ComponentName name) {
             // Android restarts the service and reconnects this binding.
-            if (this == mBinding) mInput = null;
+            if (this == mBinding) endSession();
         }
 
         @Override

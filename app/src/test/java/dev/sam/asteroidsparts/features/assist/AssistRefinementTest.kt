@@ -139,10 +139,24 @@ class AssistRefinementTest {
     @Test fun functionsAppearExactlyOnceWithDistinctIconsAndNoExtraAction() {
         val rows = assistFunctions.values.flatten()
         assertEquals(AssistCategory.entries, assistFunctions.keys.toList())
-        assertEquals(listOf(5, 3, 3, 5), assistFunctions.values.map { it.size })
+        assertEquals(listOf(5, 3, 3, 6), assistFunctions.values.map { it.size })
         assertEquals(listOf(ActionSpec.None) + BuiltInFunction.entries.map { ActionSpec.Function(it) },
             rows.map { it.first })
         assertEquals(rows.size, rows.map { it.second.icon }.distinct().size)
+    }
+
+    @Test fun availabilityFollowsWhatTheBuildCanRun() {
+        val systemOnly = setOf(BuiltInFunction.OPEN_WALLET, BuiltInFunction.SCREENSHOT,
+            BuiltInFunction.DIGITAL_ASSISTANT, BuiltInFunction.HOME, BuiltInFunction.BACK,
+            BuiltInFunction.RECENTS, BuiltInFunction.NOTIFICATION_SHADE)
+        val choices = assistFunctions.values.flatten().map { it.first }
+        fun unavailable(system: Boolean, foreground: Boolean) = choices
+            .filterNot { it.isAvailable(system, foreground) }
+            .map { (it as ActionSpec.Function).function }.toSet()
+        assertEquals(emptySet<BuiltInFunction>(), unavailable(system = true, foreground = false))
+        assertEquals(systemOnly, unavailable(system = false, foreground = true))
+        assertEquals(systemOnly + BuiltInFunction.OPEN_CAMERA, unavailable(system = false, foreground = false))
+        assertTrue(ActionSpec.LaunchApp(alias).isAvailable(systemActions = false, foregroundLaunch = false))
     }
 
     @Test fun sameVisibleQueryFindsAliasesAfterReopeningAndClearingRestoresAll() {

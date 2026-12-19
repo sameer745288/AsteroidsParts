@@ -37,18 +37,50 @@ class ActionDispatcherTest {
         assertEquals(backend.preparations, backend.requests)
     }
 
-    @Test fun deferredActionsNeverReachThePlatform() = runBlocking {
+    @Test fun systemActionsNeedTheRomRoute() = runBlocking {
         val backend = Backend()
-        for (action in listOf(
-            BuiltInFunction.SCREENSHOT, BuiltInFunction.DIGITAL_ASSISTANT,
-            BuiltInFunction.HOME, BuiltInFunction.BACK, BuiltInFunction.RECENTS,
-        )) {
-            assertEquals(refused(ActionRefusal.REQUIRES_ROM), backend.dispatcher.dispatch(function(action)) { true })
+        for ((action, _) in SYSTEM) {
+            assertEquals(refused(ActionRefusal.REQUIRES_ROM), backend.dispatcher.dispatch(action) { true })
         }
-        assertEquals(refused(ActionRefusal.NOT_IMPLEMENTED),
-            backend.dispatcher.dispatch(function(BuiltInFunction.OPEN_WALLET)) { true })
-        assertEquals(0, backend.environmentReads)
         assertTrue(backend.preparations.isEmpty())
+
+        backend.state = ROM
+        for ((action, _) in SYSTEM) assertEquals(ActionResult.Requested, backend.dispatcher.dispatch(action) { true })
+        assertEquals(SYSTEM.map { ActionCommand.System(it.second) }, backend.requests)
+    }
+
+    @Test fun theRomStartsAppsWithoutAWindowButOnlyWhileUnlockedAndAwake() = runBlocking {
+        val actions = listOf(LAUNCH, function(BuiltInFunction.OPEN_CAMERA)) + SYSTEM.map { it.first }
+        val backend = Backend()
+        backend.state = ROM
+        for (action in actions) assertEquals(ActionResult.Requested, backend.dispatcher.dispatch(action) { true })
+        backend.requests.clear()
+        for ((environment, reason) in RESTRICTED + (ACTIVE.copy(userAvailable = false) to ActionRefusal.USER_UNAVAILABLE)) {
+            backend.state = environment.copy(foregroundLaunchAllowed = false, systemActionsAvailable = true)
+            for (action in actions) {
+                assertEquals(refused(reason), backend.dispatcher.dispatch(action) { true })
+            }
+        }
+        assertTrue(backend.requests.isEmpty())
+    }
+
+    @Test fun losingTheRomRouteDuringPreparationStopsTheAction() = runBlocking {
+        for ((action, reason) in listOf(LAUNCH to ActionRefusal.FOREGROUND_REQUIRED,
+            function(BuiltInFunction.HOME) to ActionRefusal.REQUIRES_ROM)) {
+            val backend = Backend()
+            backend.state = ROM
+            backend.onPrepare = { command ->
+                backend.state = ROM.copy(systemActionsAvailable = false)
+                backend.recordRequest(command)
+            }
+            assertEquals(refused(reason), backend.dispatcher.dispatch(action) { true })
+            assertTrue(backend.requests.isEmpty())
+        }
+    }
+
+    @Test fun everyFunctionHasItsOwnCommand() {
+        val commands = BuiltInFunction.entries.map { it.command() }
+        assertEquals(commands.size, commands.distinct().size)
     }
 
     @Test fun lockedSleepingOrBackgroundLaunchIsRefusedBeforePreparation() = runBlocking {
@@ -243,6 +275,16 @@ class ActionDispatcherTest {
 
     private companion object {
         val ACTIVE = ActionEnvironment(true, true, false, true)
+        val ROM = ACTIVE.copy(foregroundLaunchAllowed = false, systemActionsAvailable = true)
+        val SYSTEM = listOf(
+            BuiltInFunction.OPEN_WALLET to SystemAction.WALLET,
+            BuiltInFunction.DIGITAL_ASSISTANT to SystemAction.ASSISTANT,
+            BuiltInFunction.SCREENSHOT to SystemAction.SCREENSHOT,
+            BuiltInFunction.HOME to SystemAction.HOME,
+            BuiltInFunction.BACK to SystemAction.BACK,
+            BuiltInFunction.RECENTS to SystemAction.RECENTS,
+            BuiltInFunction.NOTIFICATION_SHADE to SystemAction.NOTIFICATIONS,
+        ).map { (function, action) -> function(function) to action }
         val RESTRICTED = listOf(
             ACTIVE.copy(keyguardShowing = true) to ActionRefusal.KEYGUARD,
             ACTIVE.copy(displayInteractive = false) to ActionRefusal.DISPLAY_ASLEEP,

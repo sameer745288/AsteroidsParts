@@ -73,12 +73,14 @@ internal fun AssistKeyScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 AssistKeyDevicePreview(enabled = enabled)
-                Text(
-                    stringResource(R.string.assist_integration),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp)
-                )
+                if (!LocalContext.current.resources.getBoolean(R.bool.assist_system_actions_available)) {
+                    Text(
+                        stringResource(R.string.assist_integration),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                }
                 MainSwitchPreference(
                     title = stringResource(R.string.assist_master),
                     checked = enabled,

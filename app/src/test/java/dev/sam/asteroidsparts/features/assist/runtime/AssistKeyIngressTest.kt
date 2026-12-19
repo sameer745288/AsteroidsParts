@@ -44,6 +44,22 @@ class AssistKeyIngressTest {
         assertTrue(queue.isEmpty())
     }
 
+    @Test fun attachIsSystemOnlyOrderedBeforeKeysAndDroppedAfterClosing() {
+        val order = mutableListOf<String>()
+        ingress.onAttach { order += "attached after ${received.size} keys" }
+        ingress.onKey(4, true, 100, 100, false)
+        drain()
+        assertEquals(listOf("attached after 0 keys"), order)
+        uid = 10_123
+        assertThrows(SecurityException::class.java) { ingress.onAttach { order += "other app" } }
+        uid = 1000
+        ingress.onAttach { order += "late" }
+        ingress.close()
+        ingress.onAttach { order += "closed" }
+        drain()
+        assertEquals(1, order.size)
+    }
+
     @Test fun closingDropsQueuedAndLaterInput() {
         ingress.onKey(4, true, 100, 100, false)
         ingress.close()

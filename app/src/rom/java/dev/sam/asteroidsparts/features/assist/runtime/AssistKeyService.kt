@@ -6,7 +6,9 @@ import android.os.Binder
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import dev.sam.asteroidsparts.assist.IAssistKeyActions
 import dev.sam.asteroidsparts.assist.IAssistKeyInput
+import dev.sam.asteroidsparts.features.actions.SystemActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -42,13 +44,20 @@ class AssistKeyService : Service() {
     private inner class Session : AutoCloseable {
         private val main = Handler(Looper.getMainLooper())
         private val scope: CoroutineScope = MainScope()
-        private val runtime = AndroidAssistKeyRuntime(this@AssistKeyService, scope)
+        // Main-thread confined. Stays null with a system image that has no action support.
+        private var systemActions: SystemActions? = null
+        private val runtime = AndroidAssistKeyRuntime(
+            this@AssistKeyService, scope, systemActions = { systemActions },
+        )
         private val ingress = AssistKeyIngress(Binder::getCallingUid, { main.post(it) }, runtime::onTransition)
 
         val binder = object : IAssistKeyInput.Stub() {
             override fun onKey(
                 deviceId: Int, down: Boolean, downTime: Long, eventTime: Long, canceled: Boolean,
             ) = ingress.onKey(deviceId, down, downTime, eventTime, canceled)
+
+            override fun attach(actions: IAssistKeyActions) =
+                ingress.onAttach { systemActions = RomSystemActions(actions) }
         }
 
         override fun close() {

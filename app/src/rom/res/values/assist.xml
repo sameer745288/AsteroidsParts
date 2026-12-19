@@ -1,0 +1,4 @@
+<resources>
+    <!-- The ROM ships the key handler whose AssistKeyActions run these for a key press. -->
+    <bool name="assist_system_actions_available">true</bool>
+</resources>

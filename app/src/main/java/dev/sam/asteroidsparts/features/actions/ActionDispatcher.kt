@@ -17,13 +17,14 @@ internal sealed interface ActionCommand {
     data object GlyphTorch : ActionCommand
     data class Media(val action: MediaAction) : ActionCommand
     data class Ringer(val action: RingerAction) : ActionCommand
+    data class System(val action: SystemAction) : ActionCommand
 }
 
 internal enum class ActionRefusal {
     STALE_REQUEST, BUSY, USER_UNAVAILABLE, DISPLAY_ASLEEP, KEYGUARD, FOREGROUND_REQUIRED,
     APP_UNAVAILABLE, PERMISSION_DENIED, SERVICE_UNAVAILABLE, FLASH_UNAVAILABLE,
     GLYPH_POLICY_BLOCKED, GLYPH_PREVIEW_ONLY, RINGER_SETTINGS_UNAVAILABLE, FLIP_MANAGES_RINGER,
-    FIXED_VOLUME, NO_VIBRATOR, PLATFORM_REJECTED, NOT_IMPLEMENTED, REQUIRES_ROM,
+    DO_NOT_DISTURB, FIXED_VOLUME, NO_VIBRATOR, PLATFORM_REJECTED, REQUIRES_ROM,
 }
 
 internal sealed interface ActionResult {
@@ -39,14 +40,18 @@ internal data class ActionEnvironment(
     val userAvailable: Boolean,
     val displayInteractive: Boolean,
     val keyguardShowing: Boolean,
+    /** A live window of this app can start activities. */
     val foregroundLaunchAllowed: Boolean,
+    /** The ROM's [SystemActions] are connected. */
+    val systemActionsAvailable: Boolean = false,
 ) {
     fun refusal(command: ActionCommand): ActionRefusal? = when {
         !userAvailable -> ActionRefusal.USER_UNAVAILABLE
         command.requiresUnlockedDisplay && !displayInteractive -> ActionRefusal.DISPLAY_ASLEEP
         command.requiresUnlockedDisplay && keyguardShowing -> ActionRefusal.KEYGUARD
         (command is ActionCommand.Launch || command == ActionCommand.OpenCamera) &&
-            !foregroundLaunchAllowed -> ActionRefusal.FOREGROUND_REQUIRED
+            !foregroundLaunchAllowed && !systemActionsAvailable -> ActionRefusal.FOREGROUND_REQUIRED
+        command is ActionCommand.System && !systemActionsAvailable -> ActionRefusal.REQUIRES_ROM
         else -> null
     }
 }
@@ -54,11 +59,12 @@ internal data class ActionEnvironment(
 /** Torch and media controls remain available while the device is locked or its display is off. */
 private val ActionCommand.requiresUnlockedDisplay: Boolean
     get() = when (this) {
-        is ActionCommand.Launch, ActionCommand.OpenCamera, is ActionCommand.Ringer -> true
+        is ActionCommand.Launch, ActionCommand.OpenCamera, is ActionCommand.Ringer,
+        is ActionCommand.System -> true
         ActionCommand.RearFlashlight, ActionCommand.GlyphTorch, is ActionCommand.Media -> false
     }
 
-internal fun BuiltInFunction.command(): ActionCommand? = when (this) {
+internal fun BuiltInFunction.command(): ActionCommand = when (this) {
     BuiltInFunction.OPEN_CAMERA -> ActionCommand.OpenCamera
     BuiltInFunction.REAR_FLASHLIGHT -> ActionCommand.RearFlashlight
     BuiltInFunction.GLYPH_TORCH -> ActionCommand.GlyphTorch
@@ -68,8 +74,13 @@ internal fun BuiltInFunction.command(): ActionCommand? = when (this) {
     BuiltInFunction.RINGER_NORMAL -> ActionCommand.Ringer(RingerAction.NORMAL)
     BuiltInFunction.RINGER_VIBRATE -> ActionCommand.Ringer(RingerAction.VIBRATE)
     BuiltInFunction.RINGER_SILENT -> ActionCommand.Ringer(RingerAction.SILENT)
-    BuiltInFunction.OPEN_WALLET, BuiltInFunction.SCREENSHOT, BuiltInFunction.DIGITAL_ASSISTANT,
-    BuiltInFunction.HOME, BuiltInFunction.BACK, BuiltInFunction.RECENTS -> null
+    BuiltInFunction.OPEN_WALLET -> ActionCommand.System(SystemAction.WALLET)
+    BuiltInFunction.SCREENSHOT -> ActionCommand.System(SystemAction.SCREENSHOT)
+    BuiltInFunction.DIGITAL_ASSISTANT -> ActionCommand.System(SystemAction.ASSISTANT)
+    BuiltInFunction.HOME -> ActionCommand.System(SystemAction.HOME)
+    BuiltInFunction.BACK -> ActionCommand.System(SystemAction.BACK)
+    BuiltInFunction.RECENTS -> ActionCommand.System(SystemAction.RECENTS)
+    BuiltInFunction.NOTIFICATION_SHADE -> ActionCommand.System(SystemAction.NOTIFICATIONS)
 }
 
 internal sealed interface PreparedAction {
@@ -96,10 +107,7 @@ internal class ActionDispatcher(
             val command = when (action) {
                 ActionSpec.None -> return@withContext ActionResult.NoAction
                 is ActionSpec.LaunchApp -> ActionCommand.Launch(action.component)
-                is ActionSpec.Function -> action.function.command() ?: return@withContext ActionResult.Refused(
-                    if (action.function == BuiltInFunction.OPEN_WALLET) ActionRefusal.NOT_IMPLEMENTED
-                    else ActionRefusal.REQUIRES_ROM,
-                )
+                is ActionSpec.Function -> action.function.command()
             }
 
             if (!inFlight.tryLock()) return@withContext ActionResult.Refused(ActionRefusal.BUSY)

@@ -42,9 +42,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import dev.sam.asteroidsparts.R
-import dev.sam.asteroidsparts.features.actions.ActionCommand
 import dev.sam.asteroidsparts.features.actions.ActionSpec
-import dev.sam.asteroidsparts.features.actions.command
 import dev.sam.asteroidsparts.features.actions.LauncherComponent
 import dev.sam.asteroidsparts.features.actions.apps.LauncherApp
 import dev.sam.asteroidsparts.features.actions.apps.LauncherAppCatalog
@@ -82,7 +80,9 @@ internal fun AssistActionPicker(
 ) {
     val state by model.settings.collectAsStateWithLifecycle()
     val snackbar = rememberAssistSnackbar(model.editor)
-    val foregroundPreview = LocalContext.current.resources.getBoolean(R.bool.assist_foreground_preview_available)
+    val resources = LocalContext.current.resources
+    val systemActions = resources.getBoolean(R.bool.assist_system_actions_available)
+    val foregroundLaunch = resources.getBoolean(R.bool.assist_foreground_preview_available)
     val settings = (state as? AssistSettingsState.Ready)?.settings
     val action = settings?.assignment(gesture.press)
     var chosenTab by rememberSaveable(gesture) { mutableStateOf<AssistPickerTab?>(null) }
@@ -241,7 +241,7 @@ internal fun AssistActionPicker(
                                 }
                             }
                             if (!showApps) {
-                                functionRows(action, enabled, foregroundPreview, onAssign)
+                                functionRows(action, enabled, { it.isAvailable(systemActions, foregroundLaunch) }, onAssign)
                             } else if (!covered && catalog != null && apps != null) {
                                 appRows(apps, catalog, results, query, action, enabled, onAssign)
                             }
@@ -359,7 +359,7 @@ private fun AssistSegments(current: AssistPickerTab, onSelect: (AssistPickerTab)
 private fun LazyListScope.functionRows(
     selected: ActionSpec,
     enabled: Boolean,
-    foregroundPreview: Boolean,
+    isAvailable: (ActionSpec) -> Boolean,
     onSelect: (ActionSpec) -> Unit,
 ) {
     assistFunctions.forEach { (category, choices) ->
@@ -375,9 +375,7 @@ private fun LazyListScope.functionRows(
         itemsIndexed(choices, contentType = { _, _ -> "function" }, key = { _, (action, _) ->
             (action as? ActionSpec.Function)?.function?.persistentId ?: "none"
         }) { index, (action, display) ->
-            val command = (action as? ActionSpec.Function)?.function?.command()
-            val available = action == ActionSpec.None ||
-                (command != null && (command != ActionCommand.OpenCamera || foregroundPreview))
+            val available = isAvailable(action)
             AssistChoiceRow(
                 label = stringResource(display.label),
                 description = if (available) null else stringResource(R.string.assist_function_requires_rom),

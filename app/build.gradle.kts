@@ -40,6 +40,8 @@ android {
     sourceSets["debug"].kotlin.directories.addAll(listOf("src/standalone/java", "src/monitors/java"))
     sourceSets["release"].kotlin.directories.add("src/standalone/java")
     sourceSets["rom"].kotlin.directories.add("src/monitors/java")
+    // Plain Java that the ROM's key handler compiles into system_server.
+    sourceSets["test"].java.directories.add("../rom/assistkey/policy")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
