@@ -1,3 +1,5 @@
 type vendor_asteroids_lease, dev_type;
 type vendor_sysfs_asteroids_led, fs_type, sysfs_type;
-type vendor_sysfs_asteroids_frame, fs_type, sysfs_type;
+# GlyphEngine runs with per-app MLS categories and the nodes are s0. The neverallow in
+# asteroids_glyphengine.te still keeps every other app and HAL from writing.
+type vendor_sysfs_asteroids_frame, fs_type, sysfs_type, mlstrustedobject;
