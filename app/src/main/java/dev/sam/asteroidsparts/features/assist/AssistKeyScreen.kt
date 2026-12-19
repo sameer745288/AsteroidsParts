@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -23,7 +24,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -131,31 +134,40 @@ internal fun AssistKeyScreen(
     }
 }
 
+/** Opens a gesture's picker, or chooses between gestures when [selected] is set. */
 @Composable
-private fun AssistGestureRow(
+internal fun AssistGestureRow(
     gesture: AssistGesture, summary: String, enabled: Boolean,
-    index: Int, count: Int, onClick: () -> Unit
+    index: Int, count: Int, selected: Boolean? = null, onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val alpha = if (enabled) 1f else 0.38f
+    val chosen = selected == true
+    val action = if (selected == null) Modifier.clickable(enabled = enabled, onClick = onClick)
+        else Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
     Row(
         modifier = Modifier.fillMaxWidth().clip(preferenceShape(index, count))
-            .background(colors.settingsPreferenceBackground).clickable(enabled = enabled, onClick = onClick)
+            .background(if (chosen) colors.secondaryContainer else colors.settingsPreferenceBackground).then(action)
             .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        AssistGestureIcon(gesture, enabled)
+        AssistGestureIcon(gesture, enabled, raised = chosen)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(gesture.label, style = MaterialTheme.typography.titleMedium, color = colors.onSurface.copy(alpha = alpha))
-            Text(summary, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant.copy(alpha = alpha))
+            Text(gesture.label, style = MaterialTheme.typography.titleMedium,
+                color = (if (chosen) colors.onSecondaryContainer else colors.onSurface).copy(alpha = alpha))
+            Text(summary, style = MaterialTheme.typography.bodyMedium,
+                color = (if (chosen) colors.onSecondaryContainer else colors.onSurfaceVariant).copy(alpha = alpha))
         }
-        SettingsArrow()
+        if (chosen) {
+            Icon(painterResource(R.drawable.ic_intro_check), contentDescription = null,
+                tint = colors.onSecondaryContainer, modifier = Modifier.size(24.dp))
+        } else SettingsArrow()
     }
 }
 
 @Composable
-private fun AssistGestureIcon(gesture: AssistGesture, enabled: Boolean) {
+private fun AssistGestureIcon(gesture: AssistGesture, enabled: Boolean, raised: Boolean) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
     // Keep the pastel gesture chips in the same tonal family as the artwork.
@@ -165,7 +177,8 @@ private fun AssistGestureIcon(gesture: AssistGesture, enabled: Boolean) {
     } else colors
     val ink = chipColors.onSecondaryContainer.copy(alpha = if (enabled) 1f else .38f)
     Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-        .background(chipColors.secondaryContainer), contentAlignment = Alignment.Center) {
+        // A selected row already has the chip's color in light mode.
+        .background(if (raised) chipColors.surfaceBright else chipColors.secondaryContainer), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(24.dp)) {
             val r = size.minDimension * .17f
             val stroke = Stroke(width = 2.dp.toPx())

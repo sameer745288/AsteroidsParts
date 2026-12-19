@@ -72,6 +72,12 @@ internal val assistFunctions = (listOf(ActionSpec.None to noAssistAction) +
     BuiltInFunction.entries.map { ActionSpec.Function(it) to it.display() })
     .groupBy { it.second.category }
 
+/** The same groups without anything this build can't run. */
+internal fun availableAssistFunctions(systemActions: Boolean, foregroundLaunch: Boolean) =
+    assistFunctions.mapValues { (_, choices) ->
+        choices.filter { (action, _) -> action.isAvailable(systemActions, foregroundLaunch) }
+    }.filterValues { it.isNotEmpty() }
+
 internal val LauncherApp.displayName: String
     get() = launcherLabel?.let { "$appLabel · $it" } ?: appLabel
 

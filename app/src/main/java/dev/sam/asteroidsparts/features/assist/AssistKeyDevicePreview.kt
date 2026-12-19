@@ -91,42 +91,30 @@ private data class AssistArtPalette(
     val iconInk: Color
 )
 
-/** Neutral hardware overview when action == null; gesture tutorial otherwise.
- * The existing call sites remain compatible. All artwork is scalable Canvas geometry.
- */
-@Composable
-internal fun AssistKeyDevicePreview(
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    gesture: AssistGesture = AssistGesture.SINGLE,
-    action: ActionSpec? = null,
-    actionLabel: String? = null,
-    appIcon: Bitmap? = null,
-) {
-    val colors = MaterialTheme.colorScheme
-    val context = LocalContext.current
-    val dark = isSystemInDarkTheme()
-    val overview = action == null
-    val appPainter = if (action is ActionSpec.LaunchApp && appIcon != null) {
-        remember(appIcon) { BitmapPainter(appIcon.asImageBitmap(), filterQuality = FilterQuality.Medium) }
-    } else null
-    val actionPainter = when (action) {
-        ActionSpec.None -> painterResource(noAssistAction.icon)
-        is ActionSpec.Function -> painterResource(action.function.display().icon)
-        is ActionSpec.LaunchApp -> appPainter ?: painterResource(R.drawable.ic_assist_apps)
-        null -> null
-    }
-    val motionEnabled = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
-    val press = remember { Animatable(0f) }
-    val ripple = remember { Animatable(0f) }
-    var replay by remember { mutableIntStateOf(0) }
+private val overviewZoomRail = RailGeometry(220f, -170f, .78f)
+private val gestureRail = RailGeometry(216f, -52f, .55f)
 
-    // No action animation on the overview. Each detail page demonstrates its gesture.
-    LaunchedEffect(enabled, overview, gesture, action, replay, motionEnabled) {
+/** Where the Assist Key is drawn, so a touch target can follow it at any size. Canvas art is never mirrored. */
+internal object AssistKeyArt {
+    const val ASPECT_RATIO = ART_WIDTH / ART_HEIGHT
+    /** Outer ring around the key, as a fraction of the width. */
+    const val KEY_RING = 60f / ART_WIDTH
+    /** Key center in the gesture artwork, as fractions of its width and height. */
+    val keyCenter = gestureRail.assist.center.let { Offset(it.x / ART_WIDTH, it.y / ART_HEIGHT) }
+}
+
+/** Press and ripple of one illustrated key. */
+@Stable
+internal class AssistPressMotion {
+    val press = Animatable(0f)
+    val ripple = Animatable(0f)
+
+    suspend fun reset() {
         press.snapTo(0f)
         ripple.snapTo(0f)
-        if (overview || !enabled || !motionEnabled) return@LaunchedEffect
-        delay(180)
+    }
+
+    suspend fun play(gesture: AssistGesture) {
         val longPress = gesture == AssistGesture.LONG
         repeat(if (gesture == AssistGesture.DOUBLE) 2 else 1) { index ->
             ripple.snapTo(0f)
@@ -144,6 +132,87 @@ internal fun AssistKeyDevicePreview(
         }
         ripple.snapTo(0f)
     }
+}
+
+/** False when the system animation scale is off. */
+@Composable
+internal fun rememberMotionEnabled(): Boolean =
+    rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
+
+@Composable
+internal fun assistActionPainter(action: ActionSpec, appIcon: Bitmap?): Painter = when (action) {
+    ActionSpec.None -> painterResource(noAssistAction.icon)
+    is ActionSpec.Function -> painterResource(action.function.display().icon)
+    is ActionSpec.LaunchApp -> if (appIcon != null) {
+        remember(appIcon) { BitmapPainter(appIcon.asImageBitmap(), filterQuality = FilterQuality.Medium) }
+    } else painterResource(R.drawable.ic_assist_apps)
+}
+
+/** Neutral hardware overview when action == null; gesture tutorial otherwise.
+ * The existing call sites remain compatible. All artwork is scalable Canvas geometry.
+ */
+@Composable
+internal fun AssistKeyDevicePreview(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    gesture: AssistGesture = AssistGesture.SINGLE,
+    action: ActionSpec? = null,
+    actionLabel: String? = null,
+    appIcon: Bitmap? = null,
+) {
+    val overview = action == null
+    val motionEnabled = rememberMotionEnabled()
+    val motion = remember { AssistPressMotion() }
+    var replay by remember { mutableIntStateOf(0) }
+
+    // No action animation on the overview. Each detail page demonstrates its gesture.
+    LaunchedEffect(enabled, overview, gesture, action, replay, motionEnabled) {
+        motion.reset()
+        if (overview || !enabled || !motionEnabled) return@LaunchedEffect
+        delay(180)
+        motion.play(gesture)
+    }
+    val replayModifier = if (!overview && enabled && motionEnabled) {
+        Modifier.clickable(role = Role.Button, onClickLabel = "Replay Assist Key gesture") { replay++ }
+    } else Modifier
+
+    AssistKeyArtwork(
+        enabled = enabled,
+        description = if (overview) {
+            "Phone right edge. Magnified Assist Key below the power button."
+        } else {
+            "Assist Key gesture preview: ${gesture.label}, ${actionLabel.orEmpty()}."
+        },
+        modifier = modifier,
+        interaction = replayModifier,
+        icon = action?.let { assistActionPainter(it, appIcon) },
+        fullColorIcon = action is ActionSpec.LaunchApp && appIcon != null,
+        press = { motion.press.value },
+        ripple = { motion.ripple.value },
+    )
+}
+
+/**
+ * The drawing alone, for callers that own its state. The overview is drawn when [icon] is null.
+ * [press], [ripple] and [highlight] run from 0 to 1 and are read only while drawing.
+ * [highlight] is an expanding ring around the magnified key in the overview.
+ */
+@Composable
+internal fun AssistKeyArtwork(
+    enabled: Boolean,
+    description: String,
+    modifier: Modifier = Modifier,
+    interaction: Modifier = Modifier,
+    icon: Painter? = null,
+    fullColorIcon: Boolean = false,
+    press: () -> Float = { 0f },
+    ripple: () -> Float = { 0f },
+    highlight: () -> Float = { 0f },
+) {
+    val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    val overview = icon == null
 
     // Keep the illustration's pastel hardware and accent tones in both themes.
     // Only the canvas and its supporting layers adapt to the surrounding page.
@@ -182,34 +251,26 @@ internal fun AssistKeyDevicePreview(
         iconSurface = art.tertiaryContainer,
         iconInk = art.onTertiaryContainer
     )
-    val accessibility = if (overview) {
-        "Phone right edge. Magnified Assist Key below the power button."
-    } else {
-        "Assist Key gesture preview: ${gesture.label}, ${actionLabel.orEmpty()}."
-    }
-    val replayModifier = if (!overview && enabled && motionEnabled) {
-        Modifier.clickable(role = Role.Button, onClickLabel = "Replay Assist Key gesture") { replay++ }
-    } else Modifier
 
     Canvas(
         modifier.fillMaxWidth().aspectRatio(ART_WIDTH / ART_HEIGHT)
             .clip(RoundedCornerShape(24.dp))
-            .then(replayModifier)
-            .semantics { contentDescription = accessibility }
+            .then(interaction)
+            .semantics { contentDescription = description }
     ) {
         val artScale = size.width / ART_WIDTH
         scale(artScale, artScale, pivot = Offset.Zero) {
             drawRect(palette.backdrop, Offset.Zero, Size(ART_WIDTH, ART_HEIGHT))
             if (overview) {
-                drawOverviewArtwork(palette, enabled)
-            } else if (actionPainter != null) {
-                drawGestureArtwork(palette, enabled, actionPainter, appPainter != null, press.value, ripple.value)
+                drawOverviewArtwork(palette, enabled, highlight())
+            } else {
+                drawGestureArtwork(palette, enabled, icon, fullColorIcon, press(), ripple())
             }
         }
     }
 }
 
-private fun DrawScope.drawOverviewArtwork(p: AssistArtPalette, enabled: Boolean) {
+private fun DrawScope.drawOverviewArtwork(p: AssistArtPalette, enabled: Boolean, highlight: Float) {
     // Soft organic shapes, drawn behind the hardware rather than over it.
     drawPath(Path().apply {
         moveTo(0f, 165f); cubicTo(26f, 119f, 67f, 105f, 95f, 112f)
@@ -251,10 +312,14 @@ private fun DrawScope.drawOverviewArtwork(p: AssistArtPalette, enabled: Boolean)
     val lensPath = Path().apply { addOval(Rect(lensCenter - Offset(lensRadius, lensRadius), Size(lensRadius * 2f, lensRadius * 2f))) }
     clipPath(lensPath) {
         drawCircle(p.lens, lensRadius, lensCenter)
-        val zoomRail = RailGeometry(220f, -170f, .78f)
+        val zoomRail = overviewZoomRail
         drawRail(zoomRail, p, includeCamera = false)
         drawPill(zoomRail.power, p.power, p.outline, 1.4f)
         drawPill(zoomRail.assist, p.key, p.keyInk, 1.4f)
+        if (highlight > 0f && highlight < 1f) {
+            drawCircle(p.outline.copy(alpha = .8f * (1f - highlight)),
+                21f + 17f * highlight, zoomRail.assist.center, style = Stroke(2.6f))
+        }
         if (enabled) {
             val c = zoomRail.assist.center
             // Neutral emphasis rays, not a particular gesture or assigned action.
@@ -278,7 +343,7 @@ private fun DrawScope.drawGestureArtwork(
         lineTo(340f, 200f); lineTo(340f, 0f); close()
     }, p.decorative)
 
-    val rail = RailGeometry(216f, -52f, .55f)
+    val rail = gestureRail
     val key = rail.assist
     val center = key.center
     if (enabled) {

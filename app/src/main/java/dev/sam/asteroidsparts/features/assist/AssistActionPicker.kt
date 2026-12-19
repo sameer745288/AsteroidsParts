@@ -180,7 +180,7 @@ internal fun AssistActionPicker(
                 if (app != null) catalog else null,
                 if (app != null) apps else null,
             )
-            AssistSegments(tab) {
+            AssistPickerTabs(tab, Modifier.padding(horizontal = 16.dp)) {
                 keepCatalog = true
                 chosenTab = it
             }
@@ -320,27 +320,42 @@ private fun rememberFilteredApps(
     }
 }
 
+@Composable
+internal fun AssistPickerTabs(
+    current: AssistPickerTab,
+    modifier: Modifier = Modifier,
+    onSelect: (AssistPickerTab) -> Unit,
+) = AssistSegments(
+    AssistPickerTab.entries.map { stringResource(it.label) }, current.ordinal, modifier,
+) { onSelect(AssistPickerTab.entries[it]) }
+
+/** Two connected choices. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AssistSegments(current: AssistPickerTab, onSelect: (AssistPickerTab) -> Unit) {
+internal fun AssistSegments(
+    labels: List<String>,
+    current: Int,
+    modifier: Modifier = Modifier,
+    onSelect: (Int) -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        modifier = modifier.fillMaxWidth()
             .height(IntrinsicSize.Min).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
-        AssistPickerTab.entries.forEach { segment ->
-            val checked = segment == current
+        labels.forEachIndexed { index, label ->
+            val checked = index == current
             ToggleButton(
                 checked = checked,
-                onCheckedChange = { if (it) onSelect(segment) },
+                onCheckedChange = { if (it) onSelect(index) },
                 modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
                     .semantics {
                         role = Role.RadioButton
                         selected = checked
                     },
-                shapes = when (segment) {
-                    AssistPickerTab.Functions -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    AssistPickerTab.Apps -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                 },
                 colors = ToggleButtonDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -350,19 +365,20 @@ private fun AssistSegments(current: AssistPickerTab, onSelect: (AssistPickerTab)
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                Text(stringResource(segment.label), style = MaterialTheme.typography.labelLarge)
+                Text(label, style = MaterialTheme.typography.labelLarge)
             }
         }
     }
 }
 
-private fun LazyListScope.functionRows(
+internal fun LazyListScope.functionRows(
     selected: ActionSpec,
     enabled: Boolean,
     isAvailable: (ActionSpec) -> Boolean,
     onSelect: (ActionSpec) -> Unit,
+    functions: Map<AssistCategory, List<Pair<ActionSpec, AssistFunctionDisplay>>> = assistFunctions,
 ) {
-    assistFunctions.forEach { (category, choices) ->
+    functions.forEach { (category, choices) ->
         item(key = "category_${category.name}", contentType = "category") {
             Text(
                 stringResource(category.title),
@@ -388,7 +404,7 @@ private fun LazyListScope.functionRows(
     }
 }
 
-private fun LazyListScope.appRows(
+internal fun LazyListScope.appRows(
     state: LauncherAppCatalogState,
     catalog: LauncherAppCatalog<Bitmap>,
     results: State<AssistAppSearchResult?>?,
@@ -499,7 +515,7 @@ private fun LauncherPlaceholder() {
 }
 
 @Composable
-private fun rememberLauncherIcon(
+internal fun rememberLauncherIcon(
     catalog: LauncherAppCatalog<Bitmap>,
     snapshot: LauncherAppSnapshot,
     component: LauncherComponent,
