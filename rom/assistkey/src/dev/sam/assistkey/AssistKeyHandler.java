@@ -32,6 +32,9 @@ import dev.sam.asteroidsparts.assist.IAssistKeyInput;
  *
  * Key events arrive on an input thread, so that path never blocks: one volatile read, a wake
  * lock and a oneway call. Binding state is confined to the main thread.
+ *
+ * The key always belongs to AsteroidsParts. With Assist Key turned off, or while the app is
+ * unavailable, a press does nothing. It never falls through to the digital assistant.
  */
 public final class AssistKeyHandler implements DeviceKeyHandler {
     private static final String TAG = "AsteroidsAssistKey";
@@ -47,6 +50,7 @@ public final class AssistKeyHandler implements DeviceKeyHandler {
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final PowerManager.WakeLock mWakeLock;
     private final Runnable mRetry = this::reconcile;
+    private final Runnable mRecover = this::recover;
     private volatile IAssistKeyInput mInput;
     private Connection mBinding;
     private int mRetries;
@@ -69,6 +73,9 @@ public final class AssistKeyHandler implements DeviceKeyHandler {
         packages.addDataSchemeSpecificPart(APP, android.os.PatternMatcher.PATTERN_LITERAL);
         context.registerReceiverAsUser(mChanges, UserHandle.ALL, packages, null, mHandler);
 
+        // Covers a handler that starts after the user is already unlocked.
+        mHandler.post(mRetry);
+
         try {
             GlyphHost.start(context);
         } catch (RuntimeException e) {
@@ -86,7 +93,11 @@ public final class AssistKeyHandler implements DeviceKeyHandler {
         }
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         IAssistKeyInput input = mInput;
-        if (input != null && (!down || event.getRepeatCount() == 0)) {
+        if (input == null) {
+            if (down && event.getRepeatCount() == 0 && !mHandler.hasCallbacks(mRecover)) {
+                mHandler.post(mRecover);
+            }
+        } else if (!down || event.getRepeatCount() == 0) {
             mWakeLock.acquire(WAKE_LOCK_MS);
             try {
                 input.onKey(event.getDeviceId(), down, event.getDownTime(), event.getEventTime(),
@@ -103,10 +114,15 @@ public final class AssistKeyHandler implements DeviceKeyHandler {
         public void onReceive(Context context, Intent intent) {
             boolean packageChanged = intent.getData() != null;
             if (packageChanged || (mBinding != null && mBinding.user != currentUser())) unbind();
-            mRetries = 0;
-            reconcile();
+            recover();
         }
     };
+
+    /** Starts over after the retries ran out. This press is lost, the next one works. */
+    private void recover() {
+        mRetries = 0;
+        reconcile();
+    }
 
     private static int currentUser() {
         return ActivityManager.getCurrentUser();
