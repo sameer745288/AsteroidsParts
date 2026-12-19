@@ -13,6 +13,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import dev.sam.asteroidsparts.features.glyph.components.GlyphPreviewLevels
 import dev.sam.asteroidsparts.features.glyph.hardware.GlyphFrame
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Explicit, foreground-only playback for the existing settings-page cards. */
@@ -69,7 +71,8 @@ internal fun GlyphFrame.toPreviewLevels(brightness: Float): GlyphPreviewLevels {
         peak(GlyphStrip.LOWER_LEFT), channels)
 }
 
-/** Generated previews reuse the exact same lifecycle and exclusive playback path as CSV cards. */
+/** Generated previews reuse the exact same lifecycle and exclusive playback path as CSV cards.
+ * An [isolated] visual-only preview does not read or wait for the device's Glyph state at all. */
 @Composable
 internal fun glyphGeneratedPreviewFrame(
     playing: Boolean,
@@ -77,10 +80,12 @@ internal fun glyphGeneratedPreviewFrame(
     brightness: Float,
     animation: GlyphAnimation,
     visualOnly: Boolean = false,
+    isolated: Boolean = false,
     onFinished: () -> Unit,
 ): GlyphFrame? {
+    require(visualOnly || !isolated)
     val request = remember(animation, visualOnly) { animation to visualOnly }
-    return glyphPreviewFrame(playing, enabled, brightness, request, onFinished) { context, onFrame ->
+    return glyphPreviewFrame(playing, enabled, brightness, request, onFinished, isolated) { context, onFrame ->
         if (visualOnly) GlyphPlaybackEngine(VisualOnlyGlyphHardware).play(animation, 1, onFrame = onFrame)
         else playGeneratedGlyphPreview(context, animation, onFrame = onFrame)
     }
@@ -110,6 +115,7 @@ private fun glyphPreviewFrame(
     brightness: Float,
     request: Any,
     onFinished: () -> Unit,
+    isolated: Boolean = false,
     play: suspend (Context, (GlyphFrame) -> Unit) -> Unit,
 ): GlyphFrame? {
     val context = LocalContext.current
@@ -144,9 +150,12 @@ private fun glyphPreviewFrame(
             if (!enabled || activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != true) {
                 return@LaunchedEffect
             }
-            runForegroundGlyphPreview(context, attempt) {
-                play(context) { next -> attempt.publish { frames.value = next } }
+            val onFrame = { next: GlyphFrame -> attempt.publish { frames.value = next } }
+            if (isolated) coroutineScope {
+                // An attempt publishes frames only for the playback attached to it.
+                if (attempt.attach(checkNotNull(coroutineContext[Job]))) play(context, onFrame)
             }
+            else runForegroundGlyphPreview(context, attempt) { play(context, onFrame) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

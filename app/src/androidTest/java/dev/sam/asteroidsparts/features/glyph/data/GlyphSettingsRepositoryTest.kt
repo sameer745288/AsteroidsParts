@@ -82,6 +82,8 @@ class GlyphSettingsRepositoryTest {
                 assertEquals(GlyphSettings(chargingStrip = GlyphStrip.RIGHT), ready)
                 // Later unrelated transactions must preserve this independent new preference.
                 repo.submit { it.copy(volumeIndicatorStyle = VolumeIndicatorStyle.ROUNDED_FILL) }
+                assertEquals(0, (repo.state.value as GlyphSettingsState.Ready).introVersion)
+                repo.completeIntro(1) // Every later settings write must leave this alone.
                 repo.submit { it.copy(enabled = false) }
                 repo.submit { it.copy(brightnessLevel = 1) }
                 repo.submit { it.copy(brightnessLevel = 8) }
@@ -99,7 +101,8 @@ class GlyphSettingsRepositoryTest {
                 repo.recordNotificationChannels(listOf(
                     ObservedNotificationChannel("org.example.messages", "direct", "Direct messages"),
                     ObservedNotificationChannel("org.example.messages", "quiet", "Quiet")))
-                repo.submit { it.copy(chargingEnabled = true) }
+                repo.submit { it.copy(schedule = expected.schedule) }
+                repo.submit { it.copy(chargingEnabled = true, chargingShakeEnabled = false) }
                 repo.submit { it.copy(chargingDirection = GlyphFillDirection.REVERSE) }
                 repo.submit { it.copy(progressStrip = GlyphStrip.LOWER_LEFT) }
                 repo.submit { it.copy(progressDirection = GlyphFillDirection.REVERSE) }
@@ -119,9 +122,10 @@ class GlyphSettingsRepositoryTest {
             }
             runRepository { repo ->
                 val restored = withTimeout(10_000) {
-                    repo.state.filterIsInstance<GlyphSettingsState.Ready>().first().settings
+                    repo.state.filterIsInstance<GlyphSettingsState.Ready>().first()
                 }
-                assertEquals(expected, restored)
+                assertEquals(expected, restored.settings)
+                assertEquals(1, restored.introVersion)
             }
         } finally {
             context.deleteSharedPreferences(oldName)

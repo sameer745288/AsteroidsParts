@@ -33,7 +33,8 @@ import org.json.JSONObject
 
 internal sealed interface GlyphSettingsState {
     data object Loading : GlyphSettingsState
-    data class Ready(val settings: GlyphSettings) : GlyphSettingsState
+    /** [introVersion] is the newest Glyph introduction this user finished, 0 for none. */
+    data class Ready(val settings: GlyphSettings, val introVersion: Int = 0) : GlyphSettingsState
     data object Unavailable : GlyphSettingsState
 }
 
@@ -51,6 +52,7 @@ internal class GlyphSettingsRepository(
     private val onWriteFailure: (Exception) -> Unit = {},
 ) {
     private object Keys {
+        val introVersion = intPreferencesKey("glyph_intro_version")
         val schedule = booleanPreferencesKey("schedule_enabled")
         val start = intPreferencesKey("schedule_start")
         val end = intPreferencesKey("schedule_end")
@@ -259,7 +261,7 @@ internal class GlyphSettingsRepository(
     }.toString()
 
     val state: StateFlow<GlyphSettingsState> = store.data
-        .map<Preferences, GlyphSettingsState> { GlyphSettingsState.Ready(decode(it)) }
+        .map<Preferences, GlyphSettingsState> { GlyphSettingsState.Ready(decode(it), it[Keys.introVersion] ?: 0) }
         .retryWhen { cause, _ ->
             if (cause !is IOException) return@retryWhen false
             Log.w("GlyphSettings", "Unable to read settings", cause)
@@ -291,6 +293,13 @@ internal class GlyphSettingsRepository(
 
     fun submit(transform: (GlyphSettings) -> GlyphSettings) {
         check(writes.trySend { update(transform) }.isSuccess) { "Glyph settings writer is unavailable" }
+    }
+
+    /** Written on its own; no Glyph setting changes with it, and settings writes leave it alone. */
+    fun completeIntro(version: Int) {
+        check(writes.trySend { store.edit { it[Keys.introVersion] = version } }.isSuccess) {
+            "Glyph settings writer is unavailable"
+        }
     }
 
     /** One outstanding tap per durable tile. A tap never rewrites unrelated preferences. */

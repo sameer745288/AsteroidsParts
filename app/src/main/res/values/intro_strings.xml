@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="intro_skip">Skip</string>
+    <string name="intro_get_started">Get started</string>
+    <string name="intro_continue">Continue</string>
+    <string name="intro_explore">Explore Glyph</string>
+    <string name="intro_progress">Page %1$d of %2$d</string>
+    <string name="intro_phone">Phone illustration</string>
+
+    <string name="intro_meet_title">Meet Glyph.</string>
+    <string name="intro_meet_body">A new language of light. Discover a brighter way to interact with your phone.</string>
+    <string name="intro_project">Project AsteroidsParts</string>
+    <string name="intro_tagline">From source code to silicon.</string>
+
+    <string name="intro_torch_title">Hold to illuminate.</string>
+    <string name="intro_torch_body">Touch and hold the phone illustration to turn on the Glyph torch.</string>
+    <string name="intro_torch_hint">Touch and hold to try</string>
+    <string name="intro_torch_hint_on">Touch and hold again to turn it off</string>
+    <string name="intro_torch_turn_on">Turn on Glyph torch</string>
+    <string name="intro_torch_turn_off">Turn off Glyph torch</string>
+    <string name="intro_torch_on">Glyph torch on</string>
+    <string name="intro_torch_off">Glyph torch off</string>
+
+    <string name="intro_dashboard_title">Glyph interface</string>
+    <string name="intro_light_title">Light, your way.</string>
+    <string name="intro_light_body">Switch Glyph lights on or off, and fine-tune their brightness across eight levels.</string>
+    <string name="intro_light_hint">Drag to adjust brightness</string>
+    <string name="intro_light_hint_off">Turn on Glyph lights</string>
+    <string name="intro_more_title">There’s more below.</string>
+    <string name="intro_more_body">Swipe up on the bottom panel to find power management, personalization and more.</string>
+    <string name="intro_more_power">Power management</string>
+    <string name="intro_more_personalization">Personalization</string>
+
+    <string name="intro_preview_calls">Calls</string>
+    <string name="intro_preview_title">See it before you set it.</string>
+    <string name="intro_preview_body">Tap the play button to preview the selected Glyph animation.</string>
+
+    <string name="intro_done_title">Let there be light.</string>
+    <string name="intro_done_body">You’re all set. Make Glyph a part of your everyday experience.</string>
+    <string name="intro_credit">Built with love, engineered with care by</string>
+    <string name="intro_author">SAM.</string>
+    <string name="intro_author_link">Open SAM’s GitHub page</string>
+    <string name="intro_no_browser">No app can open this link. Install a browser and try again.</string>
+</resources>
