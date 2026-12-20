@@ -1,77 +1,108 @@
 # AsteroidsParts
 
-**A native Android device settings experience for the Nothing Phone (3a).**
+**Glyph Interface and Assist Key for the Nothing Phone (3a), built into LineageOS.**
 
-AsteroidsParts is an independently developed, Kotlin-first application for managing the Glyph Interface and Assist Key on the Nothing Phone (3a), codename `asteroids`. Built for Android 17 and LineageOS, it brings device-specific features into a clean, AOSP-inspired Material 3 interface with dynamic colors, predictive back navigation and interactive hardware previews.
+AsteroidsParts is an independently developed Kotlin app for the Nothing Phone (3a), codename `asteroids`, model A059. It runs on Android 17 with LineageOS 24.0 and adds two pages to Settings: **Glyph interface** and **Assist key**. It has its own light backend, GlyphEngine, so it does not need Nothing's Glyph apps.
 
-The goal is to build a complete, maintainable replacement for the existing device settings and Glyph backend — not simply a different frontend for an existing implementation.
+The interface is Material 3 with the colors of your wallpaper, predictive back and live previews of the phone's lights and key.
 
 > [!NOTE]
-> **Active development / developer preview.** Default debug and standalone release builds are visual-only. Physical development tests use the opt-in GlyphAdapter and ParanoidGlyph bridge on a compatible ROM. The independent [GlyphEngine backend](docs/glyph-phase11.md) remains disabled pending ROM integration and hardware validation. Stock Nothing OS and other devices are not officially supported.
+> The ROM has to include AsteroidsParts. It needs GlyphEngine, a kernel driver change, SELinux rules and a key handler, so installing the APK on another ROM is not enough. Stock Nothing OS and other models, including the Phone (3a) Pro, are not supported.
 
 ## Features
 
-### Glyph Interface
+### Glyph interface
 
-- Interactive, per-channel previews for all 36 Glyph LED channels.
-- Customizable brightness, master switch and Battery Saver integration.
-- Coroutine-based animation playback with a 60 FPS target, cancellation and automatic cleanup.
-- Synchronized visual and physical animation previews on compatible development builds.
-- Automatic charging indicator with selectable strip and fill direction.
-- Flip to Glyph with motion filtering, configurable animation and ringer mode restoration.
-- Cellular call animations, contact-specific patterns and incoming-call playback priority.
-- Embedded Glyph animation extraction from compatible Ogg Vorbis and Opus ringtones.
-- Third-party calling app rules and per-app/per-channel notification animations.
-- Persistent configuration using Preferences DataStore and reactive state.
-
-### Assist Key
-
-Assist Key stores independent single, double and long press assignments. The Functions and Apps picker supports exact launcher activity and alias identities. The debug input simulator exercises recognition and supported actions. Physical input uses the ROM-only Assist Key service and requires the matching system handler. [Action support and integration](docs/rom-integration.md)
-
-### Development status
-
-| Feature | Status |
+| Feature | What it does |
 | --- | --- |
-| Material 3 UI, dynamic colors and predictive back | Implemented |
-| Animation engine and physical previews | Device-tested |
-| Core settings, master switch and brightness | Device-tested |
-| Automatic charging and configurable fill direction | Device-tested |
-| Flip to Glyph | Basic operation device-tested; suspended-device detection limited |
-| Cellular calls and contact-specific animations | Device-tested on one active SIM |
-| Incoming call priority | Basic preemption device-tested |
-| Embedded ringtone animation playback | Device-tested; exact audio-clock synchronization pending |
-| Dual-SIM call monitoring | Implemented; physical dual-SIM testing pending |
-| Third-party call detection | Implemented; app compatibility testing pending |
-| App-specific and channel-specific notifications | Implemented; physical testing pending |
-| Essential Notifications | Implemented with persistent ownership and expiry |
-| Progress, volume and music visualizer | Live monitors and previews implemented; production qualification pending |
-| Glyph scheduling and Quick Settings | Implemented · [Quiet hours and master tile](docs/glyph-phase10.md) |
-| Auto Generator | Implemented · [Local audio, limits and CSV export](docs/glyph-phase10.md) |
-| Assist Key | Recognition, settings, runtime, action adapters and ROM ingress implemented. Physical input and privileged actions require product integration |
-| GlyphEngine | Gated ROM backend implemented. Kernel lease, product integration and physical validation pending |
+| Lighting | Master switch, 8 brightness levels, Battery Saver support and a Glyph Torch |
+| Flip to Glyph | Put the phone face down to silence it and let the lights take over. Your ringer mode comes back when you pick it up |
+| Calls | Animations for all calls, for single contacts and for supported calling apps |
+| Notifications | Animations per app and per notification channel |
+| Essential Notifications | Keeps a light on for the notifications that matter to you |
+| Charging | Battery level on the lights when you plug in, with a choice of strip and direction |
+| Shake to show battery level | Shake the phone while it charges to see the level again |
+| Progress, volume and music | Media progress, a volume indicator and a music visualizer |
+| Auto Generator | Creates animations from your own audio, on the phone, with CSV export |
+| Ringtone sync | Plays the Glyph animation stored in compatible Ogg ringtones |
+| Quiet hours | Turns the lights off on a schedule |
+| Quick Settings | Tiles for Glyph controls |
+
+All 36 light channels have an on-screen preview. A short tour introduces the main features.
+
+### Assist key
+
+Choose a separate action for a single, double and long press. A short tour shows how it works.
+
+- **Open:** any app, camera, wallet or the digital assistant
+- **Lights:** flashlight or Glyph Torch
+- **Media:** play or pause, next and previous
+- **Sound:** normal, vibrate, silent, or cycle through them
+- **System:** screenshot, home, back, recent apps and notification shade
+
+From the lock screen, apps and the wallet open only after you unlock the phone. The camera opens in Android's secure camera mode. Pocket detection, haptic feedback and use with the screen off are optional. See [how each action works](docs/rom-integration.md#assist-key-input-and-action-support).
+
+### Camera
+
+GlyphEngine can also show the Nothing Camera's fill light and its 3 and 10 second timer countdowns. This part is optional and needs the camera from a matching ROM. See [Nothing Camera](rom/README.md#nothing-camera).
+
+## Status
+
+AsteroidsParts and GlyphEngine run in a LineageOS 24.0 `user` build on the Phone (3a).
+
+| Area | Status |
+| --- | --- |
+| Settings pages, tours and previews | Working on the phone |
+| GlyphEngine and physical lights | Working on the phone |
+| Flip to Glyph | Working on the phone |
+| Charging and shake to show battery level | Working on the phone |
+| Assist key | Working on the phone |
+| Camera light and countdown | Working on the phone |
+| Cellular calls, contacts and ringtones | Tested in development builds with one SIM |
+| Dual SIM calls and calling apps | Implemented, needs more testing |
+| App and channel notifications, Essential Notifications | Implemented, needs more testing |
+| Progress, volume and music visualizer | Implemented, needs more testing |
+
+## Add it to a ROM
+
+1. Check out this repository at `packages/apps/AsteroidsParts`.
+2. In `device.mk`, before the device's own overlays:
+
+   ```make
+   ASTEROIDSPARTS_GLYPH := true
+   $(call inherit-product, packages/apps/AsteroidsParts/rom/asteroidsparts.mk)
+   ```
+
+3. In `BoardConfig.mk`, after the device's `TARGET_FS_CONFIG_GEN` and SELinux directories:
+
+   ```make
+   include packages/apps/AsteroidsParts/rom/BoardConfig.mk
+   ```
+
+`ASTEROIDSPARTS_GLYPH` needs the AW20036 lease driver in the kernel, and a device tree that gives GlyphEngine sole use of the lights. Read the [ROM module guide](rom/README.md) before you turn it on. It also explains how to sign both APKs with your own key.
 
 ## Architecture
 
-The UI, configuration, feature monitors, animation engine and hardware transport are separated so that device integration can evolve without rewriting the application.
-
 ```mermaid
 flowchart TD
-    UI[Jetpack Compose UI] --> Settings[DataStore settings repository]
+    UI[Settings pages in Jetpack Compose] --> Settings[Settings stored with DataStore]
     UI --> Controller[Glyph controller]
     Settings --> Controller
-    Monitors[Feature monitors] --> Controller
-    Controller --> Playback[Playback coordinator and animation engine]
-    Playback --> Hardware[Glyph hardware interface]
-    Hardware --> Visual[Default debug and release previews]
-    Hardware --> Adapter[Opt-in legacy debug bridge]
-    Hardware -. Authenticated private AIDL .-> Backend[GlyphEngine]
-    Backend --> Lease[Kernel-backed exclusive hardware lease]
-    Lease --> Driver[AW20036 driver]
+    Monitors[Charging, calls, notifications and other monitors] --> Controller
+    Controller --> Playback[Playback priority and animation engine]
+    Playback -- Private AIDL --> Engine[GlyphEngine]
+    Camera[Nothing Camera] -. Optional .-> Engine
+    Engine --> Lease[Kernel lease, one owner at a time]
+    Lease --> Driver[AW20036 LED driver]
+    Key[Assist key] --> Handler[Key handler in system_server]
+    Handler -- Private AIDL --> Assist[Assist key service]
+    Assist --> Actions[App and system actions]
 ```
 
-AsteroidsParts owns feature decisions, runtime policy and playback priority. GlyphEngine is a separate ROM application responsible for exclusive hardware sessions, frame delivery and cleanup.
-
-The ROM artifact publishes two native Settings entry points, **Glyph interface** and **Assist key**. Debug and standalone visual builds retain the launcher dashboard. See [ROM integration and acceptance](docs/rom-integration.md) for placement, packaging and the remaining product checks.
+- **AsteroidsParts** has the settings and decides which animation plays.
+- **GlyphEngine** is a separate app and the only one that writes to the lights. It accepts AsteroidsParts and, for its own light, the ROM's Nothing Camera.
+- **The kernel lease** allows one owner at a time and resets the lights when that owner closes it.
+- **The key handler** takes the physical key before it reaches other apps. With Assist key turned off, a press does nothing.
 
 ## Tech stack
 
@@ -84,36 +115,37 @@ The ROM artifact publishes two native Settings entry points, **Glyph interface**
 - Gradle and Android Gradle Plugin
 - JUnit and Android instrumentation tests
 
-## Build from source
+## Build the apps
 
-### Requirements
+You need Android Studio or a compatible JDK, and Android SDK 37.2. The Gradle wrapper pins the build tools.
 
-- Android Studio compatible with the project's Gradle and Android Gradle Plugin versions.
-- Android SDK 37, minor API level 2 (37.2).
-- JDK compatible with the configured Android Gradle Plugin.
-- Android 17 (API 37) or later for installation.
+| Command | Result |
+| --- | --- |
+| `./gradlew :app:assembleDebug` | Development app with a dashboard. Lights are on-screen only |
+| `./gradlew :app:assembleRelease` | Standalone app with on-screen previews |
+| `./gradlew :app:assembleRom :glyphengine:assembleRelease` | Unsigned pair for a ROM |
+| `rom/sign-apks.sh <keystore> <alias>` | Builds and signs the ROM pair |
 
-Clone this repository using the URL from GitHub's **Code** menu, open the project in Android Studio, and sync Gradle. The included Gradle wrapper pins the build tool version.
+Keep your keystore outside this repository.
 
-From the repository root:
-
-```bash
-./gradlew :app:assembleDebug
-```
-
-The debug APK is generated at:
-
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-For the gated product APKs, build the ROM client and GlyphEngine together. See [build outputs and deployment requirements](docs/glyph-phase11.md#build-targets).
+### Tests
 
 ```bash
-./gradlew :app:assembleRom :glyphengine:assembleRelease
+# JVM unit tests
+./gradlew :app:testDebugUnitTest
+
+# Compile instrumentation without altering a configured device
+./gradlew :app:compileDebugAndroidTestKotlin
 ```
 
-### Hardware testing
+For runtime diagnostics:
+
+```bash
+adb logcat -v time -s GlyphCalls GlyphVoip GlyphCharging GlyphFlip GlyphNotifications
+```
+
+<details>
+<summary>Test the lights on an older ROM, without GlyphEngine</summary>
 
 Use a Nothing Phone (3a) running an Android 17 ROM with the compatible `com.nothing.thirdparty` GlyphAdapter and `co.aospa.glyph` ParanoidGlyph services installed. Root is not required for the temporary Binder transport.
 
@@ -137,21 +169,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The debug monitors are opt-in and do not automatically start at boot. Release builds currently use visual-only preview output and do not include the development services.
 
-### Tests
-
-```bash
-# JVM unit tests
-./gradlew :app:testDebugUnitTest
-
-# Compile instrumentation without altering a configured device
-./gradlew :app:compileDebugAndroidTestKotlin
-```
-
-For runtime diagnostics:
-
-```bash
-adb logcat -v time -s GlyphCalls GlyphVoip GlyphCharging GlyphFlip GlyphNotifications
-```
+</details>
 
 ## Project structure
 
@@ -176,39 +194,43 @@ app/src/
 │   └── assets/glyph/          # Bundled animation assets
 ├── debug/                    # Development transport and diagnostics
 ├── monitors/                 # Shared debug and ROM event monitors
-├── rom/                      # Gated client and shared IGlyphEngine AIDL
+├── rom/                      # ROM services, GlyphEngine client and private AIDL
 ├── release/                  # Release-specific transport
 ├── test/                     # JVM unit tests
 └── androidTest/              # Instrumentation tests
 
 glyphengine/                  # Independent hardware backend and bound service
+rom/                          # Product makefiles, key handler, SELinux rules and signed APKs
 docs/                         # Technical design and testing notes
 ```
 
-For implementation details, see the [hardware boundary](docs/glyph-hardware.md), [playback engine](docs/glyph-playback.md), [runtime controller](docs/glyph-controller.md), [settings repository](docs/glyph-settings.md), [embedded ringtone support](docs/glyph-ringtone.md) and [notification channels](docs/glyph-notification-channels.md).
+For implementation details, see the [hardware boundary](docs/glyph-hardware.md), [playback engine](docs/glyph-playback.md), [runtime controller](docs/glyph-controller.md), [settings repository](docs/glyph-settings.md), [embedded ringtone support](docs/glyph-ringtone.md), [notification channels](docs/glyph-notification-channels.md) and [GlyphEngine](docs/glyph-phase11.md).
 
 ## Roadmap
 
-- [ ] Verify both native Settings entries in the target QPR2 product.
-- [ ] Integrate GlyphEngine and the Assist Key policy handler into the new device and vendor trees.
-- [ ] Qualify hardware ownership, privileged actions, signed migration and rollback.
-- [ ] Complete owner-controlled verification on the target device.
+- [x] Both pages in Settings
+- [x] GlyphEngine and the Assist key handler in the device tree
+- [x] A `user` build running on the phone
+- [ ] Finish testing notifications, calling apps, music and dual SIM
+- [ ] Longer checks of suspend, heat and recovery after a service stops
+- [ ] Choose a license
 
-## Privacy and permissions
+## Privacy
 
-Settings are stored locally. Contact-specific rules use Android contact lookup keys, and the development call monitor does not save caller phone numbers or names. Essential Notifications can match user-configured keywords against eligible notification text in memory. The app stores the configured keywords and observed channel labels locally. Channel labels can include conversation labels.
+Settings stay on the phone. Contact rules store Android's contact lookup keys, not phone numbers or names. Essential Notifications compares your keywords with notification text in memory. The keywords and the names of notification channels are stored on the phone, and a channel name can include the name of a chat.
 
-Notification access grants broad visibility into notifications at the Android permission level. Contacts, phone state, optional call-log access and notification policy access are used only where needed by their respective features. The temporary call-log mechanism is intended to be replaced by a scoped ROM-integrated identity source. Revoke permissions and stop diagnostic monitors when no longer testing.
+Notification access lets an app see all your notifications, so turn it on only if you want the notification features. Contacts, phone, call log, microphone and Do Not Disturb access are used only by the features that need them. The microphone permission is for the music visualizer.
 
-## Credits and acknowledgements
+## Credits
 
 Developed by **Sameer Saifi**.
 
-- [Android Open Source Project](https://source.android.com/) and [LineageOS](https://lineageos.org/) for the Android platform and ROM ecosystem.
-- [The Clover Project — Nothing hardware tree](https://github.com/TheCloverProject-Asteroids/android_hardware_nothing/tree/17) and Paranoid Android contributors for the reference Glyph implementation, hardware contracts and compatibility work.
-- Nothing for the Glyph Interface and device hardware.
+- [Android Open Source Project](https://source.android.com/) and [LineageOS](https://lineageos.org/) for the platform.
+- [The Clover Project](https://github.com/TheCloverProject-Asteroids/android_hardware_nothing/tree/17) and the Paranoid Android contributors for the reference Glyph implementation and hardware details.
+- [Lucide](lucide.LICENSE) and [Material Symbols](material-symbols.LICENSE) for icons.
+- Nothing for the Glyph Interface and the phone.
 
-AsteroidsParts is an independent project and is not an official Nothing or LineageOS application.
+AsteroidsParts is an independent project. It is not an official Nothing or LineageOS app.
 
 ## Licensing
 
