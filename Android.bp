@@ -10,6 +10,11 @@ android_app_import {
     presigned: true,
     preprocessed: true,
     system_ext_specific: true,
+    // Same order as in the manifest. Builds that precompile apps compare them.
+    optional_uses_libs: [
+        "androidx.window.extensions",
+        "androidx.window.sidecar",
+    ],
 }
 
 android_app_import {
