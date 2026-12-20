@@ -1,0 +1,44 @@
+AsteroidsParts
+Copyright 2026 Sameer Saifi
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This project includes work from other projects. It stays under the terms of
+its owners.
+
+Paranoid Glyph
+  Copyright (C) 2023-2026 Paranoid Android
+  Licensed under the Apache License, Version 2.0.
+  https://github.com/AOSPA/android_packages_apps_ParanoidGlyph
+  - app/src/main/res/drawable/ic_glyph_flip.xml (icon, changed)
+  - app/src/main/res/values/glyph_common_colors.xml
+  It was also the reference for the Glyph hardware details, ringtone format and
+  Flip to Glyph. See docs/.
+
+Glyph animations, phone drawing and light shapes for the Phone (3a)
+  - app/src/main/assets/glyph/call/ and app/src/main/assets/glyph/notification/
+  - app/src/main/res/drawable/bg_device_background.xml
+  - app/src/main/res/drawable/glyph_led_a1.xml, glyph_led_a2.xml and
+    glyph_led_b1.xml
+  Taken unchanged from the Phone (3a) support that hiroshi added to Paranoid
+  Glyph, which is distributed under the Apache License, Version 2.0:
+  https://github.com/NullDebris/packages_apps_ParanoidGlyph
+  The files name no copyright owner. The animations share names with Nothing's
+  own sounds and may belong to Nothing. The license of this project does not
+  cover these files.
+
+LineageOS
+  Copyright (C) The LineageOS Project
+  Licensed under the Apache License, Version 2.0.
+  - app/src/debug/aidl/com/nothing/thirdparty/IGlyphService.aidl
+
+Material Symbols
+  Copyright Google LLC. Apache License, Version 2.0.
+  See material-symbols.NOTICE and material-symbols.LICENSE.
+
+Lucide
+  Copyright (c) 2026 Lucide Icons and Contributors. ISC License.
+  See lucide.LICENSE.
+
+Nothing, Glyph Interface and other product names belong to their owners. This
+project is not made or supported by Nothing, Paranoid Android or LineageOS.

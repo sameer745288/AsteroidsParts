@@ -213,7 +213,6 @@ For implementation details, see the [hardware boundary](docs/glyph-hardware.md),
 - [x] A `user` build running on the phone
 - [ ] Finish testing notifications, calling apps, music and dual SIM
 - [ ] Longer checks of suspend, heat and recovery after a service stops
-- [ ] Choose a license
 
 ## Privacy
 
@@ -226,12 +225,15 @@ Notification access lets an app see all your notifications, so turn it on only i
 Developed by **Sameer Saifi**.
 
 - [Android Open Source Project](https://source.android.com/) and [LineageOS](https://lineageos.org/) for the platform.
-- [The Clover Project](https://github.com/TheCloverProject-Asteroids/android_hardware_nothing/tree/17) and the Paranoid Android contributors for the reference Glyph implementation and hardware details.
+- [Paranoid Glyph](https://github.com/AOSPA/android_packages_apps_ParanoidGlyph) by **Paranoid Android**. It was the reference for how the Glyph hardware works.
+- [hiroshi](https://github.com/NullDebris/packages_apps_ParanoidGlyph) for bringing Paranoid Glyph to the Phone (3a). The Glyph animations, phone drawing and light shapes used here come from that work.
 - [Lucide](lucide.LICENSE) and [Material Symbols](material-symbols.LICENSE) for icons.
 - Nothing for the Glyph Interface and the phone.
 
 AsteroidsParts is an independent project. It is not an official Nothing or LineageOS app.
 
-## Licensing
+## License
 
-A project-wide license has not yet been declared. Existing third-party code, compatibility interfaces and bundled assets remain subject to their respective original terms. Their provenance, applicable licenses and attribution requirements are being reviewed before public distribution. This README does not grant a new license to any third-party material.
+Copyright 2026 Sameer Saifi
+
+AsteroidsParts is available under the [Apache License 2.0](LICENSE). Files from other projects keep their own copyright and terms. The bundled Glyph animations, phone drawing and light shapes are not covered by this license. See [NOTICE](NOTICE).
