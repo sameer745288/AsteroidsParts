@@ -8,7 +8,7 @@ Do the steps in order. Start with the kernel: GlyphEngine does nothing without i
 
 | Dependency | Needed for | Notes |
 | --- | --- | --- |
-| Nothing Phone (3a), model A059, device `asteroids` | Everything | The apps check both values. Other models are refused |
+| Nothing Phone (3a), model A059, or Phone (3a) Pro, model A059P, device `asteroids` | Glyph | The apps check both values and refuse other models. The Pro needs version 1.0.1 and is not tested yet |
 | LineageOS 24.0, Android 17 (API 37) | Everything | The key handler uses LineageOS's device key handler hook. Another base needs the same hook |
 | Kernel with the Awinic AW20036 driver in `drivers/leds/aw20036` | Glyph | Tested with the 6.1 kernel for `sm7635` |
 | The two kernel commits from step 1 | Glyph | They add the exclusive lease |
@@ -182,7 +182,7 @@ PRODUCT_DEVICE := asteroids
 PRODUCT_MODEL := A059
 ```
 
-GlyphEngine and the app compare the device name without case, so `Asteroids` works too.
+GlyphEngine and the app compare the device name without case, so `Asteroids` works too. A ROM for both phones can set the model to `A059P` on the Pro at boot.
 
 ### 4.5 What the module adds for you
 

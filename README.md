@@ -7,7 +7,7 @@ AsteroidsParts is an independently developed Kotlin app for the Nothing Phone (3
 The interface is Material 3 with the colors of your wallpaper, predictive back and live previews of the phone's lights and key.
 
 > [!NOTE]
-> The ROM has to include AsteroidsParts. It needs GlyphEngine, a kernel driver change, SELinux rules and a key handler, so installing the APK on another ROM is not enough. Stock Nothing OS and other models, including the Phone (3a) Pro, are not supported.
+> The ROM has to include AsteroidsParts. It needs GlyphEngine, a kernel driver change, SELinux rules and a key handler, so installing the APK on another ROM is not enough. Stock Nothing OS and other models are not supported. The Phone (3a) Pro, model A059P, is accepted from version 1.0.1, but its lights are not tested yet.
 
 ## Features
 

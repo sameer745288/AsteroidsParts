@@ -110,7 +110,8 @@ class GlyphSessionOwnerTest {
         fun available(device: String = "Asteroids", model: String = "A059", primary: Boolean = true,
             image: Boolean = true, peer: Boolean = true, enabled: Boolean = true) =
             GlyphContract.supported(device, model, primary, image, peer, enabled)
-        check(available())
+        check(available() && available(model = "A059P"))
+        check(!available(model = "A059PX") && !available(model = ""))
         check(!available("other") && !available(model = "other") && !available(primary = false))
         check(!available(image = false) && !available(peer = false) && !available(enabled = false))
     }

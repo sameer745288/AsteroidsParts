@@ -131,8 +131,11 @@ internal object GlyphContract {
     const val CLIENT = "dev.sam.asteroidsparts"
     const val ENGINE = "dev.sam.glyphengine"
 
+    /** Phone (3a) and Phone (3a) Pro. Both have the same lights on the same bus. */
+    private val MODELS = setOf("A059", "A059P")
+
     fun supported(device: String, model: String, systemUser: Boolean, installedInImage: Boolean,
         trustedPeer: Boolean, enabled: Boolean): Boolean =
-        enabled && systemUser && installedInImage && trustedPeer && model == "A059" &&
+        enabled && systemUser && installedInImage && trustedPeer && model in MODELS &&
             device.equals("asteroids", ignoreCase = true)
 }
