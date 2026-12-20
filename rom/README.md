@@ -1,6 +1,6 @@
 # AsteroidsParts ROM module
 
-Everything the A059 product needs from this project, for LineageOS `lineage-24.0`. Check out the repository at `packages/apps/AsteroidsParts`.
+Everything the A059 product needs from this project, for LineageOS `lineage-24.0`. Check out the repository at `packages/apps/AsteroidsParts`. For every change a ROM needs, step by step, see the [integration guide](../docs/integration-guide.md).
 
 | Path | Contents |
 | --- | --- |

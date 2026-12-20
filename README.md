@@ -79,7 +79,7 @@ AsteroidsParts and GlyphEngine run in a LineageOS 24.0 `user` build on the Phone
    include packages/apps/AsteroidsParts/rom/BoardConfig.mk
    ```
 
-`ASTEROIDSPARTS_GLYPH` needs the AW20036 lease driver in the kernel, and a device tree that gives GlyphEngine sole use of the lights. Read the [ROM module guide](rom/README.md) before you turn it on. It also explains how to sign both APKs with your own key.
+`ASTEROIDSPARTS_GLYPH` needs the AW20036 lease driver in the kernel, and a device tree that gives GlyphEngine sole use of the lights. The [integration guide](docs/integration-guide.md) has every change step by step: kernel, device tree, SELinux, signing and how to check the result.
 
 ## Architecture
 
