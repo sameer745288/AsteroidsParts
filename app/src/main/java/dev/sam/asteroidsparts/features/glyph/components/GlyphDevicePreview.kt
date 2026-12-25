@@ -9,6 +9,7 @@ import android.graphics.SweepGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Build
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -37,7 +38,10 @@ import dev.sam.asteroidsparts.features.glyph.hardware.Phone3aGlyphProfile
  * Draws the original Clover body and a true circular camera-ring boundary
  * with three independent Glyphs in one uniformly scaled coordinate system.
  */
-internal class ScaledGlyphPreview(context: Context) : View(context) {
+internal class ScaledGlyphPreview(
+    context: Context,
+    isPro: Boolean = isPhone3aPro(Build.MODEL)
+) : View(context) {
 
     companion object {
         private const val VIEWPORT_WIDTH = 120f
@@ -70,10 +74,19 @@ internal class ScaledGlyphPreview(context: Context) : View(context) {
         // entirely in the solid-color ring/body region of the Clover vector.
         private const val RIM_CLEAR_MARGIN = 1.5f
         private const val RIM_RESTORE_MARGIN = 2f
+
+        // The camera of the Pro has a circle of its own, with a slightly
+        // different centre, and its details reach the edge of that circle.
+        private const val PRO_CENTER_X = 60.5f
+        private const val PRO_CENTER_Y = 53.47f
+        private const val PRO_CAMERA_RADIUS = 43.23f
     }
 
     private val phoneBody = requireNotNull(
-        context.getDrawable(R.drawable.bg_device_background)
+        context.getDrawable(
+            if (isPro) R.drawable.bg_device_background_pro
+            else R.drawable.bg_device_background
+        )
     ).mutate().apply {
         setBounds(0, 0, VIEWPORT_WIDTH.toInt(), VIEWPORT_HEIGHT.toInt())
     }
@@ -119,12 +132,16 @@ internal class ScaledGlyphPreview(context: Context) : View(context) {
         strokeCap = Paint.Cap.ROUND
     }
 
+    // Centres the camera of the Pro in the ring that both phones share.
+    private val cameraOffsetX = if (isPro) CENTER_X - PRO_CENTER_X else 0f
+    private val cameraOffsetY = if (isPro) CENTER_Y - PRO_CENTER_Y else 0f
+
     // Restore every original camera detail inside the new exact ring.
     private val originalRingInterior = Path().apply {
         addCircle(
             CENTER_X,
             CENTER_Y,
-            RING_RADIUS - RIM_RESTORE_MARGIN,
+            if (isPro) PRO_CAMERA_RADIUS else RING_RADIUS - RIM_RESTORE_MARGIN,
             Path.Direction.CW
         )
     }
@@ -194,6 +211,7 @@ internal class ScaledGlyphPreview(context: Context) : View(context) {
         // The clip is inside the solid ring, so it cannot change its new edge.
         val checkpoint = canvas.save()
         canvas.clipPath(originalRingInterior)
+        canvas.translate(cameraOffsetX, cameraOffsetY)
         phoneBody.draw(canvas)
         canvas.restoreToCount(checkpoint)
     }
@@ -321,6 +339,9 @@ internal class ScaledGlyphPreview(context: Context) : View(context) {
         invalidate()
     }
 }
+
+/** The lights of both phones are the same, only the back of the phone differs. */
+internal fun isPhone3aPro(model: String): Boolean = model == "A059P"
 
 /** Visual-only brightness target shared by the overview and option previews. */
 internal fun glyphPreviewIntensity(enabled: Boolean, brightness: Float): Float {
