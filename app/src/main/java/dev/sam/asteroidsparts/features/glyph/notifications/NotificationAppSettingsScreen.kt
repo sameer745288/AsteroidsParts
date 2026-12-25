@@ -93,7 +93,8 @@ internal fun NotificationAppSettingsScreen(
                 }
                 if (channels.isEmpty()) item(key = "empty") {
                     Text("No channels yet. Make sure AsteroidsParts has notification access, then wait for a notification from $app.",
-                        modifier = Modifier.padding(16.dp), color = colors.onSurfaceVariant)
+                        modifier = Modifier.padding(16.dp), color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium)
                 }
                 items(channels.size, key = { "channel:${channels[it].key}" }) { index ->
                     val (id, name) = channels[index]
@@ -200,7 +201,7 @@ private fun NotificationPatternEditor(
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(subtitle, style = MaterialTheme.typography.bodyLarge,
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
             GlyphOptionPreviewCard(illuminated = glyphEnabled && (playing || channelEnabled != false),
                 levels = previewLevels,

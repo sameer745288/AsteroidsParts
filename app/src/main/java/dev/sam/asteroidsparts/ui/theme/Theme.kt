@@ -24,7 +24,8 @@ fun AsteroidsPartsTheme(
     }
 
     MaterialExpressiveTheme(
-        colorScheme = colors
+        colorScheme = colors,
+        typography = SettingsTypography
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),

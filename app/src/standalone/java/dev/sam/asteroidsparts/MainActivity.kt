@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import dev.sam.asteroidsparts.ui.components.SettingsPageTitle
 import dev.sam.asteroidsparts.ui.theme.AsteroidsPartsTheme
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
@@ -47,7 +48,7 @@ private fun HomeScreen(
         containerColor = colors.settingsPageBackground,
         topBar = {
             TopAppBar(
-                title = { Text("AsteroidsParts") },
+                title = { SettingsPageTitle("AsteroidsParts") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = colors.settingsPageBackground,
                     scrolledContainerColor = colors.settingsPageBackground
@@ -64,7 +65,7 @@ private fun HomeScreen(
         ) {
             Text(
                 "Personalize your Nothing Phone (3a)",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
@@ -101,8 +102,9 @@ private fun FeatureCard(
             modifier = Modifier.padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(description, style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

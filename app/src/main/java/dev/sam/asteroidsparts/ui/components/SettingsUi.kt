@@ -21,7 +21,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.sam.asteroidsparts.ui.theme.MainSwitchTitle
+import dev.sam.asteroidsparts.ui.theme.PageTitleFont
+import dev.sam.asteroidsparts.ui.theme.PageTitleWeight
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
 import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
@@ -49,7 +53,7 @@ fun SettingsPage(
         containerColor = MaterialTheme.colorScheme.settingsPageBackground,
         topBar = {
             LargeTopAppBar(
-                title = { Text(title) },
+                title = { SettingsPageTitle(title) },
                 navigationIcon = {
                     if (onBack != null) {
                         SettingsBackButton(onClick = onBack)
@@ -66,6 +70,12 @@ fun SettingsPage(
         content = content
     )
 }
+
+/** Keeps the size of the bar it is in. */
+@Composable
+fun SettingsPageTitle(title: String, maxLines: Int = Int.MAX_VALUE) = Text(title,
+    fontFamily = PageTitleFont, fontWeight = PageTitleWeight, maxLines = maxLines,
+    overflow = TextOverflow.Ellipsis)
 
 @Composable
 fun SettingsBackButton(onClick: () -> Unit) {
@@ -312,7 +322,7 @@ fun MainSwitchPreference(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MainSwitchTitle,
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(12.dp))

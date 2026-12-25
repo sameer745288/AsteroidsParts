@@ -39,6 +39,7 @@ import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApps
 import dev.sam.asteroidsparts.features.glyph.data.AppNotificationRule
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsBackButton
+import dev.sam.asteroidsparts.ui.components.SettingsPageTitle
 import dev.sam.asteroidsparts.ui.components.SettingsSwitch
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
@@ -145,7 +146,7 @@ internal fun AppSpecificScreen(
         containerColor = colors.settingsPageBackground,
         topBar = {
             TopAppBar(
-                title = { Text("App-specific") },
+                title = { SettingsPageTitle("App-specific") },
                 navigationIcon = { SettingsBackButton(onClick = onBack) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = colors.settingsPageBackground
@@ -171,7 +172,7 @@ internal fun AppSpecificScreen(
                                 CircularProgressIndicator()
                             }
                         } else {
-                            Text(if (apps.isEmpty()) noApps else "No matching apps", modifier = Modifier.padding(16.dp))
+                            Text(if (apps.isEmpty()) noApps else "No matching apps", modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 } else {

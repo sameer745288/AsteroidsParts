@@ -89,7 +89,8 @@ fun EssentialNotificationsScreen(onBack: () -> Unit) {
     if (ready == null) {
         SettingsPage(title = "Essential Notifications", onBack = onBack) { padding ->
             Text(if (saved is GlyphSettingsState.Loading) "Loading rules…" else "Settings unavailable",
-                modifier = Modifier.padding(padding).padding(24.dp))
+                modifier = Modifier.padding(padding).padding(24.dp),
+                style = MaterialTheme.typography.bodyMedium)
         }
         return
     }
@@ -333,7 +334,7 @@ private fun EssentialAppPickerScreen(
                     }
                 }
                 if (apps != null && matching.isEmpty()) item {
-                    Text("No matching applications", modifier = Modifier.padding(12.dp), color = colors.onSurfaceVariant)
+                    Text("No matching applications", modifier = Modifier.padding(12.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
             }
             EssentialFooter("Done", true, onBack, onDone)

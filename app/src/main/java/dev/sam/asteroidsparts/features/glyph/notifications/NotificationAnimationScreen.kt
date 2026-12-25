@@ -86,7 +86,8 @@ fun NotificationAnimationScreen(
         if (app == null || settings == null) {
             SettingsPage(title = "Notification settings", onBack = { navigation.close() }) { padding ->
                 Text(if (apps == null || settings == null) "Loading…" else "This app is no longer available.",
-                    Modifier.padding(padding).padding(16.dp))
+                    Modifier.padding(padding).padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium)
             }
         } else {
             NotificationAppSettingsScreen(app.label, app.packageName, glyphEnabled, brightness,

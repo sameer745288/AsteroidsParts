@@ -53,6 +53,7 @@ import dev.sam.asteroidsparts.ui.theme.settingsSearchBackground
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
 import dev.sam.asteroidsparts.ui.components.SettingsBackButton
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
+import dev.sam.asteroidsparts.ui.components.SettingsPageTitle
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
 /** Shared CSV picker with lifecycle-bound real animation previews. */
@@ -185,7 +186,7 @@ fun GlyphAnimationPickerScreen(
         containerColor = colors.settingsPageBackground,
         topBar = {
             LargeTopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { SettingsPageTitle(title, maxLines = 1) },
                 navigationIcon = {
                     SettingsBackButton(onClick = { stopPreview(); onBack() })
                 },
@@ -286,7 +287,7 @@ fun GlyphAnimationPickerScreen(
             ) {
                 if (filteredBundled.isNotEmpty()) {
                     item(key = "bundled-heading") {
-                        Text("Built-in patterns", style = MaterialTheme.typography.labelLarge,
+                        Text("Built-in patterns", style = MaterialTheme.typography.titleSmall,
                             color = colors.primary,
                             modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp))
                     }
@@ -304,7 +305,7 @@ fun GlyphAnimationPickerScreen(
                 }
                 if (filteredCustom.isNotEmpty()) {
                     item(key = "custom-heading") {
-                        Text("Custom patterns", style = MaterialTheme.typography.labelLarge,
+                        Text("Custom patterns", style = MaterialTheme.typography.titleSmall,
                             color = colors.primary,
                             modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 12.dp))
                     }
@@ -324,12 +325,14 @@ fun GlyphAnimationPickerScreen(
                     item(key = "no-patterns") {
                         Text("No patterns are available.",
                             color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium)
                     }
                 } else if (filteredBundled.isEmpty() && filteredCustom.isEmpty()) {
                     item(key = "no-matches") {
                         Text("No matching patterns", color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 if (custom.isEmpty() && query.isBlank()) {

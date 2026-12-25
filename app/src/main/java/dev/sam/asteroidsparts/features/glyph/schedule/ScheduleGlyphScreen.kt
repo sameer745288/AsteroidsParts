@@ -61,7 +61,7 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
     val state by repository.state.collectAsState()
     val saved = (state as? GlyphSettingsState.Ready)?.settings
     if (saved == null) {
-        SettingsPage(title = "Schedule Glyph", onBack = onBack) { Text("Waiting for settings", Modifier.padding(it)) }
+        SettingsPage(title = "Schedule Glyph", onBack = onBack) { Text("Waiting for settings", Modifier.padding(it), style = MaterialTheme.typography.bodyMedium) }
         return
     }
     val (enabled, start, end, days) = saved.schedule
@@ -310,7 +310,7 @@ private fun ScheduleTimeRow(title: String, time: String, summary: String, enable
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = colors.onSurface.copy(alpha = alpha))
-                Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant.copy(alpha = alpha))
+                Text(summary, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant.copy(alpha = alpha))
             }
             Text(time, style = MaterialTheme.typography.titleMedium, color = colors.primary.copy(alpha = alpha))
             CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant.copy(alpha = alpha)) { SettingsArrow() }

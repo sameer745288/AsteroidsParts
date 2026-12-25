@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,7 +31,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 internal fun RuntimeStatus() {
     val ready by GlyphRuntimeService.ready.collectAsStateWithLifecycle()
-    if (!ready) Text("Glyph lights aren’t responding. Previews play on screen only.")
+    if (!ready) Text("Glyph lights aren’t responding. Previews play on screen only.",
+        style = MaterialTheme.typography.bodyMedium)
 }
 
 private const val START_TIMEOUT_MS = 3_000L

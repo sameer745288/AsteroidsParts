@@ -124,7 +124,7 @@ fun ContactCallSettingsScreen(
         if (contact == null) {
             SettingsPage(title = "Contact unavailable", onBack = onBack) { padding ->
                 Column(Modifier.padding(padding).padding(16.dp)) {
-                    Text("This contact is no longer available.")
+                    Text("This contact is no longer available.", style = MaterialTheme.typography.bodyMedium)
                     if (activeKey in rules) TextButton(onClick = {
                         repository.submit { it.copy(contactCalls = it.contactCalls - activeKey) }
                         closeEditor()
@@ -192,7 +192,7 @@ fun ContactCallSettingsScreen(
 
     if (navigation.has("contact") && activeKey == null) {
         SettingsPage(title = "Contact unavailable", onBack = onBack) { padding ->
-            Text("Open the contact again from the contact list.", modifier = Modifier.padding(padding).padding(16.dp))
+            Text("Open the contact again from the contact list.", modifier = Modifier.padding(padding).padding(16.dp), style = MaterialTheme.typography.bodyMedium)
         }
         return
     }
@@ -208,14 +208,14 @@ fun ContactCallSettingsScreen(
         ) {
             when {
                 !granted -> {
-                    Text("Allow access to your contacts to choose an animation for each one.")
+                    Text("Allow access to your contacts to choose an animation for each one.", style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = { permission.launch(Manifest.permission.READ_CONTACTS) }) { Text("Allow contacts access") }
                 }
                 loadFailed -> {
-                    Text("Unable to load contacts.")
+                    Text("Unable to load contacts.", style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = { refresh++ }) { Text("Retry") }
                 }
-                state is GlyphSettingsState.Unavailable -> Text("Glyph settings unavailable. Please try again.")
+                state is GlyphSettingsState.Unavailable -> Text("Glyph settings unavailable. Please try again.", style = MaterialTheme.typography.bodyMedium)
                 contacts == null || settings == null -> CircularProgressIndicator()
                 else -> {
                     ContactSearchBar(query = query, onQueryChange = { query = it })
@@ -238,7 +238,8 @@ fun ContactCallSettingsScreen(
                         }
                     }
                     if (matching.isEmpty()) Text("No matching contacts", color = colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp))
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

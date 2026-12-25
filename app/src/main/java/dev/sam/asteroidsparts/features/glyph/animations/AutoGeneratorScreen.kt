@@ -86,7 +86,7 @@ fun AutoGeneratorScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text("Turn a ringtone or a short audio file into a Glyph animation. Files can be up to 30 seconds long and 32 MB.",
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp))
 
@@ -139,8 +139,8 @@ fun AutoGeneratorScreen(
             }
             if (generating && progress >= 0f) {
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                Text("Creating animation · ${(progress * 100).toInt()}%")
-            } else if (model.status.isNotBlank()) Text(model.status)
+                Text("Creating animation · ${(progress * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+            } else if (model.status.isNotBlank()) Text(model.status, style = MaterialTheme.typography.bodyMedium)
             if (generating) TextButton(onClick = model::cancel) { Text("Cancel") }
 
             if (clip != null) {
@@ -148,9 +148,9 @@ fun AutoGeneratorScreen(
                     contentColor = colors.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Animation ready", style = MaterialTheme.typography.titleLarge)
-                        Text("$sourceLabel · ${generatorModes[mode].title}")
-                        Text("${model.style.label} · ${clipLength(clip.animation.frameCount)}")
-                        model.saved?.let { Text("Saved as ${patternLabel(it)}") }
+                        Text("$sourceLabel · ${generatorModes[mode].title}", style = MaterialTheme.typography.bodyMedium)
+                        Text("${model.style.label} · ${clipLength(clip.animation.frameCount)}", style = MaterialTheme.typography.bodyMedium)
+                        model.saved?.let { Text("Saved as ${patternLabel(it)}", style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
             }

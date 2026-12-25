@@ -217,7 +217,7 @@ private fun CallAppUnavailableScreen(loading: Boolean, onBack: () -> Unit) {
     SettingsPage(title = "App-specific", onBack = onBack) { padding ->
         if (!loading) {
             Text("This app isn’t available for call animations.",
-                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(padding).padding(horizontal = 24.dp, vertical = 16.dp))
         }
     }

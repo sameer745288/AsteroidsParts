@@ -289,7 +289,7 @@ internal fun ProgressMediaAppPicker(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (matches.isEmpty()) {
-                    item { Text(if (apps == null) "Loading applications…" else "No matching applications", Modifier.padding(16.dp), color = colors.onSurfaceVariant) }
+                    item { Text(if (apps == null) "Loading applications…" else "No matching applications", Modifier.padding(16.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
                 }
                 itemsIndexed(matches, key = { _, app -> app.packageName }) { index, app ->
                     val checked = app.packageName in selected

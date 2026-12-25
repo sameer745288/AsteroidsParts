@@ -94,6 +94,7 @@ import dev.sam.asteroidsparts.features.glyph.schedule.ScheduleGlyphScreen
 import dev.sam.asteroidsparts.ui.components.SettingsBackButton
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
+import dev.sam.asteroidsparts.ui.components.SettingsPageTitle
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,7 +117,8 @@ fun GlyphScreen(onBack: () -> Unit) {
                 } else {
                     Text("Unable to read Glyph settings. Retrying…",
                         modifier = Modifier.padding(24.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -387,7 +389,7 @@ private fun GlyphOverview(
             // Compact, fixed Android Settings header.
             TopAppBar(
                 title = {
-                    Text("Glyph interface")
+                    SettingsPageTitle("Glyph interface")
                 },
                 navigationIcon = {
                     SettingsBackButton(onClick = { handleBack() })

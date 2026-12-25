@@ -415,7 +415,7 @@ private fun TourPageLayout(page: AssistTourPage, content: @Composable ColumnScop
 private fun TourHeading(title: String, body: String) {
     Column(Modifier.padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.semantics { heading() })
+        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
         Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
