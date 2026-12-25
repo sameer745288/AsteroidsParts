@@ -11,8 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,17 +20,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
+import dev.sam.asteroidsparts.ui.components.MainSwitchPreference
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
+import dev.sam.asteroidsparts.ui.components.SettingsSwitch
 import dev.sam.asteroidsparts.ui.components.SwitchPreference
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 
@@ -130,9 +126,9 @@ internal fun NotificationAppSettingsScreen(
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                 InstalledAppIcon(packageName, app)
             }
-            NotificationEditorMasterSwitch("Enable notification animation", glyphEnabled, rule.enabled) { value ->
+            MainSwitchPreference("Enable notification animation", rule.enabled, { value ->
                 onRuleChange { it.copy(enabled = value) }
-            }
+            }, enabled = glyphEnabled)
             if (rule.enabled) {
                 SettingsGroup(title = "Animation") {
                     SwitchPreference(title = "Use default animation", summary = "Use the pattern from your notification settings",
@@ -211,8 +207,10 @@ private fun NotificationPatternEditor(
                 brightness = brightness, playing = playing, previewEnabled = playbackEnabled,
                 onPreview = { playing = !playing })
             if (channelEnabled != null && onChannelEnabledChange != null) {
-                NotificationEditorMasterSwitch("Enable notification animation", glyphEnabled,
-                    channelEnabled) { value -> playing = false; onChannelEnabledChange(value) }
+                MainSwitchPreference("Enable notification animation", channelEnabled, { value ->
+                    playing = false
+                    onChannelEnabledChange(value)
+                }, enabled = glyphEnabled)
             }
             val offset = if (inherited != null && onInheritChange != null) 1 else 0
             SettingsGroup(title = "Animation") {
@@ -264,25 +262,6 @@ private fun NotificationPatternEditor(
 }
 
 @Composable
-private fun NotificationEditorMasterSwitch(title: String, enabled: Boolean, checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp),
-        color = if (checked && enabled) colors.settingsMasterOn else colors.settingsMasterOff,
-        contentColor = if (checked && enabled) colors.settingsMasterOnContent else colors.settingsMasterOffContent) {
-        Row(Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled,
-            role = Role.Switch, onValueChange = onCheckedChange).heightIn(min = 68.dp)
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Switch(checked = checked, onCheckedChange = null, enabled = enabled,
-                thumbContent = { Text(if (checked) "✓" else "×", style = MaterialTheme.typography.labelLarge) })
-        }
-    }
-}
-
-@Composable
 private fun NotificationConfigSplitRow(title: String, summary: String, checked: Boolean,
     enabled: Boolean, onCheckedChange: (Boolean) -> Unit, onClick: () -> Unit,
     index: Int = 0, count: Int = 1) {
@@ -302,9 +281,8 @@ private fun NotificationConfigSplitRow(title: String, summary: String, checked: 
             }
             VerticalDivider(Modifier.height(36.dp), color = colors.outlineVariant)
             Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled,
-                    modifier = Modifier.semantics { contentDescription = "Enable $title" },
-                    thumbContent = { Text(if (checked) "✓" else "×", style = MaterialTheme.typography.labelLarge) })
+                SettingsSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled,
+                    modifier = Modifier.semantics { contentDescription = "Enable $title" })
             }
         }
     }

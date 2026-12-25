@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
@@ -244,11 +245,7 @@ fun SwitchPreference(
 
         Spacer(Modifier.width(16.dp))
 
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = enabled
-        )
+        SettingsSwitch(checked = checked, enabled = enabled)
     }
 }
 
@@ -283,18 +280,22 @@ private fun PreferenceText(
     }
 }
 
+/** The switch that turns a whole page on or off. */
 @Composable
 fun MainSwitchPreference(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
+    offColor: Color = MaterialTheme.colorScheme.settingsMasterOff,
 ) {
     val colors = MaterialTheme.colorScheme
+    val on = checked && enabled
     Surface(
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(32.dp),
-        color = if (checked) colors.settingsMasterOn else colors.settingsMasterOff,
-        contentColor = if (checked) colors.settingsMasterOnContent else colors.settingsMasterOffContent
+        color = if (on) colors.settingsMasterOn else offColor,
+        contentColor = if (on) colors.settingsMasterOnContent else colors.settingsMasterOffContent
     ) {
         Row(
             modifier = Modifier
@@ -305,33 +306,33 @@ fun MainSwitchPreference(
                     role = Role.Switch,
                     onValueChange = onCheckedChange
                 )
-                .heightIn(min = 76.dp)
-                .padding(horizontal = 24.dp, vertical = 14.dp),
+                .heightIn(min = 68.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f)
             )
             Spacer(Modifier.width(12.dp))
-            Switch(
-                checked = checked,
-                onCheckedChange = null,
-                enabled = enabled,
-            )
+            SettingsSwitch(checked = checked, enabled = enabled)
         }
     }
 }
 
+/** The switch of every page, with a tick when on and a cross when off. */
 @Composable
 fun SettingsSwitch(
     checked: Boolean,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    onCheckedChange: ((Boolean) -> Unit)? = null
 ) {
     Switch(
         checked = checked,
-        onCheckedChange = null,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
         enabled = enabled,
         thumbContent = {
             val color = LocalContentColor.current

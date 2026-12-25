@@ -23,11 +23,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.R
+import dev.sam.asteroidsparts.ui.components.MainSwitchPreference
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
+import dev.sam.asteroidsparts.ui.components.SettingsSwitch
 import dev.sam.asteroidsparts.ui.components.preferenceShape
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
 import dev.sam.asteroidsparts.ui.theme.settingsSheetPreferenceBackground
 import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
@@ -185,10 +184,7 @@ internal fun FollowBatterySaverPreference(checked: Boolean, onCheckedChange: (Bo
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = null
-        )
+        SettingsSwitch(checked = checked)
     }
 }
 
@@ -276,51 +272,18 @@ internal fun GlyphQuickControls(
     onBrightnessChange: (Int) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val masterColor = if (enabled) colors.settingsMasterOn else colors.settingsSheetPreferenceBackground
-    val masterContentColor = if (enabled) colors.settingsMasterOnContent else colors.settingsMasterOffContent
 
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
 
         // Rounded master control.
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(32.dp),
-            color = masterColor,
-            contentColor = masterContentColor
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = enabled,
-                        role = Role.Switch,
-                        onValueChange = onEnabledChange
-                    )
-                    .heightIn(min = 68.dp)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Text(
-                    text = "Glyph lights",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Switch(
-                    checked = enabled,
-                    onCheckedChange = null,
-                    thumbContent = {
-                        Text(
-                            text = if (enabled) "✓" else "×",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                )
-            }
-        }
+        MainSwitchPreference(
+            title = "Glyph lights",
+            checked = enabled,
+            onCheckedChange = onEnabledChange,
+            offColor = colors.settingsSheetPreferenceBackground
+        )
 
         // Rounded brightness control.
         Surface(

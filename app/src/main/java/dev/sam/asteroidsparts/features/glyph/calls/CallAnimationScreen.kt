@@ -7,8 +7,6 @@ import android.content.res.AssetManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +24,7 @@ import dev.sam.asteroidsparts.features.glyph.notifications.AppSpecificScreen
 import dev.sam.asteroidsparts.features.glyph.data.AppCallRule
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
+import dev.sam.asteroidsparts.ui.components.MainSwitchPreference
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
@@ -158,29 +157,12 @@ fun CallAnimationScreen(
                 previewEnabled = glyphEnabled,
                 onPreview = { playing = !playing }
             )
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(32.dp),
-                color = if (enabled && glyphEnabled) colors.primaryContainer
-                    else colors.settingsPreferenceBackground,
-                contentColor = if (enabled && glyphEnabled) colors.onPrimaryContainer
-                    else colors.onSurface
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth()
-                        .toggleable(value = enabled, enabled = glyphEnabled,
-                            role = Role.Switch, onValueChange = onEnabledChange)
-                        .heightIn(min = 68.dp).padding(horizontal = 20.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("Glyph for calls", style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f))
-                    Switch(checked = enabled, onCheckedChange = null, enabled = glyphEnabled,
-                        thumbContent = { Text(if (enabled) "✓" else "×",
-                            style = MaterialTheme.typography.labelLarge) })
-                }
-            }
+            MainSwitchPreference(
+                title = "Glyph for calls",
+                checked = enabled,
+                onCheckedChange = onEnabledChange,
+                enabled = glyphEnabled
+            )
             SettingsGroup(title = "Animation") {
                 SwitchPreference(
                     title = "Sync with ringtone",

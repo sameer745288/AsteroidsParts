@@ -7,9 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,14 +18,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.features.glyph.animations.GlyphAnimationPickerScreen
 import dev.sam.asteroidsparts.features.glyph.gestures.GlyphOptionPreviewCard
 import dev.sam.asteroidsparts.features.glyph.navigation.LocalGlyphNavigation
+import dev.sam.asteroidsparts.ui.components.MainSwitchPreference
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
 import dev.sam.asteroidsparts.ui.components.SettingsPage
@@ -103,21 +98,12 @@ internal fun ThirdPartyCallAppScreen(
                 levels = previewLevels,
                 brightness = brightness, playing = playing,
                 previewEnabled = glyphEnabled, onPreview = { playing = !playing })
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp),
-                color = if (enabled && glyphEnabled) colors.settingsMasterOn else colors.settingsMasterOff,
-                contentColor = if (enabled && glyphEnabled) colors.settingsMasterOnContent else colors.settingsMasterOffContent) {
-                Row(Modifier.fillMaxWidth().toggleable(value = enabled, enabled = glyphEnabled,
-                    role = Role.Switch, onValueChange = onEnabledChange).heightIn(min = 68.dp)
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Enable call animation", style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f))
-                    Switch(checked = enabled, onCheckedChange = null, enabled = glyphEnabled,
-                        thumbContent = { Text(if (enabled) "✓" else "×",
-                            style = MaterialTheme.typography.labelLarge) })
-                }
-            }
+            MainSwitchPreference(
+                title = "Enable call animation",
+                checked = enabled,
+                onCheckedChange = onEnabledChange,
+                enabled = glyphEnabled
+            )
             SettingsGroup(title = "Animation") {
                 AppCallPreference("Pattern", patternLabel(pattern), glyphEnabled, 0, 2) {
                     playing = false

@@ -12,7 +12,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -31,13 +30,10 @@ import androidx.compose.ui.unit.dp
 import dev.sam.asteroidsparts.features.glyph.controller.GlyphController
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsRepository
 import dev.sam.asteroidsparts.features.glyph.data.GlyphSettingsState
+import dev.sam.asteroidsparts.ui.components.MainSwitchPreference
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import dev.sam.asteroidsparts.ui.theme.settingsDialogBackground
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOff
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOffContent
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOn
-import dev.sam.asteroidsparts.ui.theme.settingsMasterOnContent
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsGroup
@@ -142,16 +138,11 @@ fun ScheduleGlyphScreen(onBack: () -> Unit) {
                     Text(if (saved.enabled) "Glyph lights on" else "Glyph lights off", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(32.dp),
-                color = if (enabled) colors.settingsMasterOn else colors.settingsMasterOff,
-                contentColor = if (enabled) colors.settingsMasterOnContent else colors.settingsMasterOffContent) {
-                Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) { value -> change { copy(enabled = value) } }
-                    .heightIn(min = 72.dp).padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Enable schedule", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    Switch(checked = enabled, onCheckedChange = null, thumbContent = { Text(if (enabled) "✓" else "×") })
-                }
-            }
+            MainSwitchPreference(
+                title = "Enable schedule",
+                checked = enabled,
+                onCheckedChange = { value -> change { copy(enabled = value) } }
+            )
             SettingsGroup(title = "Quiet hours") {
                 ScheduleTimeRow("Start time", formatTime(start), "Glyph lights turn off", enabled, 0) { editingTime = "start" }
                 ScheduleTimeRow("End time", formatTime(end), "Glyph lights turn back on", enabled, 1) { editingTime = "end" }

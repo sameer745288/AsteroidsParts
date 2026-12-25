@@ -39,6 +39,7 @@ import dev.sam.asteroidsparts.features.glyph.calls.InstalledCallingApps
 import dev.sam.asteroidsparts.features.glyph.data.AppNotificationRule
 import dev.sam.asteroidsparts.ui.components.SettingsArrow
 import dev.sam.asteroidsparts.ui.components.SettingsBackButton
+import dev.sam.asteroidsparts.ui.components.SettingsSwitch
 import dev.sam.asteroidsparts.ui.components.preferenceShape
 import dev.sam.asteroidsparts.ui.theme.settingsPageBackground
 import dev.sam.asteroidsparts.ui.theme.settingsPreferenceBackground
@@ -300,7 +301,7 @@ private fun NotificationAppRow(
             SettingsArrow()
         }
         VerticalDivider(Modifier.height(36.dp), color = colors.outlineVariant)
-        Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = glyphEnabled,
+        SettingsSwitch(checked = checked, onCheckedChange = onCheckedChange, enabled = glyphEnabled,
             modifier = Modifier.padding(horizontal = 12.dp)
                 .semantics { contentDescription = switchDescription })
     }
