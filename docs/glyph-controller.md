@@ -60,6 +60,9 @@ and policy restrictions.
   Torch preempts temporary playback and discards stale music samples.
 - A uniform 36-channel 4095 frame uses the saved global brightness exactly once
   in the shared transport. Brightness changes do not renew the deadline.
+- ROM builds announce the Torch state on `content://dev.sam.asteroidsparts.glyphtorch/state`.
+  Holders of `STATUS_BAR_SERVICE`, such as SystemUI, can read it with the call `state`
+  and end the request with `off`. They can not turn it on.
 - Provisional 60-second elapsed-realtime development timeout (including call gaps),
   no new wake lock or repeating frame generation. Policy block, transport
   invalidation, exhausted retries or explicit off clears the request. It does not

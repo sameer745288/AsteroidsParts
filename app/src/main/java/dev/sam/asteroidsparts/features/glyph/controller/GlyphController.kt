@@ -59,6 +59,12 @@ internal class GlyphController private constructor(context: Context) {
     }
 
     fun toggleTorchFromTile() = torchTileTap.submit()
+
+    fun turnOffTorch() {
+        torchTileTap.cancel()
+        coordinator.clearTorch()
+    }
+
     fun currentTorchState() = coordinator.currentTorchState()
 
     @Synchronized

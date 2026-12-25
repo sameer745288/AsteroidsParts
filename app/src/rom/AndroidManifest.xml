@@ -74,5 +74,10 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- For the Glyph Torch card of SystemUI. The provider checks the permission for calls too. -->
+        <provider android:name=".features.glyph.runtime.GlyphTorchProvider"
+            android:authorities="dev.sam.asteroidsparts.glyphtorch"
+            android:enabled="@bool/glyph_rom_enabled" android:exported="true"
+            android:permission="android.permission.STATUS_BAR_SERVICE" />
     </application>
 </manifest>
