@@ -9,6 +9,76 @@ The interface is Material 3 with the colors of your wallpaper, predictive back a
 > [!NOTE]
 > The ROM has to include AsteroidsParts. It needs GlyphEngine, a kernel driver change, SELinux rules and a key handler, so installing the APK on another ROM is not enough. Stock Nothing OS and other models are not supported. The Phone (3a) Pro, model A059P, is accepted from version 1.0.1, but its lights are not tested yet.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/asteroidsparts.png" width="200" alt="AsteroidsParts"><br>AsteroidsParts</td>
+    <td align="center"><img src="docs/screenshots/glyph-interface.png" width="200" alt="Glyph interface"><br>Glyph interface</td>
+    <td align="center"><img src="docs/screenshots/glyph-calls.png" width="200" alt="Calls"><br>Calls</td>
+    <td align="center"><img src="docs/screenshots/assist-key.png" width="200" alt="Assist key"><br>Assist key</td>
+  </tr>
+</table>
+
+<details>
+<summary>More of the Glyph interface</summary>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/glyph-personalization.png" width="200" alt="Personalization"><br>Personalization</td>
+    <td align="center"><img src="docs/screenshots/glyph-notifications.png" width="200" alt="Notifications"><br>Notifications</td>
+    <td align="center"><img src="docs/screenshots/glyph-flip.png" width="200" alt="Flip to Glyph"><br>Flip to Glyph</td>
+    <td align="center"><img src="docs/screenshots/glyph-charging.png" width="200" alt="Charging"><br>Charging</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/glyph-progress.png" width="200" alt="Progress"><br>Progress</td>
+    <td align="center"><img src="docs/screenshots/glyph-music.png" width="200" alt="Music & audio"><br>Music & audio</td>
+    <td align="center"><img src="docs/screenshots/glyph-schedule.png" width="200" alt="Schedule"><br>Schedule</td>
+    <td align="center"><img src="docs/screenshots/glyph-auto-generator.png" width="200" alt="Auto Generator"><br>Auto Generator</td>
+  </tr>
+</table>
+
+</details>
+
+<details>
+<summary>More of the Assist key</summary>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/assist-key-off.png" width="200" alt="Turned off"><br>Turned off</td>
+    <td align="center"><img src="docs/screenshots/assist-key-functions.png" width="200" alt="Functions"><br>Functions</td>
+    <td align="center"><img src="docs/screenshots/assist-key-apps.png" width="200" alt="Apps"><br>Apps</td>
+  </tr>
+</table>
+
+</details>
+
+<details>
+<summary>The tours</summary>
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/glyph-tour-1.png" width="200" alt="Glyph tour, page 1"><br>Glyph tour, page 1</td>
+    <td align="center"><img src="docs/screenshots/glyph-tour-2.png" width="200" alt="Glyph tour, page 2"><br>Glyph tour, page 2</td>
+    <td align="center"><img src="docs/screenshots/glyph-tour-3.png" width="200" alt="Glyph tour, page 3"><br>Glyph tour, page 3</td>
+    <td align="center"><img src="docs/screenshots/glyph-tour-4.png" width="200" alt="Glyph tour, page 4"><br>Glyph tour, page 4</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/glyph-tour-5.png" width="200" alt="Glyph tour, page 5"><br>Glyph tour, page 5</td>
+    <td align="center"><img src="docs/screenshots/glyph-tour-6.png" width="200" alt="Glyph tour, page 6"><br>Glyph tour, page 6</td>
+    <td align="center"><img src="docs/screenshots/assist-key-tour-1.png" width="200" alt="Assist key tour, page 1"><br>Assist key tour, page 1</td>
+    <td align="center"><img src="docs/screenshots/assist-key-tour-2.png" width="200" alt="Assist key tour, page 2"><br>Assist key tour, page 2</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/assist-key-tour-3.png" width="200" alt="Assist key tour, page 3"><br>Assist key tour, page 3</td>
+    <td align="center"><img src="docs/screenshots/assist-key-tour-4.png" width="200" alt="Assist key tour, page 4"><br>Assist key tour, page 4</td>
+    <td align="center"><img src="docs/screenshots/assist-key-tour-5.png" width="200" alt="Assist key tour, page 5"><br>Assist key tour, page 5</td>
+    <td align="center"><img src="docs/screenshots/assist-key-tour-6.png" width="200" alt="Assist key tour, page 6"><br>Assist key tour, page 6</td>
+  </tr>
+</table>
+
+</details>
+
 ## Features
 
 ### Glyph interface
